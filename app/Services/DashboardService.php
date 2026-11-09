@@ -15,6 +15,7 @@ use App\Services\Mail\MailboxScope;
 use App\Services\Mail\MailRecordPresenter;
 use App\Services\Tasks\TaskPresenter;
 use App\Services\Tasks\TaskScope;
+use App\Services\LogRedactor;
 use Illuminate\Database\Eloquent\Builder;
 
 class DashboardService
@@ -370,28 +371,76 @@ class DashboardService
     /** @return array<string, mixed> */
     public function admin(User $viewer, int $activityPage = 1, int $departmentPage = 1): array
     {
+        $hideMail = $viewer->role === Role::Sysadmin || ! $viewer->isSuperAdmin();
+        // Sign-ins, notifications and request noise belong in the audit log;
+        // the dashboard lists administrative changes only.
         $activity = AuditLog::query()
-            ->whereNotIn('category', ['page_access', 'failed_action', 'system', 'laravel'])
-            ->when($viewer->role === Role::Sysadmin, fn ($query) => $query->where('category', '!=', 'mail'))
+            ->whereNotIn('category', ['page_access', 'failed_action', 'system', 'laravel', 'login', 'notification'])
+            ->when($hideMail, fn ($query) => $query->where('category', '!=', 'mail'))
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate(8, ['*'], 'activity_page', max(1, $activityPage));
         $departments = Department::where('active', true)
-            ->withCount(['users as active_officer_count' => fn (Builder $query) => $query
-                ->where('active', true)->where('role', Role::Officer->value)])
+            ->withCount([
+                'users as active_officer_count' => fn (Builder $query) => $query
+                    ->where('active', true)->where('role', Role::Officer->value),
+                'users as active_staff_count' => fn (Builder $query) => $query->where('active', true),
+            ])
             ->orderBy('name')
             ->paginate(10, ['*'], 'department_page', max(1, $departmentPage));
 
+        // One aggregate pass for every account-health figure.
+        $accounts = User::query()->selectRaw(
+            'COUNT(*) AS account_total,
+             SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END) AS active_total,
+             SUM(CASE WHEN active = 0 THEN 1 ELSE 0 END) AS inactive_total,
+             SUM(CASE WHEN locked = 1 THEN 1 ELSE 0 END) AS locked_total,
+             SUM(CASE WHEN force_password_change = 1 THEN 1 ELSE 0 END) AS password_pending,
+             SUM(CASE WHEN active = 1 AND last_login_at IS NULL THEN 1 ELSE 0 END) AS never_signed_in,
+             SUM(CASE WHEN active = 1 AND last_login_at >= ? THEN 1 ELSE 0 END) AS signed_in_7_days,
+             SUM(CASE WHEN active = 1 AND organizational_unit_id IS NULL AND department_id IS NULL AND role <> ? THEN 1 ELSE 0 END) AS unplaced',
+            [now()->subDays(7), Role::Sysadmin->value],
+        )->first();
+        $roles = User::query()->where('active', true)
+            ->selectRaw('role, COUNT(*) AS total')->groupBy('role')->pluck('total', 'role');
+        $failedSignIns = AuditLog::query()
+            ->where('outcome', 'failure')
+            ->where('category', 'login')
+            ->where('created_at', '>=', now()->subDays(7))
+            ->count();
+        $redactor = app(LogRedactor::class);
+
         return [
             'stats' => [
-                'total_users' => User::count(),
-                'active_users' => User::where('active', true)->count(),
+                'total_users' => (int) $accounts->account_total,
+                'active_users' => (int) $accounts->active_total,
+                'inactive_users' => (int) $accounts->inactive_total,
+                'locked_users' => (int) $accounts->locked_total,
+                'password_pending' => (int) $accounts->password_pending,
+                'never_signed_in' => (int) $accounts->never_signed_in,
+                'signed_in_7_days' => (int) $accounts->signed_in_7_days,
+                'unplaced_users' => (int) $accounts->unplaced,
+                'failed_sign_ins_7_days' => $failedSignIns,
                 'departments' => Department::where('active', true)->count(),
                 'tasks' => Task::count(),
             ],
+            'roles' => collect(Role::cases())
+                ->map(fn (Role $role) => [
+                    'role' => $role->value,
+                    'label' => str($role->value === 'ps' ? 'Permanent Secretary' : $role->value)->replace('_', ' ')->title()->toString(),
+                    'count' => (int) ($roles[$role->value] ?? 0),
+                ])
+                ->filter(fn (array $row) => $row['count'] > 0)
+                ->sortByDesc('count')
+                ->values()->all(),
+            'generated_at' => now()->format('d/m/Y H:i'),
             'recent_activity' => [
                 'data' => collect($activity->items())->map(fn (AuditLog $log) => [
-                    'text' => $log->action,
-                    'who' => $log->actor_name_snapshot,
+                    'id' => $log->id,
+                    'text' => $redactor->text((string) $log->action),
+                    'category' => str($log->category)->replace('_', ' ')->title()->toString(),
+                    'outcome' => $log->outcome,
+                    'who' => $log->actor_name_snapshot ?? 'System',
                     'when_label' => $log->created_at->format('d/m/Y H:i'),
                 ])->all(),
                 'meta' => [
@@ -402,9 +451,11 @@ class DashboardService
             ],
             'departments' => [
                 'data' => collect($departments->items())->map(fn (Department $department) => [
+                    'id' => $department->id,
                     'name' => $department->name,
                     'code' => $department->code,
                     'officer_count' => (int) $department->active_officer_count,
+                    'staff_count' => (int) $department->active_staff_count,
                 ])->all(),
                 'meta' => [
                     'current_page' => $departments->currentPage(),

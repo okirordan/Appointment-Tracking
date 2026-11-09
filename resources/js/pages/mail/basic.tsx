@@ -24,7 +24,7 @@ export default function BasicMail(props: BasicProps) {
     const home = view === 'home' && !mail;
     const title =
         mail?.subject ??
-        (home ? 'Mail Management System' : direction === 'outgoing' ? 'Outgoing Mail' : direction === 'filed' ? 'Filed Mail' : 'Incoming Mail');
+        (home ? 'Assignment Tracking System' : direction === 'outgoing' ? 'Outgoing Mail' : direction === 'filed' ? 'Filed Mail' : 'Incoming Mail');
     const register = direction === 'outgoing' ? 'mail.outgoing.index' : direction === 'filed' ? 'mail.filed.index' : 'mail.incoming.index';
     return (
         <div className="mail-basic">
@@ -71,6 +71,21 @@ function BasicHome({ props }: { props: Props }) {
     const [query, setQuery] = useState(props.filters.q);
     const { url: currentUrl } = usePage();
     const searchType = new URL(currentUrl, 'http://ats.local').searchParams.get('type') ?? 'all';
+    const [showReference, setShowReference] = useState(() => {
+        try {
+            return window.localStorage.getItem('ats.basic.search.show-reference') !== '0';
+        } catch {
+            return true;
+        }
+    });
+    const toggleReference = (next: boolean) => {
+        setShowReference(next);
+        try {
+            window.localStorage.setItem('ats.basic.search.show-reference', next ? '1' : '0');
+        } catch {
+            // Storage can be unavailable (private mode); the toggle still works for this page.
+        }
+    };
     const incoming = url(route('mail.incoming.index'), { view: null, section: null, page: null });
     const outgoing = url(route('mail.outgoing.index'), { view: null, section: null, page: null });
     return (
@@ -78,7 +93,7 @@ function BasicHome({ props }: { props: Props }) {
             <section className="hero">
                 <img className="hero-crest" src="/images/moes-crest.jpg" alt="" />
                 <h1>Ministry of Education &amp; Sports</h1>
-                <p className="sub">Mail Management System</p>
+                <p className="sub">Assignment Tracking System</p>
                 <form
                     className="home-search"
                     onSubmit={(event) => {
@@ -114,7 +129,16 @@ function BasicHome({ props }: { props: Props }) {
             </section>
             {props.results && (
                 <section className="dashboard card pad">
-                    <h2>Search results ({props.results.total})</h2>
+                    <div className="section-head">
+                        <h2>Search results ({props.results.total})</h2>
+                        {props.results.mails.length > 0 && (
+                            <label className="reference-toggle">
+                                <input type="checkbox" checked={showReference} onChange={(event) => toggleReference(event.target.checked)} />
+                                Show reference
+                            </label>
+                        )}
+                    </div>
+                    {props.results.mails.length > 0 && <p className="sub">Newest mail first</p>}
                     <div className="recent-list">
                         {props.results.mails.map((mail) => (
                             <Link key={mail.id} href={url(route('mail.show', mail.id), { view: null, section: 'details' })}>
@@ -125,6 +149,11 @@ function BasicHome({ props }: { props: Props }) {
                                         {mail.basic_route_display?.original_from || mail.sender_display || mail.sender_name} ·{' '}
                                         {mail.mailbox_direction ?? mail.direction} · Mail / Correspondence
                                     </span>
+                                    {showReference && (
+                                        <span className="search-reference">
+                                            Ref: {mail.correspondence_reference || 'Not provided'} · Register No. {mail.register_number}
+                                        </span>
+                                    )}
                                 </div>
                                 <span>{mail.mail_date_label}</span>
                             </Link>
@@ -472,9 +501,9 @@ function BasicDetail({ props, mail, onWorkflow }: { props: Props; mail: MailDeta
                                 View details
                             </Link>
                         ) : null}
-                        <button className="btn" onClick={() => window.print()}>
+                        <a className="btn" href={`${route('mail.print', mail.id)}?autoprint=1`} target="_blank" rel="noreferrer">
                             Print
-                        </button>
+                        </a>
                     </div>
                 )}
             </div>
@@ -574,6 +603,17 @@ function BasicDetail({ props, mail, onWorkflow }: { props: Props; mail: MailDeta
                                     <dd>{mail.details || 'Not provided'}</dd>
                                 </div>
                             </dl>
+                            {mail.basic_correspondences.length > 0 && (
+                                <section className="basic-annotations" aria-labelledby="basic-annotations-heading">
+                                    <h2 id="basic-annotations-heading">Annotations</h2>
+                                    <BasicCorrespondenceList entries={mail.basic_correspondences.slice(0, 3)} />
+                                    {mail.basic_correspondences.length > 3 && (
+                                        <Link className="table-link" href={showUrl('correspondences')}>
+                                            View all {mail.basic_correspondences.length} annotations and correspondences
+                                        </Link>
+                                    )}
+                                </section>
+                            )}
                         </div>
                     )}
                     <div className="mail-context">

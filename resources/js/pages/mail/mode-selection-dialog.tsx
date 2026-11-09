@@ -36,7 +36,7 @@ function ModePreview({ mode }: { mode: MailMode }) {
             )}
             <div className="mode-preview-content">
                 <div className="mode-preview-header">
-                    MoES <span>Mail Management System</span>
+                    MoES <span>Assignment Tracking System</span>
                 </div>
                 {mode === 'basic' ? (
                     <>

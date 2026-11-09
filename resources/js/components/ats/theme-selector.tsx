@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun } from '@/components/icons';
 import { getThemePreference, setThemePreference, THEME_CHANGE_EVENT, type ThemePreference } from '@/lib/theme';
+import { cn } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
 const modes = {
@@ -21,7 +22,7 @@ export default function ThemeSelector({ compact = false }: { compact?: boolean }
     return (
         <button
             type="button"
-            className={`icon-btn appearance-toggle${compact ? 'compact' : ''}`}
+            className={cn('icon-btn appearance-toggle', compact && 'compact')}
             aria-label={`Switch to ${next.label} appearance`}
             title={`Switch to ${next.label} appearance (current: ${theme})`}
             onClick={() => {

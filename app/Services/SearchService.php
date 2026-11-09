@@ -290,10 +290,16 @@ class SearchService
             }
             $this->mailAccess->apply($mailQuery, $user);
             $mailCountQuery = clone $mailQuery;
-            if ($indexedMailSearch) {
+            if ($indexedMailSearch && $type === 'mail') {
+                // Cursor pagination needs plain column orders.
                 $mailQuery->orderByDesc('mail_records.created_at')->orderByDesc('mail_records.id');
             } else {
-                $mailQuery->orderBySearchRelevance($term)->orderByDesc('created_at');
+                // Search results list the newest correspondence first, by the
+                // date it was received or sent (falling back to registration),
+                // so imported and newly logged mail never interleave.
+                $mailQuery
+                    ->orderByRaw('COALESCE(mail_records.received_date, mail_records.sent_date, mail_records.created_at) DESC')
+                    ->orderByDesc('mail_records.id');
             }
             if ($indexedMailSearch && $type === 'mail') {
                 $mailPage = $mailQuery->cursorPaginate($limit, ['*'], 'cursor', $cursor);

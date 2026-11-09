@@ -1,6 +1,7 @@
 import AppShell from '@/components/ats/app-shell';
 import FormErrorSummary from '@/components/ats/form-error-summary';
 import { CheckCircle2, Download, FileSpreadsheet, History, ShieldCheck, UploadCloud } from '@/components/icons';
+import { cn } from '@/lib/utils';
 import { Link, useForm } from '@inertiajs/react';
 
 interface ImportBatchRow {
@@ -105,7 +106,7 @@ export default function ImportsIndex({ batches, entities, entityLabels }: Props)
 
                     <div className="field">
                         <label htmlFor="im-file">Spreadsheet file</label>
-                        <label className={`import-dropzone${selectedFile ? 'has-file' : ''}`} htmlFor="im-file">
+                        <label className={cn('import-dropzone', selectedFile && 'has-file')} htmlFor="im-file">
                             <input
                                 id="im-file"
                                 type="file"

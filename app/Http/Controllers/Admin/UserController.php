@@ -40,6 +40,10 @@ class UserController extends Controller
     public function index(Request $request): Response
     {
         $search = trim((string) $request->query('q', ''));
+        $status = (string) $request->query('status', '');
+        if (! in_array($status, ['', 'active', 'inactive', 'locked', 'password', 'unplaced', 'never_signed_in', 'deleted'], true)) {
+            $status = '';
+        }
         $organizationOptions = $this->placement->options();
         $organizationPaths = collect($organizationOptions)->keyBy('id');
 
@@ -51,12 +55,23 @@ class UserController extends Controller
                     ->where('full_name', 'like', $like)
                     ->orWhere('username', 'like', $like));
             })
+            // Dashboard account-health cards deep-link to these filters.
+            ->when($status === 'active', fn ($query) => $query->whereNull('deleted_at')->where('active', true))
+            ->when($status === 'inactive', fn ($query) => $query->whereNull('deleted_at')->where('active', false))
+            ->when($status === 'locked', fn ($query) => $query->whereNull('deleted_at')->where('locked', true))
+            ->when($status === 'password', fn ($query) => $query->whereNull('deleted_at')->where('force_password_change', true))
+            ->when($status === 'unplaced', fn ($query) => $query->whereNull('deleted_at')->where('active', true)
+                ->whereNull('organizational_unit_id')->whereNull('department_id')
+                ->where('role', '!=', Role::Sysadmin->value))
+            ->when($status === 'never_signed_in', fn ($query) => $query->whereNull('deleted_at')->where('active', true)->whereNull('last_login_at'))
+            ->when($status === 'deleted', fn ($query) => $query->whereNotNull('deleted_at'))
             ->orderBy('full_name')
             ->paginate(15)
             ->withQueryString();
 
         return Inertia::render('admin/users/index', [
             'search' => $search,
+            'status' => $status,
             'users' => [
                 'data' => collect($users->items())->map(fn (User $user) => [
                     'id' => $user->id,

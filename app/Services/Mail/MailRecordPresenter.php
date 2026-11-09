@@ -467,28 +467,69 @@ class MailRecordPresenter
                 'version_number' => $attachment->version_number,
             ]))->values()->all(),
             'activity_history' => $this->activityTimeline($mail, $viewer, $hasIndependentAccess),
-            'basic_correspondences' => collect($mail->correspondence?->updates?->loadMissing(['destinationTitle', 'destinationUser', 'destinationDepartment', 'destinationAlias', 'forward.fromOrganizationalUnit']) ?? [])
-                ->filter(fn (CorrespondenceUpdate $entry) => ($hasIndependentAccess || $entry->performed_by_user_id === $viewer?->id)
+            'basic_correspondences' => collect($mail->correspondence?->updates?->loadMissing(['destinationTitle', 'destinationUser', 'destinationDepartment', 'destinationAlias', 'forward.fromOrganizationalUnit', 'forward.originAnnotationTitle', 'forward.recipientAnnotationTitle', 'forward.recipients']) ?? [])
+                ->filter(fn (CorrespondenceUpdate $entry) => $this->basicCorrespondenceVisibleTo($entry, $viewer, $hasIndependentAccess)
                     && ($entry->entry_method === 'basic_correspondence'
                         || $entry->entry_method === 'task_annotation'
                         || in_array($entry->entry_method, ['excel_register_20260924', 'imported_register'], true)
-                        || ($entry->entry_method === 'normal' && in_array($entry->type, [
+                        // Forwarding instructions are the annotation written by
+                        // the sending office (e.g. a Minister's secretary routing
+                        // a letter to the PS), so Basic Mode shows them too.
+                        || ($entry->entry_method === 'normal' && filled($entry->body) && in_array($entry->type, [
                             'note', 'annotation', 'progress', 'response', 'clarification', 'recommendation', 'decision',
+                            'forwarded', 'assigned',
                         ], true))))
                 ->sortBy([['occurred_at', 'desc'], ['id', 'desc']])
                 ->map(fn (CorrespondenceUpdate $entry) => [
                     'id' => $entry->id,
                     'text' => $entry->body,
                     'from_office' => $this->basicCorrespondenceOrigin($entry),
-                    'destination_office' => $this->directory->correspondenceDisplay($entry),
+                    'destination_office' => $this->directory->correspondenceDisplay($entry)
+                        ?? $this->basicForwardDestination($entry),
                     'logged_date' => $this->date($entry->occurred_at ?? $entry->created_at),
                 ])
                 ->values()->all(),
         ];
     }
 
+    /**
+     * A viewer without independent register access still sees the entries
+     * they wrote and any annotation that was routed to them.
+     */
+    private function basicCorrespondenceVisibleTo(CorrespondenceUpdate $entry, ?User $viewer, bool $hasIndependentAccess): bool
+    {
+        if ($hasIndependentAccess || $viewer === null) {
+            return true;
+        }
+        if ($entry->performed_by_user_id === $viewer->id || $entry->destination_user_id === $viewer->id) {
+            return true;
+        }
+
+        return (bool) $entry->forward?->recipients->contains(fn ($recipient) => (int) $recipient->user_id === $viewer->id);
+    }
+
+    private function basicForwardDestination(CorrespondenceUpdate $entry): ?string
+    {
+        $forward = $entry->forward;
+        if ($forward === null) {
+            return null;
+        }
+        if ($forward->recipientAnnotationTitle !== null) {
+            return $forward->recipientAnnotationTitle->shorthand;
+        }
+        $names = $forward->recipients
+            ->where('recipient_type', 'to')
+            ->map(fn ($recipient) => $this->shorthand->label($recipient->recipient_name_snapshot) ?? $recipient->recipient_name_snapshot)
+            ->filter()->unique()->implode(', ');
+
+        return $names !== '' ? $names : null;
+    }
+
     private function basicCorrespondenceOrigin(CorrespondenceUpdate $entry): ?string
     {
+        if ($entry->forward?->originAnnotationTitle !== null) {
+            return $entry->forward->originAnnotationTitle->shorthand;
+        }
         $office = $entry->forward?->from_office_snapshot
             ?: ($entry->entry_method === 'task_annotation' ? $entry->source_name_snapshot : null)
             ?: $entry->performed_by_office_snapshot;

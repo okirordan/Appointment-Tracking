@@ -79,7 +79,7 @@
     </style>
 </head>
 <body>
-    <div class="toolbar"><span>Correspondence flow · A4 print record</span><button type="button" onclick="window.print()">Print / Save as PDF</button></div>
+    <div class="toolbar"><span>Correspondence flow · A4 print record</span><button type="button" id="print-record">Print / Save as PDF</button></div>
     <main class="sheet">
         <div class="flag-rule" aria-hidden="true"><i></i><i></i><i></i></div>
         <header class="masthead"><img src="{{ asset('images/moes-crest.jpg') }}" alt="Republic of Uganda coat of arms"><div><p class="country">Republic of Uganda</p><h1>{{ config('ats.ministry_full_name') }}</h1><p>Official Correspondence Record</p></div></header>
@@ -172,5 +172,16 @@
         <p class="certification">Generated from the official correspondence register. Printed by {{ $printedBy->full_name }} ({{ $printedBy->title ?: $printedBy->roleName() }}) on {{ $printedAt->format('d/m/Y H:i') }}. This record contains the history available to the printing officer.</p>
         <footer class="page-footer"><span>{{ $record['register_number'] }} · {{ config('ats.ministry_short_name') }}</span><span>Official correspondence record</span></footer>
     </main>
+    {{-- Inline event handlers are blocked by the production CSP, so the print
+         action is bound from a nonce-bearing script instead. --}}
+    <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
+        (function () {
+            var button = document.getElementById('print-record');
+            if (button) button.addEventListener('click', function () { window.print(); });
+            if (new URLSearchParams(window.location.search).get('autoprint') === '1') {
+                window.addEventListener('load', function () { window.print(); });
+            }
+        })();
+    </script>
 </body>
 </html>

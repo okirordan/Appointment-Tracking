@@ -1791,3 +1791,28 @@
     display: block;
     color: var(--label);
 }
+
+/* Annotations surfaced on the Basic Mode details tab. */
+.mail-basic .basic-annotations {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+}
+.mail-basic .basic-annotations h2 {
+    margin: 0 0 6px;
+    font-size: 1.05rem;
+}
+.mail-basic .reference-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+.mail-basic .search-reference {
+    display: block;
+    margin-top: 2px;
+    color: var(--title);
+    font-size: 0.85rem;
+    font-weight: 500;
+}

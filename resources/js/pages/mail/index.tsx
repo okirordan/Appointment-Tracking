@@ -278,7 +278,17 @@ export interface Props {
         total: number;
         mails: Array<
             Pick<MailRow, 'id' | 'subject' | 'sender_name' | 'mail_date_label' | 'direction'> &
-                Partial<Pick<MailRow, 'sender_display' | 'recipient_display' | 'mailbox_direction' | 'basic_route_display'>>
+                Partial<
+                    Pick<
+                        MailRow,
+                        | 'sender_display'
+                        | 'recipient_display'
+                        | 'mailbox_direction'
+                        | 'basic_route_display'
+                        | 'register_number'
+                        | 'correspondence_reference'
+                    >
+                >
         >;
         tasks?: Array<{ id: number; title: string; reference: string }>;
         departments?: Array<{ id: number; name: string; code: string }>;

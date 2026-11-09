@@ -44,15 +44,27 @@ interface UserRow {
     password_reset_label: string;
 }
 
+const STATUS_FILTERS: Array<{ value: string; label: string }> = [
+    { value: '', label: 'All accounts' },
+    { value: 'active', label: 'Active' },
+    { value: 'inactive', label: 'Deactivated' },
+    { value: 'locked', label: 'Locked' },
+    { value: 'password', label: 'Password change pending' },
+    { value: 'never_signed_in', label: 'Never signed in' },
+    { value: 'unplaced', label: 'No organizational placement' },
+    { value: 'deleted', label: 'Deleted' },
+];
+
 interface Props {
     search: string;
+    status?: string;
     users: PaginatedData<UserRow>;
     roleOptions: Array<SelectOption & { name: string }>;
     organizationOptions: StaffOrganizationOption[];
     positionOptions: { id: number; title: string; organizational_unit_id: number; role_id: number }[];
 }
 
-export default function UsersIndex({ search, users, roleOptions, organizationOptions, positionOptions }: Props) {
+export default function UsersIndex({ search, status = '', users, roleOptions, organizationOptions, positionOptions }: Props) {
     const [q, setQ] = useState(search);
     const [showNewUser, setShowNewUser] = useState(false);
     const [passwordUser, setPasswordUser] = useState<UserRow | null>(null);
@@ -90,8 +102,11 @@ export default function UsersIndex({ search, users, roleOptions, organizationOpt
         }
     }, []);
 
-    const applySearch = () => {
-        router.get(route('admin.users.index'), q === '' ? {} : { q }, { preserveState: true });
+    const applySearch = (nextStatus: string = status) => {
+        const params: Record<string, string> = {};
+        if (q !== '') params.q = q;
+        if (nextStatus !== '') params.status = nextStatus;
+        router.get(route('admin.users.index'), params, { preserveState: true });
     };
 
     return (
@@ -119,6 +134,21 @@ export default function UsersIndex({ search, users, roleOptions, organizationOpt
                         onBlur={() => q !== search && applySearch()}
                         onKeyDown={(event) => event.key === 'Enter' && applySearch()}
                     />
+                    <select
+                        className="input"
+                        aria-label="Filter accounts by status"
+                        value={status}
+                        onChange={(event) => applySearch(event.target.value)}
+                    >
+                        {STATUS_FILTERS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                    <span className="page-subtitle" aria-live="polite">
+                        {users.meta.total} {users.meta.total === 1 ? 'account' : 'accounts'}
+                    </span>
                 </div>
                 <div className="card">
                     <div style={{ overflowX: 'auto' }}>

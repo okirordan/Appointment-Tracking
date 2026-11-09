@@ -15,7 +15,7 @@ export default function BasicSiteHeader({ active }: { active?: ActivePage }) {
                     <img src="/images/moes-crest.jpg" alt="Uganda coat of arms" />
                     <span>
                         <strong>MoES</strong>
-                        <small>Mail Management System</small>
+                        <small>Assignment Tracking System</small>
                     </span>
                 </Link>
                 <nav aria-label="Mail navigation">

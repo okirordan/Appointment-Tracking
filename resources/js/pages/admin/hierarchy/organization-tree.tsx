@@ -1,4 +1,5 @@
 import { Building2, ChevronDown, ChevronRight, Network } from '@/components/icons';
+import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import EntityTypeBadge from './entity-type-badge';
 import type { OrganizationEntity } from './types';
@@ -111,7 +112,7 @@ function TreeRow({
     onSelect: (id: number) => void;
 }) {
     return (
-        <div className={`organization-tree-row${selected ? 'is-selected' : ''}${!entity.active ? 'is-inactive' : ''}`} data-level={level}>
+        <div className={cn('organization-tree-row', selected && 'is-selected', !entity.active && 'is-inactive')} data-level={level}>
             {hasChildren ? (
                 <button
                     type="button"

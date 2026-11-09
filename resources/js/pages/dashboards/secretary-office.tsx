@@ -19,6 +19,7 @@ import {
     Plus,
     UserRoundCheck,
 } from '@/components/icons';
+import { cn } from '@/lib/utils';
 import type { SharedData, TaskRow } from '@/types';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -339,7 +340,7 @@ function MetricCard({
     prominent?: boolean;
 }) {
     return (
-        <article className={`secretary-metric-card ${tone}${prominent ? 'prominent' : ''}`}>
+        <article className={cn('secretary-metric-card', tone, prominent && 'prominent')}>
             <span className="secretary-metric-icon" aria-hidden="true">
                 {icon}
             </span>
