@@ -108,4 +108,31 @@ class NovemberSystemImprovementsTest extends TestCase
                 ->has('users.data', 1)
                 ->where('users.data.0.full_name', 'Locked Person'));
     }
+
+    public function test_annotations_are_visible_to_recipients_in_any_office_not_only_the_ps_office(): void
+    {
+        $department = \App\Models\Department::factory()->create();
+        $commissioner = User::factory()->role(Role::Commissioner)->create(['department_id' => $department->id]);
+        $officer = User::factory()->role(Role::Officer)->create(['department_id' => $department->id]);
+        $departmentSecretary = User::factory()->role(Role::Secretary)->create(['department_id' => $department->id]);
+        $clerk = User::factory()->role(Role::Clerk)->create();
+        $forwarding = app(CorrespondenceForwardingService::class);
+
+        $direct = MailRecord::factory()->incoming()->create(['captured_by_user_id' => $clerk->id]);
+        $forwarding->forward($clerk, $direct, ['action_required' => false, 'target_type' => 'individual', 'assigned_to_user_ids' => [$commissioner->id], 'instructions' => 'Commissioner: please review.']);
+        $forwarding->forward($commissioner, $direct->fresh(), ['action_required' => true, 'priority' => 'medium', 'target_type' => 'individual', 'assigned_to_user_ids' => [$officer->id], 'instructions' => 'Officer: draft a response.']);
+
+        $toDepartment = MailRecord::factory()->incoming()->create(['captured_by_user_id' => $clerk->id]);
+        $forwarding->forward($clerk, $toDepartment, ['action_required' => false, 'target_type' => 'department', 'target_department_id' => $department->id, 'instructions' => 'Department: for your action.']);
+
+        $texts = fn (User $viewer, MailRecord $mail) => collect($this->actingAs($viewer)
+            ->get(route('mail.show', [$mail, 'mode' => 'basic']))->assertOk()
+            ->inertiaProps('selectedMail')['basic_correspondences'])->pluck('text')->all();
+
+        $this->assertContains('Commissioner: please review.', $texts($commissioner, $direct));
+        $this->assertContains('Officer: draft a response.', $texts($officer, $direct));
+        $this->assertContains('Commissioner: please review.', $texts($officer, $direct));
+        $this->assertContains('Department: for your action.', $texts($commissioner, $toDepartment));
+        $this->assertContains('Department: for your action.', $texts($departmentSecretary, $toDepartment));
+    }
 }

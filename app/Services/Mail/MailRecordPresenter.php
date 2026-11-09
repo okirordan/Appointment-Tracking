@@ -11,6 +11,7 @@ use App\Models\Task;
 use App\Models\TaskHistory;
 use App\Models\TaskUnassignment;
 use App\Models\User;
+use App\Services\OrganizationalScopeService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 
@@ -493,8 +494,9 @@ class MailRecordPresenter
     }
 
     /**
-     * A viewer without independent register access still sees the entries
-     * they wrote and any annotation that was routed to them.
+     * Annotations are visible to every office, not just the PS office: a
+     * viewer without independent register access still sees the entries they
+     * wrote and any annotation routed to them, their office or department.
      */
     private function basicCorrespondenceVisibleTo(CorrespondenceUpdate $entry, ?User $viewer, bool $hasIndependentAccess): bool
     {
@@ -505,7 +507,17 @@ class MailRecordPresenter
             return true;
         }
 
-        return (bool) $entry->forward?->recipients->contains(fn ($recipient) => (int) $recipient->user_id === $viewer->id);
+        $organizations = app(OrganizationalScopeService::class);
+        $officeIds = array_map('intval', $organizations->unitIds($viewer));
+        $departmentIds = array_map('intval', $organizations->recipientDepartmentIds($viewer));
+        if (in_array((int) $entry->to_organizational_unit_id, $officeIds, true)
+            || in_array((int) $entry->destination_department_id, $departmentIds, true)) {
+            return true;
+        }
+
+        return (bool) $entry->forward?->recipients->contains(fn ($recipient) => (int) $recipient->user_id === $viewer->id
+            || ($recipient->organizational_unit_id !== null && in_array((int) $recipient->organizational_unit_id, $officeIds, true))
+            || ($recipient->target_type === 'department' && in_array((int) $recipient->department_id, $departmentIds, true)));
     }
 
     private function basicForwardDestination(CorrespondenceUpdate $entry): ?string

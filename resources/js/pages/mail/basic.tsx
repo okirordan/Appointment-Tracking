@@ -150,9 +150,7 @@ function BasicHome({ props }: { props: Props }) {
                                         {mail.mailbox_direction ?? mail.direction} · Mail / Correspondence
                                     </span>
                                     {showReference && (
-                                        <span className="search-reference">
-                                            Ref: {mail.correspondence_reference || 'Not provided'} · Register No. {mail.register_number}
-                                        </span>
+                                        <span className="search-reference">Ref: {mail.correspondence_reference || 'Not provided'}</span>
                                     )}
                                 </div>
                                 <span>{mail.mail_date_label}</span>

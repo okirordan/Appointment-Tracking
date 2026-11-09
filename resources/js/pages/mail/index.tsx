@@ -279,15 +279,7 @@ export interface Props {
         mails: Array<
             Pick<MailRow, 'id' | 'subject' | 'sender_name' | 'mail_date_label' | 'direction'> &
                 Partial<
-                    Pick<
-                        MailRow,
-                        | 'sender_display'
-                        | 'recipient_display'
-                        | 'mailbox_direction'
-                        | 'basic_route_display'
-                        | 'register_number'
-                        | 'correspondence_reference'
-                    >
+                    Pick<MailRow, 'sender_display' | 'recipient_display' | 'mailbox_direction' | 'basic_route_display' | 'correspondence_reference'>
                 >
         >;
         tasks?: Array<{ id: number; title: string; reference: string }>;
