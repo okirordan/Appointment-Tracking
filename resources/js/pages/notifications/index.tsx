@@ -3,10 +3,13 @@ import EmptyState from '@/components/ats/empty-state';
 import Pagination from '@/components/ats/pagination';
 import { Bell, BellRing, Check, FileText, MessageSquareText, Settings2 } from '@/components/icons';
 import { pushToast } from '@/lib/toast';
+import BasicSettingsShell from '@/pages/mail/basic-settings-shell';
 import type { NotificationItem, PaginatedData } from '@/types';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 
 export default function NotificationsIndex({ notificationsPage }: { notificationsPage: PaginatedData<NotificationItem> }) {
+    // Basic-mode users stay in the Basic layout (as on the settings page).
+    const Shell = usePage().props.mailMode === 'basic' ? BasicSettingsShell : AppShell;
     const open = (item: NotificationItem) => {
         router.post(
             route('notifications.read', item.id),
@@ -20,7 +23,7 @@ export default function NotificationsIndex({ notificationsPage }: { notification
     };
 
     return (
-        <AppShell title="Notifications">
+        <Shell title="Notifications">
             <div className="page-hd notification-page-heading">
                 <div>
                     <span className="result-eyebrow">Activity centre</span>
@@ -67,6 +70,6 @@ export default function NotificationsIndex({ notificationsPage }: { notification
                 )}
             </section>
             <Pagination meta={notificationsPage.meta} />
-        </AppShell>
+        </Shell>
     );
 }

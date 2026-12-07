@@ -1,3 +1,4 @@
+import NotificationBell from '@/components/ats/notification-bell';
 import { FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
@@ -183,6 +184,7 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
                         />
                     </div>
                 </nav>
+                <NotificationBell linkParams={{ mode: 'basic' }} />
                 {/* Appearance (dark mode) lives in the profile dropdown. */}
                 <BasicProfileMenu />
                 <button

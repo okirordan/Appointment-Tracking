@@ -1690,6 +1690,50 @@
     text-transform: uppercase;
 }
 
+/* Notification bell beside the profile avatar (same size, quieter style). */
+.mail-basic .site-header .notification-bell {
+    flex: none;
+    margin-right: -14px;
+}
+.mail-basic .notification-bell-trigger.icon-btn {
+    width: 42px;
+    height: 42px;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--title);
+}
+.mail-basic .notification-bell-trigger.icon-btn:hover {
+    background: var(--acc-s);
+}
+.mail-basic .notification-bell-trigger.icon-btn:focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+}
+.mail-basic .notification-bell-trigger svg {
+    width: 20px;
+    height: 20px;
+}
+.mail-basic .notification-bell .notification-count {
+    top: -4px;
+    right: -4px;
+    border-color: var(--card);
+}
+.mail-basic .notification-bell .notification-dropdown {
+    text-align: left;
+}
+@media (max-width: 720px) {
+    .mail-basic .site-header .notification-bell {
+        margin-right: 0;
+    }
+    .mail-basic .notification-bell .notification-dropdown {
+        position: fixed;
+        top: 64px;
+        right: 10px;
+        left: 10px;
+        width: auto !important;
+    }
+}
 .mail-basic .basic-profile {
     position: relative;
     flex: none;
