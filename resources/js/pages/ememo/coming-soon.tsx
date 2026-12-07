@@ -7,10 +7,12 @@ interface Props {
     page: 'create' | 'dashboard';
     title: string;
     description: string;
+    /** Memo search term from the home page, until memo search exists. */
+    query?: string | null;
 }
 
 /** eMemo placeholder shown in the Basic-mode layout until the module ships. */
-export default function EMemoComingSoon({ page, title, description }: Props) {
+export default function EMemoComingSoon({ page, title, description, query }: Props) {
     const url = useMailUrl();
     return (
         <BasicSettingsShell title={`${title} · eMemo`} active={`ememo-${page}`}>
@@ -25,6 +27,11 @@ export default function EMemoComingSoon({ page, title, description }: Props) {
                     <Clock aria-hidden="true" className="ememo-coming-soon-icon" />
                     <strong id="ememo-coming-soon-heading">Coming soon</strong>
                     <p>{description}</p>
+                    {query && (
+                        <p className="ememo-search-note" role="status">
+                            Memo search will be available here when eMemo launches. No memos were searched for “{query}”.
+                        </p>
+                    )}
                     <p>
                         <Link className="btn g" href={url('/home?type=all', { view: null, section: null, page: null, q: null })}>
                             Back to Home

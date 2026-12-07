@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ mailMode: 'basic', canSwitchMailMode: true }));
+const state = vi.hoisted(() => ({ mailMode: 'basic', canSwitchMailMode: true, mail: true }));
 
 vi.mock('@/components/ats/theme-selector', () => ({ default: () => null }));
 vi.mock('@/pages/mail/basic-profile-menu', () => ({ default: () => null }));
@@ -11,7 +11,12 @@ vi.mock('@inertiajs/react', () => ({
     Link: ({ children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props}>{children}</a>,
     usePage: () => ({
         url: '/incoming-mail?mode=basic',
-        props: { mailMode: state.mailMode, canSwitchMailMode: state.canSwitchMailMode, modePreferences: null },
+        props: {
+            mailMode: state.mailMode,
+            canSwitchMailMode: state.canSwitchMailMode,
+            modePreferences: null,
+            basicFeatures: { mail: state.mail, ememo: true },
+        },
     }),
     router: { post: vi.fn(), on: () => () => undefined },
 }));
@@ -33,6 +38,7 @@ beforeEach(() => {
     vi.stubGlobal('route', (name: string) => `/${name}`);
     state.mailMode = 'basic';
     state.canSwitchMailMode = true;
+    state.mail = true;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -162,5 +168,15 @@ describe('Basic mode navigation', () => {
         render(<BasicSiteHeader />);
         expect(screen.queryByRole('button', { name: 'Mail Mode' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Mails' })).not.toHaveClass('is-active');
+    });
+
+    it('hides Mails for people without mail access but keeps eMemo', () => {
+        stubMedia([]);
+        state.mail = false;
+        state.canSwitchMailMode = false;
+        render(<BasicSiteHeader active="home" />);
+        expect(screen.queryByRole('button', { name: 'Mails' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'eMemo' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     });
 });

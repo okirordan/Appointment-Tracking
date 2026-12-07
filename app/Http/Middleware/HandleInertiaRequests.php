@@ -50,6 +50,12 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'mailMode' => Inertia::always(fn () => MailViewContext::mode($request)),
             'modePreferences' => Inertia::always(fn () => app(\App\Services\Mail\MailModePreferences::class)->state($request)),
+            // Basic-mode features this person can use; the header and home
+            // page only offer these. eMemo is available to everyone.
+            'basicFeatures' => fn () => $user === null ? null : [
+                'mail' => $user->can('viewAny', MailRecord::class),
+                'ememo' => true,
+            ],
             'canSwitchMailMode' => fn () => $user !== null && (in_array($user->role, [Role::Secretary, Role::Ps], true) || $user->can('viewAny', MailRecord::class)),
             'impersonation' => Inertia::always(fn () => app(ImpersonationService::class)->banner($request)),
             // Delegated recording: who the delegate is acting for, and which

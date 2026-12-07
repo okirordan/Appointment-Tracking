@@ -4,6 +4,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import BasicCorrespondenceList from './basic-correspondence-list';
 import { BasicAssignmentForm, BasicCorrespondenceForm, BasicMailForm } from './basic-forms';
+import BasicHomePanel from './basic-home-panel';
 import { basicRoute, BasicRouteFrom } from './basic-route';
 import BasicSiteHeader from './basic-site-header';
 import './basic.css';
@@ -50,7 +51,7 @@ export default function BasicMail(props: BasicProps) {
                         <BasicMailForm props={props} />
                     </>
                 ) : home ? (
-                    <BasicHome props={props} />
+                    <BasicHomePanel q={props.filters.q} results={props.results} canManageRegister={props.canManageRegister} />
                 ) : (
                     <BasicRegister props={props} />
                 )}
@@ -63,169 +64,6 @@ export default function BasicMail(props: BasicProps) {
             </footer>
             {workflow && props.renderWorkflow(workflow, () => setWorkflow(null))}
         </div>
-    );
-}
-
-function BasicHome({ props }: { props: Props }) {
-    const url = useMailUrl();
-    const [query, setQuery] = useState(props.filters.q);
-    const { url: currentUrl } = usePage();
-    const searchType = new URL(currentUrl, 'http://ats.local').searchParams.get('type') ?? 'all';
-    const [showReference, setShowReference] = useState(() => {
-        try {
-            return window.localStorage.getItem('ats.basic.search.show-reference') !== '0';
-        } catch {
-            return true;
-        }
-    });
-    const toggleReference = (next: boolean) => {
-        setShowReference(next);
-        try {
-            window.localStorage.setItem('ats.basic.search.show-reference', next ? '1' : '0');
-        } catch {
-            // Storage can be unavailable (private mode); the toggle still works for this page.
-        }
-    };
-    const incoming = url(route('mail.incoming.index'), { view: null, section: null, page: null });
-    const outgoing = url(route('mail.outgoing.index'), { view: null, section: null, page: null });
-    return (
-        <>
-            <section className="hero">
-                <img className="hero-crest" src="/images/moes-crest.jpg" alt="" />
-                <h1>Ministry of Education &amp; Sports</h1>
-                <p className="sub">Assignment Tracking System</p>
-                <form
-                    className="home-search"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        router.get(url('/home?type=all', { view: null, q: query, page: null }));
-                    }}
-                >
-                    <label htmlFor="home-q">Search the system</label>
-                    <div className="search-line">
-                        <input
-                            id="home-q"
-                            type="search"
-                            placeholder="Search mail, correspondence, officers or tasks"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                        />
-                        <button className="btn p">Search</button>
-                    </div>
-                </form>
-                <div className="quick-links">
-                    <Link className="btn p" href={incoming} prefetch="hover" cacheFor="5s">
-                        View incoming mail
-                    </Link>
-                    <Link className="btn" href={outgoing} prefetch="hover" cacheFor="5s">
-                        View outgoing mail
-                    </Link>
-                    {props.canManageRegister && (
-                        <Link className="btn" href={url(route('mail.incoming.index'), { view: 'new', page: null })}>
-                            + Log incoming mail
-                        </Link>
-                    )}
-                </div>
-            </section>
-            {props.results && (
-                <section className="dashboard card pad">
-                    <div className="section-head">
-                        <h2>Search results ({props.results.total})</h2>
-                        {props.results.mails.length > 0 && (
-                            <label className="reference-toggle">
-                                <input type="checkbox" checked={showReference} onChange={(event) => toggleReference(event.target.checked)} />
-                                Show reference
-                            </label>
-                        )}
-                    </div>
-                    {props.results.mails.length > 0 && <p className="sub">Newest mail first</p>}
-                    <div className="recent-list">
-                        {props.results.mails.map((mail) => (
-                            <Link key={mail.id} href={url(route('mail.show', mail.id), { view: null, section: 'details' })}>
-                                <div>
-                                    <strong>{mail.subject}</strong>
-                                    <br />
-                                    <span>
-                                        {mail.basic_route_display?.original_from || mail.sender_display || mail.sender_name} ·{' '}
-                                        {mail.mailbox_direction ?? mail.direction} · Mail / Correspondence
-                                    </span>
-                                    {showReference && (
-                                        <span className="search-reference">Ref: {mail.correspondence_reference || 'Not provided'}</span>
-                                    )}
-                                </div>
-                                <span>{mail.mail_date_label}</span>
-                            </Link>
-                        ))}
-                    </div>
-                    <nav className="acts" aria-label="Search categories">
-                        {['all', 'mail', 'tasks', 'departments', 'staff', 'divisions', 'workstreams'].map((type) => (
-                            <Link
-                                className="btn g"
-                                key={type}
-                                href={url('/home', { type, q: query, page: null, view: null })}
-                                aria-current={searchType === type ? 'page' : undefined}
-                            >
-                                {type === 'all' ? 'All records' : type}
-                            </Link>
-                        ))}
-                    </nav>
-                    <div className="recent-list">
-                        {props.results.tasks?.map((task) => (
-                            <Link key={task.id} href={route('tasks.show', task.id)}>
-                                <strong>{task.title}</strong>
-                                <span>Task · {task.reference}</span>
-                            </Link>
-                        ))}
-                        {props.results.departments?.map((department) => (
-                            <Link key={department.id} href={route('tasks.index', { department: department.id })}>
-                                <strong>{department.code || department.name}</strong>
-                                <span>Department · {department.name}</span>
-                            </Link>
-                        ))}
-                        {props.results.officers?.map((officer) => (
-                            <Link key={officer.id} href={route('performance.show', officer.id)}>
-                                <strong>{officer.full_name}</strong>
-                                <span>Officer · {officer.title}</span>
-                            </Link>
-                        ))}
-                        {props.results.divisions?.map((division) => (
-                            <Link key={division.id} href={route('performance.index', { department: division.department_id, division: division.id })}>
-                                <strong>{division.name}</strong>
-                                <span>Division</span>
-                            </Link>
-                        ))}
-                        {props.results.workstreams?.map((workstream) => (
-                            <Link key={workstream.id} href={route('tasks.index', { workstream: workstream.id })}>
-                                <strong>{workstream.code || workstream.name}</strong>
-                                <span>Workstream · {workstream.name}</span>
-                            </Link>
-                        ))}
-                    </div>
-                    {props.results.total === 0 && <p>No records match your search.</p>}
-                    {props.results.pagination && (
-                        <div className="pager-controls">
-                            <button
-                                className="btn"
-                                disabled={props.results.pagination.current_page <= 1}
-                                onClick={() => router.get(url(`/home?type=${searchType}`, { page: props.results!.pagination!.current_page - 1 }))}
-                            >
-                                Previous
-                            </button>
-                            <span>
-                                Page {props.results.pagination.current_page} of {props.results.pagination.last_page}
-                            </span>
-                            <button
-                                className="btn"
-                                disabled={props.results.pagination.current_page >= props.results.pagination.last_page}
-                                onClick={() => router.get(url(`/home?type=${searchType}`, { page: props.results!.pagination!.current_page + 1 }))}
-                            >
-                                Next
-                            </button>
-                        </div>
-                    )}
-                </section>
-            )}
-        </>
     );
 }
 

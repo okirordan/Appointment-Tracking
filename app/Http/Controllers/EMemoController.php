@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,16 +22,21 @@ class EMemoController extends Controller
         return $this->comingSoon('create');
     }
 
-    public function dashboard(): Response
+    /** The home page's "Search memos" lands here until memo search exists. */
+    public function dashboard(Request $request): Response
     {
-        return $this->comingSoon('dashboard');
+        $query = mb_substr(trim((string) $request->query('q', '')), 0, 200);
+
+        return $this->comingSoon('dashboard', ['query' => $query === '' ? null : $query]);
     }
 
-    private function comingSoon(string $page): Response
+    /** @param array<string, mixed> $extra */
+    private function comingSoon(string $page, array $extra = []): Response
     {
         return Inertia::render('ememo/coming-soon', [
             'page' => $page,
             ...self::PAGES[$page],
+            ...$extra,
         ]);
     }
 }

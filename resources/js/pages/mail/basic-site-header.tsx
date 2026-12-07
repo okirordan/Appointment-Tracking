@@ -163,13 +163,16 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
                             </span>
                             Home
                         </Link>
-                        <NavDropdown
-                            {...menuProps('mails')}
-                            label="Mails"
-                            icon={<Mail aria-hidden="true" />}
-                            active={active === 'incoming' || active === 'outgoing'}
-                            items={mails}
-                        />
+                        {/* Incoming/Outgoing Mail is only offered to people with mail access. */}
+                        {props.basicFeatures?.mail !== false && (
+                            <NavDropdown
+                                {...menuProps('mails')}
+                                label="Mails"
+                                icon={<Mail aria-hidden="true" />}
+                                active={active === 'incoming' || active === 'outgoing'}
+                                items={mails}
+                            />
+                        )}
                         <NavDropdown
                             {...menuProps('ememo')}
                             label="eMemo"

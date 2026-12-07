@@ -612,7 +612,17 @@ class ConnectedCorrespondenceWorkflowTest extends TestCase
             'priority' => 'medium',
         ])->assertSessionHasNoErrors();
 
+        // Basic (the default) opens only the shared record and no register rows.
         $this->actingAs($officer)->get(route('mail.show', $visible))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('mailMode', 'basic')
+                ->where('selectedMail.id', $visible->id)
+                ->where('canViewRegister', false)
+                ->where('mails.data', fn ($rows) => collect($rows)->pluck('id')->diff([$visible->id])->isEmpty()));
+
+        // The legacy Full view keeps the same guarantee.
+        $this->get(route('mail.show', [$visible, 'mode' => 'full']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('mails.data', 1)

@@ -2098,3 +2098,56 @@
 .mail-basic .site-header .topbar {
     background: transparent;
 }
+
+/* Home: search scope (records / memos) and the eMemo quick links. */
+.mail-basic .home-search > label {
+    display: block;
+}
+.mail-basic .search-scope {
+    display: inline-flex;
+    gap: 4px;
+    margin: 6px 0 8px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+}
+.mail-basic .search-scope button {
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--mute);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.mail-basic .search-scope button.is-selected {
+    background: var(--acc-s);
+    color: var(--ink);
+    font-weight: 700;
+}
+.mail-basic .quick-links .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.mail-basic .quick-links .btn svg {
+    width: 15px;
+    height: 15px;
+}
+.mail-basic .ememo-links {
+    align-items: center;
+    margin-top: 12px;
+}
+.mail-basic .quick-links-label {
+    color: var(--mute);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.mail-basic .ememo-search-note {
+    color: var(--ink);
+}

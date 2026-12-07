@@ -64,7 +64,10 @@ class MailModePreferences
     public function mode(Request $request): string
     {
         if (! $this->available($request->user())) {
-            return 'full';
+            // No mail access: there is no mode to remember or switch, but the
+            // system is built around Basic, so they get Basic unless a legacy
+            // Full page is requested explicitly.
+            return $request->query('mode') === 'full' ? 'full' : 'basic';
         }
         if ($this->borrowedSession($request)) {
             $key = self::transientKey($request->user());

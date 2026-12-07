@@ -78,6 +78,12 @@ class HomeController extends Controller
                 ->with(['q' => $term, 'type' => $type, 'results' => $results]);
         }
 
+        // Without mail access the same Basic home is shown, offering only the
+        // search, assignments and eMemo features this person can use.
+        if ($basic && ! $user->can('viewAny', MailRecord::class)) {
+            return Inertia::render('basic-home', ['q' => $term, 'type' => $type, 'results' => $results]);
+        }
+
         $mailStats = function () use ($user) {
             if (! $user->can('viewAny', MailRecord::class)) {
                 return null;
