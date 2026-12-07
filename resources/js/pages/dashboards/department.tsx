@@ -97,7 +97,7 @@ export default function DepartmentDashboard({ stats, overdue, recent, status_bre
                                 onClick={() => router.get(route('tasks.show', task.id))}
                             >
                                 <div style={{ flex: 1 }}>
-                                    <div style={{ fontWeight: 600, fontSize: 13 }}>{task.title}</div>
+                                    <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>{task.title}</div>
                                     <div className="ref">
                                         {task.reference} · {task.assigned_to_name}
                                     </div>
@@ -116,7 +116,7 @@ export default function DepartmentDashboard({ stats, overdue, recent, status_bre
                                         style={{
                                             display: 'flex',
                                             justifyContent: 'space-between',
-                                            fontSize: 13,
+                                            fontSize: 'var(--text-sm)',
                                             fontWeight: 600,
                                             color: 'var(--title)',
                                         }}

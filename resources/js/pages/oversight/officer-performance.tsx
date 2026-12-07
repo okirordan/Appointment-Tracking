@@ -416,7 +416,7 @@ export default function OfficerPerformance({
                                             style={{
                                                 display: 'flex',
                                                 justifyContent: 'space-between',
-                                                fontSize: 13,
+                                                fontSize: 'var(--text-sm)',
                                                 fontWeight: 600,
                                                 color: 'var(--title)',
                                             }}

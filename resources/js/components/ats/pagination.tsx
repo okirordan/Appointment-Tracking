@@ -67,13 +67,13 @@ export default function Pagination({ meta, onNavigate, only, pageParam = 'page' 
             aria-label="Pagination"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, marginTop: 14 }}
         >
-            <span style={{ fontSize: 12, color: 'var(--label)' }}>
+            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--label)' }}>
                 Page {meta.current_page} of {meta.last_page} · {meta.total} records
             </span>
             <button
                 type="button"
                 className="btn btn-ghost"
-                style={{ padding: '6px 14px', fontSize: 12 }}
+                style={{ padding: '6px 14px', fontSize: 'var(--text-xs)' }}
                 disabled={meta.current_page <= 1}
                 onClick={() => go(meta.current_page - 1)}
             >
@@ -101,7 +101,7 @@ export default function Pagination({ meta, onNavigate, only, pageParam = 'page' 
             <button
                 type="button"
                 className="btn btn-ghost"
-                style={{ padding: '6px 14px', fontSize: 12 }}
+                style={{ padding: '6px 14px', fontSize: 'var(--text-xs)' }}
                 disabled={meta.current_page >= meta.last_page}
                 onClick={() => go(meta.current_page + 1)}
             >

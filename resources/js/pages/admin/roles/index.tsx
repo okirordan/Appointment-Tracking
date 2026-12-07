@@ -68,7 +68,7 @@ export default function RolesIndex({ roles, permissionGroups }: Props) {
                                 <tr key={role.id}>
                                     <td>
                                         <div style={{ fontWeight: 700 }}>{role.display_name}</div>
-                                        <div style={{ color: 'var(--label)', fontSize: 12 }}>
+                                        <div style={{ color: 'var(--label)', fontSize: 'var(--text-xs)' }}>
                                             {role.description || role.name}
                                             {role.is_system ? ' · Built-in' : ''}
                                         </div>

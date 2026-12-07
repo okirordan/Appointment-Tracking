@@ -65,7 +65,7 @@ export default function OfficerDashboard({ stats, upcoming }: Props) {
                                             <button
                                                 type="button"
                                                 className="btn btn-ghost"
-                                                style={{ padding: '6px 12px', fontSize: 12 }}
+                                                style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}
                                                 onClick={() => router.get(route('tasks.show', task.id))}
                                             >
                                                 Update

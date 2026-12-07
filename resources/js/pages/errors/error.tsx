@@ -77,15 +77,15 @@ export default function ErrorPage({ status, message }: Props) {
                         style={{
                             fontFamily: "'Ubuntu', sans-serif",
                             fontWeight: 700,
-                            fontSize: 32,
+                            fontSize: 'var(--text-4xl)',
                             color: 'var(--title)',
                             lineHeight: 1,
                         }}
                     >
                         {status}
                     </div>
-                    <h1 style={{ fontSize: 20, marginTop: 10 }}>{copy.title}</h1>
-                    <p style={{ fontSize: 13, color: 'var(--label)', lineHeight: 1.55, marginTop: 8 }}>{message || copy.body}</p>
+                    <h1 style={{ fontSize: 'var(--text-xl)', marginTop: 10 }}>{copy.title}</h1>
+                    <p style={{ fontSize: 'var(--text-sm)', color: 'var(--label)', lineHeight: 1.55, marginTop: 8 }}>{message || copy.body}</p>
                     <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 22, flexWrap: 'wrap' }}>
                         <button type="button" className="btn btn-ghost" onClick={() => window.history.back()}>
                             Go back

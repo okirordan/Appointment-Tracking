@@ -91,12 +91,12 @@ export default function OfficerLookup({ q, officers, selected }: Props) {
                                 <tr key={officer.id} className="row" onClick={() => openOfficer(officer.id)}>
                                     <td>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                                            <div className="avatar" style={{ width: 28, height: 28, fontSize: 11 }}>
+                                            <div className="avatar" style={{ width: 28, height: 28, fontSize: 'var(--text-2xs)' }}>
                                                 {officer.initials}
                                             </div>
                                             <div>
                                                 <div style={{ fontWeight: 600 }}>{officer.full_name}</div>
-                                                <div style={{ fontSize: 12, color: 'var(--label)' }}>{officer.title}</div>
+                                                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--label)' }}>{officer.title}</div>
                                             </div>
                                         </div>
                                     </td>
@@ -105,7 +105,7 @@ export default function OfficerLookup({ q, officers, selected }: Props) {
                                     <td>{officer.completed}</td>
                                     <td>{officer.overdue > 0 ? <OverdueTag>{officer.overdue}</OverdueTag> : 0}</td>
                                     <td>
-                                        <button type="button" className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: 12 }}>
+                                        <button type="button" className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}>
                                             View
                                         </button>
                                     </td>
@@ -123,12 +123,12 @@ export default function OfficerLookup({ q, officers, selected }: Props) {
                             <div className="avatar">{selected.initials}</div>
                             <div>
                                 <h3>{selected.full_name}</h3>
-                                <div style={{ fontSize: 12, color: 'var(--label)' }}>
+                                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--label)' }}>
                                     {selected.title} · {selected.department_name}
                                 </div>
                             </div>
                         </div>
-                        <span style={{ fontSize: 12, color: 'var(--label)' }}>
+                        <span style={{ fontSize: 'var(--text-xs)', color: 'var(--label)' }}>
                             {selected.assigned} assigned · {selected.completed} completed · {selected.overdue} overdue
                         </span>
                     </div>

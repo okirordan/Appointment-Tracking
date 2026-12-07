@@ -301,7 +301,7 @@ export default function Settings({ branding, emailConfiguration, purgeEnabled, m
                     <div className="card-hd">
                         <h3>Demo Data</h3>
                     </div>
-                    <p style={{ fontSize: 13, lineHeight: 1.55, margin: 0 }}>
+                    <p style={{ fontSize: 'var(--text-sm)', lineHeight: 1.55, margin: 0 }}>
                         Purging removes every task, history entry, evidence record, and notification. It is intended only for controlled
                         pre-production migrations and is <strong>disabled by default</strong>.
                     </p>

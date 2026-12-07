@@ -71,7 +71,7 @@ export default function Login({ status }: Props) {
                         <LogIn aria-hidden="true" />
                         Sign In
                     </button>
-                    <div style={{ fontSize: 11, color: 'var(--label)', textAlign: 'center', marginTop: 4 }}>
+                    <div style={{ fontSize: 'var(--text-2xs)', color: 'var(--label)', textAlign: 'center', marginTop: 4 }}>
                         Authorised use only. All access is logged and audited.
                     </div>
                 </form>

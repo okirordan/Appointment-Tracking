@@ -59,7 +59,7 @@ export default function TempCredentialModal() {
                 </>
             }
         >
-            <p style={{ fontSize: 13, lineHeight: 1.55, margin: 0 }}>
+            <p style={{ fontSize: 'var(--text-sm)', lineHeight: 1.55, margin: 0 }}>
                 Share this <strong>one-time temporary password</strong> with <strong>{credential.name}</strong> securely. It is shown only once — copy
                 it now before closing. They will be required to set a new password at their next sign-in.
             </p>

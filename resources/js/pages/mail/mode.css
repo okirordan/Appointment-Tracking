@@ -7,7 +7,7 @@
     padding: 3px;
     background: var(--card);
     color: var(--body);
-    font: 500 13px/1.4 var(--font-sans);
+    font: 500 var(--text-sm) / 1.4 var(--font-sans);
     flex-shrink: 0;
 }
 .mode-header-controls {
@@ -21,7 +21,7 @@
     color: #fff;
     border-radius: 999px;
     padding: 4px 8px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 500;
     text-decoration: none;
     white-space: nowrap;
@@ -70,7 +70,7 @@
 .mode-card ul {
     margin: 0;
     padding-left: 18px;
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.6;
 }
 .mode-checkbox {
@@ -85,7 +85,7 @@
     overflow: hidden;
     background: var(--bg);
     color: var(--body);
-    font-size: 8px;
+    font-size: var(--text-2xs);
     line-height: 1.4;
     pointer-events: none;
 }
@@ -227,7 +227,7 @@
         padding: 16px;
     }
     .mode-selection-dialog .modal-title-copy h2 {
-        font-size: 20px;
+        font-size: var(--text-xl);
     }
     .mode-cards {
         grid-template-columns: 1fr;

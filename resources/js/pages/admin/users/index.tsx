@@ -168,12 +168,12 @@ export default function UsersIndex({ search, status = '', users, roleOptions, or
                                     <tr key={user.id}>
                                         <td>
                                             <div style={{ fontWeight: 600 }}>{user.full_name}</div>
-                                            <div style={{ fontSize: 12, color: 'var(--label)' }}>{user.title}</div>
+                                            <div style={{ fontSize: 'var(--text-xs)', color: 'var(--label)' }}>{user.title}</div>
                                         </td>
                                         <td className="ref">{user.username}</td>
                                         <td>{user.role_label}</td>
                                         <td style={{ maxWidth: 340 }}>
-                                            <span style={{ color: 'var(--label)', fontSize: 12 }}>{user.organization_path}</span>
+                                            <span style={{ color: 'var(--label)', fontSize: 'var(--text-xs)' }}>{user.organization_path}</span>
                                         </td>
                                         <td>
                                             <span className={`badge ${user.locked ? 'pr-urgent' : user.active ? 'st-completed' : 'st-archived'}`}>
@@ -185,7 +185,7 @@ export default function UsersIndex({ search, status = '', users, roleOptions, or
                                                 <button
                                                     type="button"
                                                     className="btn btn-ghost"
-                                                    style={{ padding: '6px 12px', fontSize: 12 }}
+                                                    style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}
                                                     onClick={() => router.get(route('admin.users.show', user.id))}
                                                 >
                                                     Profile & history
@@ -194,7 +194,7 @@ export default function UsersIndex({ search, status = '', users, roleOptions, or
                                                     <button
                                                         type="button"
                                                         className="btn btn-ghost"
-                                                        style={{ padding: '6px 12px', fontSize: 12 }}
+                                                        style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}
                                                         onClick={() => setPasswordUser(user)}
                                                     >
                                                         Password
@@ -209,7 +209,7 @@ export default function UsersIndex({ search, status = '', users, roleOptions, or
                                                     <button
                                                         type="button"
                                                         className="btn btn-ghost"
-                                                        style={{ padding: '6px 12px', fontSize: 12 }}
+                                                        style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}
                                                         onClick={() => toggleActive(user)}
                                                     >
                                                         {user.active ? 'Deactivate' : 'Activate'}

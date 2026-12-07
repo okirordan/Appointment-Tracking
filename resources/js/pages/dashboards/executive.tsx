@@ -92,7 +92,7 @@ export default function ExecutiveDashboard({ stats, stale, department_performanc
                                         style={{
                                             display: 'flex',
                                             justifyContent: 'space-between',
-                                            fontSize: 13,
+                                            fontSize: 'var(--text-sm)',
                                             fontWeight: 600,
                                             color: 'var(--title)',
                                         }}
