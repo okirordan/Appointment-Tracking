@@ -9521,7 +9521,7 @@ select option {
     }
 }
 
-/* Shared striped loading animation in Uganda flag colours. */
+/* Shared loading indicator: a spinner in the app theme colour. */
 .page-loading {
     position: fixed;
     top: 14px;
@@ -9550,75 +9550,82 @@ select option {
     font-weight: 600;
 }
 .page-loading-card .loader {
-    width: 64px;
-    height: 6px;
-    flex: 0 0 auto;
+    --loader-size: 22px;
+}
+/* Spinner loader in the app theme colour (maroon; lighter red in dark mode
+   so it stays visible on dark surfaces). Twelve bars rotate in steps; the
+   faded bars are the same colour at lower opacity. */
+:root {
+    --spinner-color: #a61b1b;
+}
+:root[data-theme='dark'] {
+    --spinner-color: #f0857c;
+}
+@media (prefers-color-scheme: dark) {
+    :root[data-theme='system'] {
+        --spinner-color: #f0857c;
+    }
+}
+/* The page-loading card keeps its light surface in every theme. */
+.page-loading-card {
+    --spinner-color: #a61b1b;
 }
 .loader {
-    --color-1: rgba(252, 220, 4, 0.15);
-    --color-2: rgba(252, 220, 4, 0.65);
-    --color-3: #d90000;
-    --size: 1px;
-    width: 100%;
-    height: calc(8 * var(--size));
-    display: inline-block;
-    position: relative;
-    overflow: hidden;
-    background: transparent;
+    --loader-size: 50px;
+    width: var(--loader-size);
+    height: auto;
+    aspect-ratio: 1;
+    flex: 0 0 auto;
+    display: inline-grid;
+    border-radius: 50%;
+    background:
+        linear-gradient(
+                0deg,
+                color-mix(in srgb, var(--spinner-color) 50%, transparent) 30%,
+                #0000 0 70%,
+                var(--spinner-color) 0
+            )
+            50% / 8% 100%,
+        linear-gradient(
+                90deg,
+                color-mix(in srgb, var(--spinner-color) 25%, transparent) 30%,
+                #0000 0 70%,
+                color-mix(in srgb, var(--spinner-color) 75%, transparent) 0
+            )
+            50% / 100% 8%;
+    background-repeat: no-repeat;
+    animation: loader-spin 1s infinite steps(12);
 }
-.loader::before {
-    content: '';
-    box-sizing: border-box;
-    top: 0;
-    left: 0;
-    height: 100%;
-    width: 100%;
-    position: absolute;
-    background-color: var(--color-1);
-    background-image: linear-gradient(
-        45deg,
-        var(--color-2) 25%,
-        transparent 25%,
-        transparent 50%,
-        var(--color-2) 50%,
-        var(--color-2) 75%,
-        transparent 75%,
-        transparent
-    );
-    background-size: calc(15 * var(--size)) calc(15 * var(--size));
-    z-index: 10;
-}
+.loader::before,
 .loader::after {
     content: '';
-    box-sizing: border-box;
-    width: 0%;
-    height: 100%;
-    background-color: var(--color-3);
-    position: absolute;
-    border-radius: 0 calc(4 * var(--size)) calc(4 * var(--size)) 0;
-    top: 0;
-    left: 0;
-    animation: loader-fill 10s ease-in infinite;
+    grid-area: 1 / 1;
+    border-radius: 50%;
+    background: inherit;
+    opacity: 0.915;
+    transform: rotate(30deg);
+}
+.loader::after {
+    opacity: 0.83;
+    transform: rotate(60deg);
+}
+.loader.compact {
+    --loader-size: 16px;
 }
 .search-loader-wrap .loader {
-    width: 72px;
-    flex: 0 0 auto;
+    --loader-size: 20px;
 }
 .search-loader-wrap .loader.compact {
-    width: 36px;
+    --loader-size: 16px;
 }
-@keyframes loader-fill {
-    0% {
-        width: 0;
-    }
+@keyframes loader-spin {
     100% {
-        width: 100%;
+        transform: rotate(1turn);
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .loader::after {
-        animation: none;
-        width: 60%;
+    .loader {
+        animation-duration: 3s;
     }
 }
 /* Per-category pagination inside the "All" search overview. */
