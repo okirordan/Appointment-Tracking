@@ -59,7 +59,7 @@ class MailListQueryPerformanceTest extends TestCase
     {
         $ps = User::factory()->role(Role::Ps)->create();
 
-        $response = $this->actingAs($ps)->get(route('mail.incoming.index'))->assertOk();
+        $response = $this->actingAs($ps)->get(route('mail.incoming.index', ['mode' => 'full']))->assertOk();
         $page = $response->inertiaPage();
 
         $this->assertArrayHasKey('mails', $page['props']);
@@ -180,7 +180,7 @@ class MailListQueryPerformanceTest extends TestCase
         DB::enableQueryLog();
         DB::flushQueryLog();
 
-        $full = $this->actingAs($ps)->get(route('mail.incoming.index'))
+        $full = $this->actingAs($ps)->get(route('mail.incoming.index', ['mode' => 'full']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('recipientOptions', []));
         $this->assertArrayNotHasKey('financialYearOptions', $full->inertiaPage()['props']);

@@ -62,7 +62,8 @@ class PsOfficeCrossDepartmentRecordingTest extends TestCase
 
         $this->actingAs($missingPermission)->post(route('mail.department-interactions.store', $mail), $payload)->assertForbidden();
         $this->actingAs($wrongOffice)->post(route('mail.department-interactions.store', $mail), $payload)->assertForbidden();
-        $this->assertCount(11, app(MailFeatureSettings::class)->definitions());
+        // Ten toggles since the Correspondence Reference toggle was retired (4c66f67).
+        $this->assertCount(10, app(MailFeatureSettings::class)->definitions());
         $this->actingAs($authorized)->post(route('mail.department-interactions.store', $mail), [
             ...$payload,
             'action_type' => 'returned_to_ps',

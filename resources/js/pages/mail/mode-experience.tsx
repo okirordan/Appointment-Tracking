@@ -121,7 +121,8 @@ export default function ModeExperience() {
         setDismissed(true);
         try {
             await modeRequest('choose', { mode: 'later' });
-            router.get(modeTarget(url, 'full'));
+            // Deciding later keeps the default interface, which is Basic.
+            router.get(modeTarget(url, 'basic'));
         } catch {
             pushToast('error', 'Your choice could not be saved. You can keep working and try again later.');
         }

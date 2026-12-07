@@ -34,9 +34,20 @@ class AuditLogger
             $metadata['impersonated_user_id'] = $support->target_user_id;
         }
 
+        // While a delegate acts for a principal the audit trail names the real
+        // person who performed the action and records the principal separately.
+        $onBehalfOf = null;
+        $delegate = $request?->hasSession() ? app(DelegatedRecordingService::class)->delegate($request) : null;
+        if ($delegate !== null && ($actor === null || $actor->id === $request->user()?->id)) {
+            $onBehalfOf = $request->user();
+            $actor = $delegate;
+        }
+
         AuditLog::create([
             'actor_user_id' => $actor?->id,
             'actor_name_snapshot' => mb_substr($redactor->text($actor?->full_name ?? $actorName ?? 'System'), 0, 255),
+            'on_behalf_of_user_id' => $onBehalfOf?->id,
+            'on_behalf_of_name_snapshot' => $onBehalfOf === null ? null : mb_substr($onBehalfOf->full_name, 0, 255),
             'category' => $category,
             'action' => mb_substr($redactor->text($action), 0, 255),
             'target_type' => $targetType,

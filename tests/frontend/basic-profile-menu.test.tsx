@@ -16,6 +16,9 @@ it('provides the Basic Mode avatar, account settings, and logout', () => {
     const trigger = screen.getByRole('button', { name: 'Open profile menu for Secretary Example' });
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    // Dark mode sits in the profile dropdown.
+    expect(screen.getByText('Appearance')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /appearance/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/notifications.settings?mode=basic');
     expect(screen.getByRole('link', { name: 'Change password' })).toHaveAttribute('href', '/password.change');
     expect(screen.getByRole('link', { name: 'Security & two-factor' })).toHaveAttribute('href', '/security.show');

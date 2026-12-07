@@ -19,7 +19,7 @@ vi.mock('@inertiajs/react', () => ({
             auth: { user: { full_name: 'Secretary Example', initials: 'SE', title: 'Secretary' } },
         },
     }),
-    router: { post: vi.fn() },
+    router: { post: vi.fn(), on: () => () => undefined },
 }));
 
 it('renders Settings inside the existing Basic header, navigation, and profile menu', () => {
@@ -31,7 +31,8 @@ it('renders Settings inside the existing Basic header, navigation, and profile m
     );
     expect(container.querySelector('.mail-basic')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Mail navigation' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Incoming Mail' })).toHaveAttribute('href', '/mail.incoming.index?mode=basic');
+    fireEvent.click(screen.getByRole('button', { name: 'Mails' }));
+    expect(screen.getByRole('menuitem', { name: 'Incoming Mail' })).toHaveAttribute('href', '/mail.incoming.index?mode=basic');
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open profile menu for Secretary Example' }));
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/notifications.settings?mode=basic');

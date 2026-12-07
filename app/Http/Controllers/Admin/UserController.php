@@ -255,7 +255,33 @@ class UserController extends Controller
             'positionOptions' => Position::where('active', true)->orderBy('hierarchy_level')->orderBy('title')->get(['id', 'title', 'organizational_unit_id', 'role_id']),
             'userOptions' => User::where('active', true)->whereKeyNot($model->id)->orderBy('full_name')->get(['id', 'full_name', 'title']),
             'today' => now()->toDateString(),
+            'canHaveDelegates' => $model->role !== Role::Sysadmin && ! $model->isSuperAdmin() && ! $model->trashed(),
+            'delegates' => $this->delegateRows(\App\Models\PrincipalDelegate::where('principal_user_id', $model->id), 'delegate'),
+            'delegateFor' => $this->delegateRows(\App\Models\PrincipalDelegate::where('delegate_user_id', $model->id), 'principal'),
         ]);
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\App\Models\PrincipalDelegate>  $query
+     * @return list<array<string, mixed>>
+     */
+    private function delegateRows($query, string $counterpart): array
+    {
+        return $query->with([$counterpart, 'assignedBy', 'deactivatedBy'])
+            ->orderByDesc('active')->orderByDesc('starts_on')->orderByDesc('id')
+            ->get()
+            ->map(fn (\App\Models\PrincipalDelegate $row) => [
+                'id' => $row->id,
+                'user_id' => $row->{$counterpart}?->id,
+                'name' => $row->{$counterpart}?->full_name ?? 'Former user',
+                'title' => $row->{$counterpart}?->title,
+                'active' => $row->active,
+                'starts_on_label' => $row->starts_on?->format('d/m/Y'),
+                'assigned_by' => $row->assignedBy?->full_name ?? 'System',
+                'deactivated_label' => $row->deactivated_at?->format('d/m/Y H:i'),
+                'deactivated_by' => $row->deactivatedBy?->full_name,
+                'note' => $row->note,
+            ])->all();
     }
 
     public function update(Request $request, User $user): RedirectResponse

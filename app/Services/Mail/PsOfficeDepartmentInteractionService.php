@@ -279,7 +279,8 @@ class PsOfficeDepartmentInteractionService
                 'from_organizational_unit_id' => $from->id,
                 'to_organizational_unit_id' => $to->id,
                 'represented_organizational_unit_id' => $from->id,
-                'recorded_by_user_id' => $actor->id,
+                // The person who keyed it in: the delegate when acting for the actor.
+                'recorded_by_user_id' => $update->recorded_by_user_id ?? $actor->id,
                 'entry_method' => self::ENTRY_METHOD,
                 'occurred_at' => $occurredAt->toIso8601String(),
                 'recorded_at' => $recordedAt->toIso8601String(),

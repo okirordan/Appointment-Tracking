@@ -6,7 +6,8 @@ import { mailContextUrl, type MailMode } from './navigation';
 
 export function useMailUrl() {
     const { url, props } = usePage();
-    const mode = (props.mailMode ?? 'full') as MailMode;
+    // Basic is the default interface; Full is legacy and must be explicit.
+    const mode = (props.mailMode ?? 'basic') as MailMode;
     return useCallback(
         (target: string, changes: Record<string, string | number | null> = {}) => mailContextUrl(target, url, mode, changes),
         [url, mode],

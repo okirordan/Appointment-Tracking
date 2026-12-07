@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountAccessIsCurrent;
+use App\Http\Middleware\GuardDelegatedRecording;
 use App\Http\Middleware\GuardImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordRequestActivity;
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             RecordRequestActivity::class,
             GuardImpersonation::class,
+            GuardDelegatedRecording::class,
             EnsureAccountAccessIsCurrent::class,
             HandleInertiaRequests::class,
             RequirePasswordChange::class,

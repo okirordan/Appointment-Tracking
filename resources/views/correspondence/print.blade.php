@@ -59,6 +59,7 @@
         .event-note { margin:9px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:1rem; }
         .event-outcome { margin:9px 0 0; padding:7px 9px; background:var(--soft); border-left:2px solid var(--gold); font-size:10px; }
         .event-meta { margin:6px 0 0; color:var(--muted); font-size:10px; overflow-wrap:anywhere; }
+        .event-recorded-by { margin:-4px 0 8px; color:#8a857b; font-size:11px; font-weight:400; line-height:1.4; overflow-wrap:anywhere; }
         .event-alert .event-number { border-color:var(--red); color:var(--red); } .event-alert .event-outcome { border-color:var(--red); }
         .event-attachments { margin:8px 0 0; padding-left:16px; font-size:10px; }
         .empty { color:var(--muted); font-style:italic; }
@@ -91,12 +92,12 @@
         <section aria-labelledby="origin-heading">
             <h3 id="origin-heading"><span class="section-number">01</span>Origin and current handling</h3>
             <div class="origin-grid">
-                <div class="origin-cell"><small>Original source</small><strong>{{ $record['provenance']['original_source'] ?: 'Not recorded' }}</strong></div>
+                <div class="origin-cell"><small>Original Sender</small><strong>{{ $record['provenance']['original_source'] ?: 'Not recorded' }}</strong></div>
                 <div class="origin-cell"><small>Originally addressed to</small><strong>{{ $record['provenance']['original_addressee'] ?: 'Not recorded' }}</strong></div>
                 <div class="origin-cell"><small>First received by</small><strong>{{ $record['provenance']['received_by'] ?: 'Not recorded' }}</strong></div>
                 <div class="origin-cell"><small>Current handling location(s)</small><strong>{{ implode('; ', $record['provenance']['current_locations']) ?: 'No active handling destination recorded' }}</strong>@if(!empty($record['provenance']['current_handlers']))<p class="event-meta"><b>Responsible officers:</b> {{ implode('; ', $record['provenance']['current_handlers']) }}</p>@endif</div>
             </div>
-            <p class="route-note"><b>Received through:</b> {{ implode(' → ', $record['provenance']['received_through']) ?: 'Not recorded' }}. The numbered history below records individual movements and actions.</p>
+            <p class="route-note"><b>Received via:</b> {{ implode(' → ', $record['provenance']['received_through']) ?: 'Not recorded' }}</p>
         </section>
         <section aria-labelledby="details-heading">
             <h3 id="details-heading"><span class="section-number">02</span>Registration details</h3>
@@ -120,7 +121,6 @@
         </section>
         <section aria-labelledby="history-heading">
             <h3 id="history-heading"><span class="section-number">04</span>Mail flow and action history</h3>
-            <p class="route-note">Chronological order · Each number identifies a recorded event. Dates reflect the event time where available; later recording times are shown separately.</p>
             <ol class="timeline">
                 @forelse($record['movement_timeline'] as $event)
                     @php
@@ -138,12 +138,13 @@
                         <article class="event-card">
                             <div class="event-head"><h4>{{ $actionLabel }}</h4><time @if($event['at']) datetime="{{ $event['at'] }}" @endif>{{ $event['at_label'] ?: 'Date not recorded' }}</time></div>
                             @if($event['from'] || $event['to'])<div class="event-route">
-                                @if($event['from'])<div><small>From / originating office</small><strong>{{ $event['from'] }}</strong></div>@endif
+                                @if($event['from'])<div><small>Sender</small><strong>{{ $event['from'] }}</strong></div>@endif
                                 @if($event['to'])<div><small>To / receiving office or officer</small><strong>{{ $event['to'] }}</strong></div>@endif
                             </div>@endif
                             @if(!empty($event['recipient_name']))<p class="event-meta"><b>Named recipient:</b> {{ $event['recipient_name'] }}@if(!empty($event['recipient_title'])) · {{ $event['recipient_title'] }}@endif</p>
                             @elseif(!empty($event['recipient_title']))<p class="event-meta"><b>Officer title at assignment:</b> {{ $event['recipient_title'] }}@if(!empty($event['recipient_office'])) · {{ $event['recipient_office'] }}@endif</p>@endif
                             <p class="event-actor"><b>{{ $actorLabel }}:</b> {{ $event['by'] ?: 'Officer not recorded' }}@if(!empty($event['actor_title']))<span> · {{ $event['actor_title'] }}</span>@endif</p>
+                            @if(!empty($event['recorded_by']))<p class="event-recorded-by">{{ $event['recorded_by'] }}</p>@endif
                             @if(!empty($event['reference']))<p class="event-meta"><b>Assignment:</b> {{ $event['reference'] }}</p>@endif
                             @if($event['instructions'])<div class="event-note"><span class="event-label">Instruction / action recorded</span>{{ $event['instructions'] }}</div>@endif
                             @if(!empty($event['status_from']) || !empty($event['status_to']))<p class="event-outcome"><b>Status:</b> @if(!empty($event['status_from'])){{ str($event['status_from'])->replace('_', ' ')->ucfirst() }} → @endif{{ str($event['status_to'] ?? 'Not recorded')->replace('_', ' ')->ucfirst() }}@if(isset($event['progress'])) · Progress {{ $event['progress'] }}%@endif</p>

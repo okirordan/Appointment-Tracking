@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CorrespondenceForward extends Model
 {
+    use \App\Models\Concerns\RecordsDelegate;
+
     protected $fillable = [
         'correspondence_id', 'forwarded_by_user_id', 'on_behalf_of_user_id',
         'from_organizational_unit_id', 'origin_annotation_title_id', 'recipient_annotation_title_id',

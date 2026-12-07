@@ -33,7 +33,7 @@ function notificationContext(item: NotificationItem): string {
 }
 
 export default function Topbar({ onMenuClick, sidebarCollapsed = false }: TopbarProps) {
-    const { auth, notifications } = usePage<SharedData>().props;
+    const { auth, notifications, acting, actingPrincipals = [] } = usePage<SharedData>().props;
     const user = auth.user!;
 
     const [q, setQ] = useState('');
@@ -342,6 +342,46 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                                             <BriefcaseBusiness aria-hidden="true" /> Officer Mode
                                         </button>
                                     </div>
+                                </div>
+                            )}
+                            {(acting || actingPrincipals.length > 0) && (
+                                <div className="profile-dropdown-section">
+                                    <span className="profile-section-label">Record actions for</span>
+                                    {acting && (
+                                        <button
+                                            type="button"
+                                            className="profile-menu-item"
+                                            onClick={() => {
+                                                setUserMenuOpen(false);
+                                                router.post(route('acting-for.stop'));
+                                            }}
+                                        >
+                                            <BriefcaseBusiness aria-hidden="true" />
+                                            <span>
+                                                <strong>My own account</strong>
+                                                <small>Return to {acting.delegate_name}</small>
+                                            </span>
+                                        </button>
+                                    )}
+                                    {actingPrincipals
+                                        .filter((principal) => principal.id !== acting?.principal_id)
+                                        .map((principal) => (
+                                            <button
+                                                key={principal.id}
+                                                type="button"
+                                                className="profile-menu-item"
+                                                onClick={() => {
+                                                    setUserMenuOpen(false);
+                                                    router.post(route('acting-for.start', principal.id));
+                                                }}
+                                            >
+                                                <BriefcaseBusiness aria-hidden="true" />
+                                                <span>
+                                                    <strong>Act for {principal.title}</strong>
+                                                    <small>{principal.name}</small>
+                                                </span>
+                                            </button>
+                                        ))}
                                 </div>
                             )}
                             <div className="profile-dropdown-section profile-account-actions">

@@ -473,7 +473,7 @@ class MailRegistryTest extends TestCase
         ])->assertSessionHasNoErrors();
         $incoming = MailRecord::query()->latest('id')->firstOrFail();
 
-        $this->actingAs($clerk)->get(route('mail.show', $incoming))
+        $this->actingAs($clerk)->get(route('mail.show', [$incoming, 'mode' => 'full']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('mails.data', 1)

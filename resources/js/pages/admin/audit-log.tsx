@@ -10,6 +10,7 @@ interface LogEntry {
     id: number;
     timestamp: string;
     actor: string;
+    on_behalf_of?: string | null;
     category: string;
     action: string;
     outcome: string;
@@ -25,6 +26,8 @@ interface Filters {
     category: string;
     action: string;
     actor: string;
+    on_behalf_of?: string;
+    delegated?: string;
     outcome: string;
     severity: string;
     from: string;
@@ -35,6 +38,7 @@ interface Props {
     categories: string[];
     actions: string[];
     actors: { id: number; name: string }[];
+    principals?: { id: number; name: string }[];
     logs: PaginatedData<LogEntry>;
 }
 const tabs = [
@@ -52,7 +56,7 @@ const help: Record<string, string> = {
     failed: 'User operations that were rejected or could not be completed.',
 };
 
-export default function AuditLog({ filters, categories, actions, actors, logs }: Props) {
+export default function AuditLog({ filters, categories, actions, actors, principals = [], logs }: Props) {
     const [local, setLocal] = useState(filters);
     const [selected, setSelected] = useState<LogEntry | null>(null);
     useEffect(() => setLocal(filters), [filters]);
@@ -83,7 +87,9 @@ export default function AuditLog({ filters, categories, actions, actors, logs }:
                     ))}
                 </nav>
                 <p className="page-sub">{help[filters.tab]}</p>
-                <p className="page-sub">Times are shown in Uganda time (EAT, UTC+3). Sign-ins appear under User Activity; Laravel Errors records application errors.</p>
+                <p className="page-sub">
+                    Times are shown in Uganda time (EAT, UTC+3). Sign-ins appear under User Activity; Laravel Errors records application errors.
+                </p>
                 <form
                     className="filters-bar logs-filters"
                     onSubmit={(event) => {
@@ -109,6 +115,24 @@ export default function AuditLog({ filters, categories, actions, actors, logs }:
                                     {actor.name}
                                 </option>
                             ))}
+                        </select>
+                    </label>
+                    <label>
+                        On behalf of
+                        <select value={local.on_behalf_of ?? ''} onChange={(event) => field('on_behalf_of', event.target.value)}>
+                            <option value="">Any principal</option>
+                            {principals.map((principal) => (
+                                <option key={principal.id} value={principal.id}>
+                                    {principal.name}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label>
+                        Recorded by a delegate
+                        <select value={local.delegated ?? ''} onChange={(event) => field('delegated', event.target.value)}>
+                            <option value="">All entries</option>
+                            <option value="1">Delegated actions only</option>
                         </select>
                     </label>
                     <label>
@@ -153,7 +177,19 @@ export default function AuditLog({ filters, categories, actions, actors, logs }:
                         type="button"
                         className="btn btn-ghost"
                         onClick={() =>
-                            apply({ tab: filters.tab, q: '', actor: '', action: '', category: '', severity: '', outcome: '', from: '', to: '' })
+                            apply({
+                                tab: filters.tab,
+                                q: '',
+                                actor: '',
+                                on_behalf_of: '',
+                                delegated: '',
+                                action: '',
+                                category: '',
+                                severity: '',
+                                outcome: '',
+                                from: '',
+                                to: '',
+                            })
                         }
                     >
                         Clear
@@ -176,7 +212,10 @@ export default function AuditLog({ filters, categories, actions, actors, logs }:
                                 {logs.data.map((log) => (
                                     <tr key={log.id}>
                                         <td>{log.timestamp}</td>
-                                        <td>{log.actor}</td>
+                                        <td>
+                                            {log.actor}
+                                            {log.on_behalf_of && <small className="recorded-by">For {log.on_behalf_of}</small>}
+                                        </td>
                                         <td className="log-action">{log.action}</td>
                                         <td>
                                             {typeof log.details.module === 'string' ? log.details.module : log.category}
@@ -211,6 +250,12 @@ export default function AuditLog({ filters, categories, actions, actors, logs }:
                                 <dt>User</dt>
                                 <dd>{selected.actor}</dd>
                             </div>
+                            {selected.on_behalf_of && (
+                                <div>
+                                    <dt>On behalf of</dt>
+                                    <dd>{selected.on_behalf_of}</dd>
+                                </div>
+                            )}
                             <div>
                                 <dt>Date/time</dt>
                                 <dd>{selected.timestamp}</dd>

@@ -350,6 +350,9 @@ class MailRecordPresenter
                 'represented_office' => $entry->representedOrganizationalUnit?->name ?? 'Office not recorded',
                 'recorded_by' => $entry->performed_by_name_snapshot,
                 'recorded_by_title' => $entry->performed_by_title_snapshot,
+                // "Recorded by … for …" when a delegate keyed this movement in.
+                'recorded_by_label' => app(\App\Services\DelegatedRecordingService::class)
+                    ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                 'entry_method' => $entry->entry_method,
                 'annotation' => $entry->body,
                 'occurred_at_label' => $this->dateTime($entry->occurred_at),
@@ -414,7 +417,7 @@ class MailRecordPresenter
                 'from' => $this->routingLabel->headLabel($recipient->forward?->fromOrganizationalUnit, $recipient->forward?->from_office_snapshot)
                     ?? $mail->organizationalUnit?->name
                     ?? $mail->department?->name
-                    ?? 'Originating office not recorded',
+                    ?? 'Sender not recorded',
                 'to' => $this->routingLabel->headLabel($recipient->organizationalUnit, $recipient->office_snapshot)
                     ?? $recipient->department?->name
                     ?? $recipient->user?->officialOfficeName()
@@ -487,6 +490,8 @@ class MailRecordPresenter
                     'from_office' => $this->basicCorrespondenceOrigin($entry),
                     'destination_office' => $this->directory->correspondenceDisplay($entry)
                         ?? $this->basicForwardDestination($entry),
+                    'recorded_by' => app(\App\Services\DelegatedRecordingService::class)
+                        ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                     'logged_date' => $this->date($entry->occurred_at ?? $entry->created_at),
                 ])
                 ->values()->all(),
@@ -638,6 +643,8 @@ class MailRecordPresenter
                         'origin_title' => $entry->annotation_origin_snapshot,
                         'recipient_title' => $entry->annotation_recipient_snapshot,
                         'author_name' => $entry->performed_by_name_snapshot,
+                        'recorded_by' => app(\App\Services\DelegatedRecordingService::class)
+                            ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                         'author_title' => $entry->performed_by_title_snapshot
                             ?? $entry->performedBy?->officialTitle()
                             ?? $entry->performed_by_role,
@@ -683,6 +690,8 @@ class MailRecordPresenter
                         ? $this->routingLabel->for($entry->toOrganizationalUnit)
                         : $entry->forward?->recipient_title_snapshot,
                     'author_name' => $entry->performed_by_name_snapshot,
+                    'recorded_by' => app(\App\Services\DelegatedRecordingService::class)
+                        ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                     'author_title' => $entry->performed_by_title_snapshot
                         ?? $entry->performedBy?->officialTitle()
                         ?? $entry->performed_by_role_snapshot

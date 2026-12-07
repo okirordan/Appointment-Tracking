@@ -250,7 +250,14 @@ export interface MailDetail extends MailRow {
     };
     assignment: AssignmentInfo | null;
     action_points: AssignmentInfo[];
-    basic_correspondences: Array<{ id: number; text: string; from_office: string | null; destination_office: string | null; logged_date: string }>;
+    basic_correspondences: Array<{
+        id: number;
+        text: string;
+        from_office: string | null;
+        destination_office: string | null;
+        logged_date: string;
+        recorded_by?: string | null;
+    }>;
     activity_history: ActivityEntry[];
     filing: {
         filed_by: string;
@@ -1903,7 +1910,7 @@ function buildCorrespondenceFields(mail: MailDetail, features: Props['mailFeatur
     const incoming = mail.mailbox_direction === 'incoming';
     const fields: CorrespondenceField[] = [
         {
-            label: 'Original source',
+            label: 'Original Sender',
             value: mail.provenance?.original_source ?? [mail.sender_display, mail.sender_organisation].filter(Boolean).join(' · '),
             emphasis: true,
         },
@@ -2296,7 +2303,7 @@ function RecipientsSection({ mail, onRemove }: { mail: MailDetail; onRemove?: (r
     const timeline: CorrespondenceTimelineItem[] = [
         {
             id: 'origin',
-            label: 'Original source → receiving office',
+            label: 'Original Sender → receiving office',
             title: mail.provenance ? `${mail.provenance.original_source} → ${mail.provenance.received_by}` : mail.office_name,
             sub: `Registered by ${mail.captured_by}`,
             icon: <Building2 />,

@@ -1816,3 +1816,263 @@
     font-size: 0.85rem;
     font-weight: 500;
 }
+
+/* Basic-mode navigation dropdowns (Mails, Mail Mode, eMemo). */
+.mail-basic .site-header .basic-nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.mail-basic .basic-nav-dropdown,
+.mail-basic [class*="basic-nav-dropdown"] {
+    position: relative;
+}
+.mail-basic .site-header .basic-nav-trigger {
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+.mail-basic .site-header .basic-nav-trigger.is-active {
+    background: var(--acc-s);
+    color: var(--basic-brass);
+    font-weight: 700;
+}
+.mail-basic .site-header .basic-nav-dropdown.is-open > .basic-nav-trigger {
+    background: var(--row-hover);
+}
+.mail-basic .basic-nav-caret {
+    width: 15px;
+    height: 15px;
+    transition: transform 0.15s;
+}
+.mail-basic .basic-nav-dropdown.is-open .basic-nav-caret {
+    transform: rotate(180deg);
+}
+.mail-basic .basic-nav-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    min-width: 210px;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+}
+.mail-basic .basic-nav-menu[hidden] {
+    display: none;
+}
+/* Invisible bridge so the pointer can travel from the trigger to the menu. */
+.mail-basic .basic-nav-menu::before {
+    content: '';
+    position: absolute;
+    top: -9px;
+    left: 0;
+    right: 0;
+    height: 9px;
+}
+.mail-basic .basic-nav-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.mail-basic .basic-nav-option:hover,
+.mail-basic .basic-nav-option:focus-visible {
+    background: var(--acc-s);
+}
+.mail-basic .basic-nav-option.is-current {
+    color: var(--basic-brass);
+    font-weight: 700;
+}
+.mail-basic .basic-nav-option-label {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.mail-basic .basic-nav-option-label small {
+    color: var(--mute);
+    font-size: 11px;
+    font-weight: 400;
+}
+.mail-basic .basic-nav-check {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+.mail-basic .basic-nav-toggle {
+    display: none;
+}
+@media (max-width: 720px) {
+    .mail-basic .site-header .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    .mail-basic .site-header .ats-brand {
+        flex: 1;
+        margin-bottom: 0;
+    }
+    .mail-basic .basic-nav-toggle {
+        display: grid;
+        place-items: center;
+        order: 3;
+    }
+    .mail-basic .site-header .basic-nav {
+        order: 4;
+        flex: 1 0 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        margin: 6px 0 0;
+        padding-top: 8px;
+        border-top: 1px solid var(--line);
+        overflow: visible;
+        white-space: normal;
+    }
+    .mail-basic .site-header .basic-nav[hidden] {
+        display: none;
+    }
+    .mail-basic .site-header .basic-nav .nav-item {
+        justify-content: space-between;
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 10px;
+        font-size: 14px;
+    }
+    .mail-basic .basic-nav-menu {
+        position: static;
+        min-width: 0;
+        margin: 2px 0 6px 12px;
+        padding: 2px 0 2px 8px;
+        border: 0;
+        border-left: 2px solid var(--line);
+        border-radius: 0;
+        box-shadow: none;
+        background: transparent;
+    }
+    .mail-basic .basic-nav-menu::before {
+        display: none;
+    }
+}
+.mail-basic .ememo-coming-soon-icon {
+    display: block;
+    width: 34px;
+    height: 34px;
+    margin: 0 auto 10px;
+    color: var(--acc);
+}
+
+/* Nav icons, low-emphasis Mail Mode at the far left, appearance in the profile menu. */
+.mail-basic .site-header .basic-nav {
+    flex: 1;
+    justify-content: space-between;
+}
+.mail-basic .basic-nav-primary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+}
+.mail-basic .basic-nav-icon {
+    display: inline-flex;
+    flex: none;
+}
+.mail-basic .basic-nav-icon svg {
+    width: 16px;
+    height: 16px;
+}
+.mail-basic .site-header .nav-item {
+    gap: 7px;
+}
+.mail-basic .basic-nav-option {
+    justify-content: flex-start;
+}
+.mail-basic .basic-nav-option .basic-nav-option-label {
+    flex: 1;
+}
+.mail-basic .basic-nav-option .basic-nav-icon {
+    color: var(--mute);
+}
+.mail-basic .basic-nav-option.is-current .basic-nav-icon {
+    color: inherit;
+}
+.mail-basic .basic-nav-dropdown.align-end .basic-nav-menu {
+    left: auto;
+    right: 0;
+}
+.mail-basic .site-header .is-subtle .basic-nav-trigger {
+    padding: 6px 10px;
+    color: var(--mute);
+    font-size: 12px;
+    font-weight: 500;
+}
+.mail-basic .site-header .is-subtle .basic-nav-trigger:hover,
+.mail-basic .site-header .is-subtle.is-open .basic-nav-trigger {
+    color: var(--ink);
+}
+.mail-basic .site-header .is-subtle .basic-nav-icon svg,
+.mail-basic .site-header .is-subtle .basic-nav-caret {
+    width: 13px;
+    height: 13px;
+}
+.mail-basic .basic-profile-appearance {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 4px;
+    font-size: 13px;
+    color: var(--ink);
+}
+.mail-basic .basic-profile-dropdown .basic-profile-appearance button {
+    display: inline-grid;
+    place-items: center;
+    width: auto;
+    padding: 6px;
+}
+@media (max-width: 720px) {
+    .mail-basic .site-header .basic-nav {
+        justify-content: flex-start;
+    }
+    .mail-basic .basic-nav-primary,
+    .mail-basic .basic-nav-secondary {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        margin: 0;
+        width: 100%;
+    }
+    /* In the hamburger menu Mail Mode comes last, under a divider. */
+    .mail-basic .basic-nav-secondary {
+        order: 2;
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid var(--line);
+    }
+    .mail-basic .basic-nav-dropdown.align-end .basic-nav-menu {
+        right: auto;
+    }
+    .mail-basic .site-header .is-subtle .basic-nav-trigger {
+        padding: 11px 14px;
+        font-size: 13px;
+    }
+}

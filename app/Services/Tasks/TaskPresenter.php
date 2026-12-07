@@ -244,6 +244,7 @@ class TaskPresenter
                     'by' => $h->performed_by_name_snapshot,
                     'on_behalf_of' => $h->on_behalf_of_name_snapshot,
                     'on_behalf_of_title' => $h->on_behalf_of_title_snapshot,
+                    'recorded_by' => $this->recordedBy($h),
                     'when_label' => $this->dateTime($h->created_at),
                 ])->values()->all(),
             // Oldest first (chronological), with the author's role captured
@@ -258,6 +259,7 @@ class TaskPresenter
                     'text' => $h->note,
                     'origin_title' => $h->annotation_origin_snapshot,
                     'recipient_title' => $h->annotation_recipient_snapshot,
+                    'recorded_by' => $this->recordedBy($h),
                     'when_label' => $this->dateTime($h->created_at),
                 ])->values()->all(),
             'evidence' => $task->evidence->map(fn ($e) => [
@@ -285,6 +287,16 @@ class TaskPresenter
     public function dateTime(?Carbon $date): string
     {
         return $date?->format('d/m/Y H:i') ?? '—';
+    }
+
+    /** "Recorded by … for …" when a delegate keyed this entry in for the actor. */
+    private function recordedBy(\App\Models\TaskHistory $history): ?string
+    {
+        return app(\App\Services\DelegatedRecordingService::class)->label(
+            $history->recorded_by_name_snapshot,
+            $history->performed_by_user_id,
+            $history->performed_by_name_snapshot,
+        );
     }
 
     private function fileSize(int $bytes): string

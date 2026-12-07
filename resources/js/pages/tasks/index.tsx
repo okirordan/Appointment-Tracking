@@ -6,6 +6,7 @@ import MailProvenance from '@/components/ats/mail-provenance';
 import Modal from '@/components/ats/modal';
 import Pagination from '@/components/ats/pagination';
 import ProgressBar from '@/components/ats/progress-bar';
+import RecordedBy from '@/components/ats/recorded-by';
 
 import Slideover from '@/components/ats/slideover';
 import StaffOfficerPicker, { type StaffOfficer } from '@/components/ats/staff-officer-picker';
@@ -812,6 +813,7 @@ function AnnotationsSection({ task }: { task: TaskDetail }) {
                                             {annotation.author_role && <span>{annotation.author_role}</span>}
                                             <time>{annotation.when_label}</time>
                                         </div>
+                                        <RecordedBy label={annotation.recorded_by} />
                                     </div>
                                 </div>
                                 <p className="mail-history-message annotation-text">{annotation.text ?? '—'}</p>
@@ -930,7 +932,12 @@ function TaskProgressHistory({ task }: { task: TaskDetail }) {
                                     )}
                                 </>
                             }
-                            meta={`${entry.by}${entry.on_behalf_of ? ` · on behalf of ${entry.on_behalf_of}${entry.on_behalf_of_title ? `, ${entry.on_behalf_of_title}` : ''}` : ''} · ${entry.when_label}`}
+                            meta={
+                                <>
+                                    {`${entry.by}${entry.on_behalf_of ? ` · on behalf of ${entry.on_behalf_of}${entry.on_behalf_of_title ? `, ${entry.on_behalf_of_title}` : ''}` : ''} · ${entry.when_label}`}
+                                    <RecordedBy label={entry.recorded_by} />
+                                </>
+                            }
                         />
                     ))}
                 </Timeline>

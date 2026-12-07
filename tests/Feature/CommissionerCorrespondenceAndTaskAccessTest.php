@@ -58,7 +58,7 @@ class CommissionerCorrespondenceAndTaskAccessTest extends TestCase
             'confidentiality' => 'restricted',
         ]);
 
-        $this->actingAs($commissioner)->get(route('mail.incoming.index', ['q' => 'connectivity']))
+        $this->actingAs($commissioner)->get(route('mail.incoming.index', ['q' => 'connectivity', 'mode' => 'full']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('registerOfficeName', $department->name)

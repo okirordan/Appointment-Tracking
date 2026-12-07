@@ -1,3 +1,4 @@
+import RecordedBy from '@/components/ats/recorded-by';
 export interface MailProvenanceData {
     original_source: string;
     original_source_organisation?: string | null;
@@ -24,6 +25,8 @@ export interface MailMovementEvent {
     from: string | null;
     to: string | null;
     by: string | null;
+    /** "Recorded by … for …" when a delegate keyed the action in. */
+    recorded_by?: string | null;
     instructions: string | null;
 }
 
@@ -31,7 +34,7 @@ export function MailOriginCell({ provenance, fallback }: { provenance?: MailProv
     return (
         <div className="mail-origin-cell">
             <span>{provenance?.original_source ?? fallback}</span>
-            {provenance?.latest_forward && <small>Received through: {provenance.received_by}</small>}
+            {provenance?.latest_forward && <small>Received via: {provenance.received_by}</small>}
         </div>
     );
 }
@@ -40,7 +43,7 @@ export default function MailProvenance({ provenance, events = [] }: { provenance
     if (!provenance) return null;
     const latest = provenance.latest_forward;
     const facts = [
-        ['Original source', provenance.original_source],
+        ['Original Sender', provenance.original_source],
         ...(provenance.original_source_organisation && provenance.original_source_organisation !== provenance.original_source
             ? [['Source organisation', provenance.original_source_organisation]]
             : []),
@@ -66,7 +69,7 @@ export default function MailProvenance({ provenance, events = [] }: { provenance
             </p>
             {latest && (
                 <p>
-                    Received through: {provenance.received_by}. Forwarding offices: {provenance.received_through.join(' · ')}
+                    Received via: {provenance.received_by}. Forwarding offices: {provenance.received_through.join(' · ')}
                 </p>
             )}
             <dl className="mail-provenance-facts">
@@ -96,7 +99,8 @@ export default function MailProvenance({ provenance, events = [] }: { provenance
                                         {event.to}
                                     </p>
                                 )}
-                                {event.by && <p className="mail-movement-officer">Recorded by: {event.by}</p>}
+                                {event.by && <p className="mail-movement-officer">Action by: {event.by}</p>}
+                                <RecordedBy label={event.recorded_by} />
                                 {event.instructions && <p className="mail-movement-instruction">{event.instructions}</p>}
                             </li>
                         ))}

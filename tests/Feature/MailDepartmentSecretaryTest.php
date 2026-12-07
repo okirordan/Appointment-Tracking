@@ -135,7 +135,7 @@ class MailDepartmentSecretaryTest extends TestCase
         ]);
 
         $this->assertFalse($secretary->currentSecretaryAttachment()->exists());
-        $this->actingAs($secretary)->get(route('mail.incoming.index'))
+        $this->actingAs($secretary)->get(route('mail.incoming.index', ['mode' => 'full']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('canManageRegister', true)

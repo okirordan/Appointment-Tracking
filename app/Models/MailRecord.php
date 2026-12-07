@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
 class MailRecord extends Model
 {
     /** @use HasFactory<MailRecordFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, \App\Models\Concerns\RecordsDelegate;
 
     public const SEARCHABLE_TEXT_COLUMNS = [
         'direction',

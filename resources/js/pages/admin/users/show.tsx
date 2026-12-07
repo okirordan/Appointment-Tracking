@@ -7,6 +7,7 @@ import type { SelectOption } from '@/types';
 import { router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import OrganizationEntitySelect, { type StaffOrganizationOption } from './organization-entity-select';
+import RecordingDelegates, { type DelegateRow } from './recording-delegates';
 
 interface UserRecord {
     id: number;
@@ -61,6 +62,9 @@ interface Props {
     positionOptions: Array<{ id: number; title: string; organizational_unit_id: number | null; role_id: number }>;
     userOptions: Array<{ id: number; full_name: string; title: string | null }>;
     today: string;
+    canHaveDelegates?: boolean;
+    delegates?: DelegateRow[];
+    delegateFor?: DelegateRow[];
 }
 
 export default function UserProfile({
@@ -73,6 +77,9 @@ export default function UserProfile({
     positionOptions,
     userOptions,
     today,
+    canHaveDelegates = false,
+    delegates = [],
+    delegateFor = [],
 }: Props) {
     const [lifecycleAction, setLifecycleAction] = useState<'delete' | 'restore' | null>(null);
     const form = useForm({
@@ -349,6 +356,16 @@ export default function UserProfile({
                         </div>
                     </aside>
                 </div>
+
+                <RecordingDelegates
+                    principalId={userRecord.id}
+                    principalName={userRecord.full_name}
+                    canHaveDelegates={canHaveDelegates}
+                    delegates={delegates}
+                    delegateFor={delegateFor}
+                    userOptions={userOptions}
+                    today={today}
+                />
 
                 <div className="two-col user-profile-history-grid">
                     <HistoryCard

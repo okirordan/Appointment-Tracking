@@ -62,11 +62,18 @@ Route::middleware('auth')->group(function () {
     Route::post('impersonation/return', [ImpersonationController::class, 'destroy'])->name('impersonation.stop')->block();
     Route::post('admin/users/{user}/impersonate', [ImpersonationController::class, 'store'])->name('admin.users.impersonate')->block();
     Route::get('home', HomeController::class)->name('home');
+    // Delegated recording: a delegate switches to acting for a principal.
+    Route::post('acting-for/stop', [\App\Http\Controllers\Auth\ActingForController::class, 'destroy'])->name('acting-for.stop')->block();
+    Route::post('acting-for/{principal}', [\App\Http\Controllers\Auth\ActingForController::class, 'store'])->name('acting-for.start')->block();
     Route::post('work-mode', WorkModeController::class)->name('work-mode.update');
     Route::get('mode-preferences', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'show'])->name('mode-preferences.show');
     Route::put('mode-preferences', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'update'])->name('mode-preferences.update')->block();
     Route::post('mode-preferences/choose', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'choose'])->name('mode-preferences.choose')->block();
     Route::post('mode-preferences/tip', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'claimTip'])->name('mode-preferences.tip')->block();
+    // eMemo: "Coming soon" placeholders linked from the Basic-mode navigation.
+    Route::get('ememo/inbox', [\App\Http\Controllers\EMemoController::class, 'inbox'])->name('ememo.inbox');
+    Route::get('ememo/create', [\App\Http\Controllers\EMemoController::class, 'create'])->name('ememo.create');
+    Route::get('ememo/loose-minute', [\App\Http\Controllers\EMemoController::class, 'looseMinute'])->name('ememo.loose-minute');
     Route::get('annotation-titles', [AnnotationTitleController::class, 'index'])->name('annotation-titles.index');
     Route::post('annotation-titles', [AnnotationTitleController::class, 'store'])->name('annotation-titles.store');
 
@@ -165,6 +172,9 @@ Route::middleware('auth')->group(function () {
         Route::post('users/{user}/reset-password', [PasswordManagementController::class, 'reset'])->name('users.reset-password');
         Route::post('users/{user}/toggle-lock', [PasswordManagementController::class, 'toggleLock'])->name('users.toggle-lock');
         Route::post('users/{user}/force-change', [PasswordManagementController::class, 'forceChange'])->name('users.force-change');
+        Route::post('users/{user}/delegates', [\App\Http\Controllers\Admin\PrincipalDelegateController::class, 'store'])->name('users.delegates.store');
+        Route::post('principal-delegates/{delegate}/deactivate', [\App\Http\Controllers\Admin\PrincipalDelegateController::class, 'deactivate'])->name('principal-delegates.deactivate');
+        Route::post('principal-delegates/{delegate}/reactivate', [\App\Http\Controllers\Admin\PrincipalDelegateController::class, 'reactivate'])->name('principal-delegates.reactivate');
 
         Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
         Route::post('roles', [RoleController::class, 'store'])->name('roles.store');

@@ -21,7 +21,7 @@ describe('mail origin and routing', () => {
     it('keeps original sender, original addressee, forwarding office and actual officer separately labelled', () => {
         render(<MailProvenance provenance={provenance} />);
         for (const [label, value] of [
-            ['Original source', 'Ministry of Finance'],
+            ['Original Sender', 'Ministry of Finance'],
             ['Originally addressed to', provenance.original_addressee],
             ['Forwarded from', provenance.received_by],
             ['Forwarded by', 'Jane Namusoke'],
@@ -34,7 +34,7 @@ describe('mail origin and routing', () => {
     it('shows original source and received-through context in register cells even for old outgoing copies', () => {
         render(<MailOriginCell provenance={provenance} fallback="PS Office" />);
         expect(screen.getByText('Ministry of Finance')).toBeVisible();
-        expect(screen.getByText('Received through: Office of the Permanent Secretary')).toBeVisible();
+        expect(screen.getByText('Received via: Office of the Permanent Secretary')).toBeVisible();
         expect(screen.queryByText('PS Office')).not.toBeInTheDocument();
     });
 
@@ -68,7 +68,7 @@ describe('mail origin and routing', () => {
         );
         const events = screen.getAllByRole('listitem');
         expect(within(events[0]).getByText('registered')).toBeVisible();
-        expect(within(events[1]).getByText('Recorded by: Jane Namusoke')).toBeVisible();
+        expect(within(events[1]).getByText('Action by: Jane Namusoke')).toBeVisible();
         expect(events[1].querySelector('script')).toBeNull();
     });
 });

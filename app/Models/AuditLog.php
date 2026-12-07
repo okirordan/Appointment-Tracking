@@ -16,6 +16,8 @@ class AuditLog extends Model
     protected $fillable = [
         'actor_user_id',
         'actor_name_snapshot',
+        'on_behalf_of_user_id',
+        'on_behalf_of_name_snapshot',
         'category',
         'action',
         'target_type',

@@ -31,7 +31,7 @@ class AuthenticationTest extends TestCase
         $response->assertRedirect(route('home', absolute: false));
     }
 
-    public function test_department_leadership_lands_on_department_work_after_login(): void
+    public function test_department_leadership_lands_on_basic_home_after_login(): void
     {
         $user = User::factory()->role(Role::Commissioner)->create();
 
@@ -41,10 +41,11 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticatedAs($user);
-        $response->assertRedirect(route('dept.dashboard', absolute: false));
+        // Basic mode is the default interface, so everyone with mail lands on Basic Home.
+        $response->assertRedirect(route('home', absolute: false));
     }
 
-    public function test_secretary_always_lands_on_the_uniform_secretary_dashboard_after_login(): void
+    public function test_secretary_lands_on_basic_home_after_login(): void
     {
         $user = User::factory()->role(Role::Secretary)->create();
 
@@ -54,7 +55,8 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticatedAs($user);
-        $response->assertRedirect(route('secretary.dashboard', absolute: false));
+        // Basic mode is the default interface, so everyone with mail lands on Basic Home.
+        $response->assertRedirect(route('home', absolute: false));
     }
 
     public function test_users_can_authenticate_with_staff_id()

@@ -18,11 +18,12 @@ class AuditLogController extends Controller
             'tab' => ['nullable', Rule::in(['users', 'activity', 'system', 'laravel', 'failed'])],
             'q' => ['nullable', 'string', 'max:200'], 'category' => ['nullable', 'string', 'max:80'],
             'action' => ['nullable', 'string', 'max:255'], 'actor' => ['nullable', 'integer'],
+            'on_behalf_of' => ['nullable', 'integer'], 'delegated' => ['nullable', Rule::in(['1'])],
             'outcome' => ['nullable', Rule::in(['success', 'failure'])],
             'severity' => ['nullable', Rule::in(['debug', 'info', 'notice', 'warning', 'error', 'critical', 'alert', 'emergency'])],
             'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
         ]);
-        $filters = array_merge(array_fill_keys(['q', 'category', 'action', 'actor', 'outcome', 'severity', 'from', 'to'], ''), ['tab' => 'users'], array_filter($validated, fn ($value) => $value !== null));
+        $filters = array_merge(array_fill_keys(['q', 'category', 'action', 'actor', 'on_behalf_of', 'delegated', 'outcome', 'severity', 'from', 'to'], ''), ['tab' => 'users'], array_filter($validated, fn ($value) => $value !== null));
         $base = AuditLog::query();
         if (! $request->user()->isSuperAdmin()) {
             $base->whereNotIn('category', ['mail']);
@@ -50,6 +51,13 @@ class AuditLogController extends Controller
         if ($filters['actor'] !== '') {
             $query->where('actor_user_id', $filters['actor']);
         }
+        // Delegated recording: actions a delegate performed for a principal.
+        if ($filters['on_behalf_of'] !== '') {
+            $query->where('on_behalf_of_user_id', $filters['on_behalf_of']);
+        }
+        if ($filters['delegated'] === '1') {
+            $query->whereNotNull('on_behalf_of_user_id');
+        }
         if ($filters['from'] !== '') {
             $query->whereDate('created_at', '>=', $filters['from']);
         }
@@ -66,10 +74,12 @@ class AuditLogController extends Controller
                 ->filter(fn ($category) => $category && ($request->user()->isSuperAdmin() || $category !== 'mail'))->unique()->sort()->values(),
             'actions' => (clone $base)->select('action')->distinct()->orderBy('action')->limit(300)->pluck('action')->map(fn ($action) => $redactor->text($action)),
             'actors' => (clone $base)->whereNotNull('actor_user_id')->select('actor_user_id')->selectRaw('MAX(actor_name_snapshot) as name')->groupBy('actor_user_id')->orderBy('name')->get()->map(fn ($actor) => ['id' => $actor->actor_user_id, 'name' => $redactor->text($actor->name)]),
+            'principals' => (clone $base)->whereNotNull('on_behalf_of_user_id')->select('on_behalf_of_user_id')->selectRaw('MAX(on_behalf_of_name_snapshot) as name')->groupBy('on_behalf_of_user_id')->orderBy('name')->get()->map(fn ($principal) => ['id' => $principal->on_behalf_of_user_id, 'name' => $redactor->text($principal->name)]),
             'logs' => [
                 'data' => collect($logs->items())->map(fn (AuditLog $log) => [
                     'id' => $log->id, 'timestamp' => $log->created_at->copy()->setTimezone('Africa/Kampala')->format('d M Y H:i:s').' EAT',
                     'actor' => $redactor->text($log->actor_name_snapshot), 'category' => $log->category,
+                    'on_behalf_of' => $log->on_behalf_of_name_snapshot === null ? null : $redactor->text($log->on_behalf_of_name_snapshot),
                     'action' => $redactor->text($log->action), 'outcome' => $log->outcome,
                     'severity' => $log->severity, 'resource' => $log->target_type, 'record_id' => $log->target_id,
                     'ip_address' => $log->ip_address, 'details' => $redactor->clean($log->metadata_json ?? []),

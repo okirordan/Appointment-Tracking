@@ -128,7 +128,7 @@ export default function Correspondence({ q, view, counts, items, mailFeatures }:
                                 <h2>{item.subject}</h2>
                                 <MailOriginCell provenance={item.provenance} fallback={item.sender_name} />
                                 {mailFeatures.registry && (
-                                    <p className="correspondence-origin-office">Originating office · {item.originating_office}</p>
+                                    <p className="correspondence-origin-office">Sender · {item.originating_office}</p>
                                 )}
                                 <div className="correspondence-item-recipients">
                                     <span>

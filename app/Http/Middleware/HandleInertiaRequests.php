@@ -52,6 +52,10 @@ class HandleInertiaRequests extends Middleware
             'modePreferences' => Inertia::always(fn () => app(\App\Services\Mail\MailModePreferences::class)->state($request)),
             'canSwitchMailMode' => fn () => $user !== null && (in_array($user->role, [Role::Secretary, Role::Ps], true) || $user->can('viewAny', MailRecord::class)),
             'impersonation' => Inertia::always(fn () => app(ImpersonationService::class)->banner($request)),
+            // Delegated recording: who the delegate is acting for, and which
+            // principals the signed-in officer may switch to.
+            'acting' => Inertia::always(fn () => $user === null ? null : app(\App\Services\DelegatedRecordingService::class)->banner($request)),
+            'actingPrincipals' => fn () => $user === null ? [] : app(\App\Services\DelegatedRecordingService::class)->principalOptions($request),
             // Every user-derived prop is a closure so Inertia partial reloads
             // (searching, filtering, paginating) skip these queries outright.
             // The client already holds this data and never re-requests it, so

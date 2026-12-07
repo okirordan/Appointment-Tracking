@@ -2,6 +2,7 @@ import EmptyState from '@/components/ats/empty-state';
 import FormErrorSummary from '@/components/ats/form-error-summary';
 import Modal from '@/components/ats/modal';
 import RecipientPicker, { type RecipientSuggestion } from '@/components/ats/recipient-picker';
+import RecordedBy from '@/components/ats/recorded-by';
 import { ArrowRight, Building2, LoaderCircle, MessageSquareText, Paperclip, Save } from '@/components/icons';
 import { useForm } from '@inertiajs/react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -14,6 +15,8 @@ export interface DepartmentInteractionEntry {
     represented_office: string;
     recorded_by: string;
     recorded_by_title: string | null;
+    /** "Recorded by … for …" when a delegate keyed the movement in. */
+    recorded_by_label?: string | null;
     entry_method: string;
     annotation: string | null;
     occurred_at_label: string | null;
@@ -33,6 +36,7 @@ export interface CorrespondenceActivityEntry {
     author_name: string;
     author_title: string;
     author_office: string;
+    recorded_by?: string | null;
     kind?: string;
     occurred_at_label?: string | null;
     recorded_at_label: string | null;
@@ -117,6 +121,7 @@ export function NotesAndInstructionsHistory({
                                             {entry.occurred_at_label && <time>Occurred {entry.occurred_at_label}</time>}
                                             {entry.recorded_at_label && <time>Recorded {entry.recorded_at_label}</time>}
                                         </div>
+                                        <RecordedBy label={entry.recorded_by} />
                                     </div>
                                 </div>
                                 <p className="mail-history-message">{entry.message}</p>

@@ -40,7 +40,8 @@ class MailModePreferenceController extends Controller
             'save_default' => ['sometimes', 'boolean'],
         ]);
         $later = $data['mode'] === 'later';
-        $this->preferences->choose($request, $later ? 'full' : $data['mode'], ! $later && ($data['save_default'] ?? false));
+        // "Decide later" keeps the default interface, which is Basic.
+        $this->preferences->choose($request, $later ? 'basic' : $data['mode'], ! $later && ($data['save_default'] ?? false));
 
         return response()->json(['preferences' => $this->preferences->state($request)]);
     }

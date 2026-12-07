@@ -119,8 +119,10 @@ class MailProvenance
         $origin = $this->origin($mail);
         [$recipients, $updates] = $this->visibleRecords($origin, $viewer);
         $office = app(OrganizationalRoutingLabel::class)->headLabel($origin->organizationalUnit) ?? $origin->department?->name ?? 'Receiving office not recorded';
-        $events = collect([$this->event('origin-'.$origin->id, 'registered', $origin->received_date ?? $origin->sent_date ?? $origin->created_at,
-            $origin->sender_name, $office, $origin->capturedBy?->full_name, null)]);
+        $events = collect([[...$this->event('origin-'.$origin->id, 'registered', $origin->received_date ?? $origin->sent_date ?? $origin->created_at,
+            $origin->sender_name, $office, $origin->capturedBy?->full_name, null),
+            'recorded_by' => $this->recordedBy($origin->recorded_by_name_snapshot, $origin->captured_by_user_id, $origin->capturedBy?->full_name),
+        ]]);
         if ($origin->received_date !== null) {
             $events = $events->map(fn ($event) => [...$event,
                 'at_label' => $origin->received_date->format('d/m/Y').' (receipt date)',
@@ -138,6 +140,7 @@ class MailProvenance
                     $forward?->forwarded_at ?? $recipient->added_at, $from, $to, $by, $forward?->instructions),
                 'recipient_name' => $recipient->recipient_name_snapshot,
                 'recipient_title' => $recipient->recipient_title_snapshot,
+                'recorded_by' => $this->recordedBy($forward?->recorded_by_name_snapshot, $forward?->forwarded_by_user_id, $by),
                 'purpose' => $recipient->purpose,
                 'due_at_label' => $recipient->due_date?->format('d/m/Y'),
                 'status_from' => $forwardUpdate?->status_from,
@@ -165,6 +168,7 @@ class MailProvenance
                 app(OrganizationalRoutingLabel::class)->headLabel($update->toOrganizationalUnit), $update->performed_by_name_snapshot, $update->body),
                 'actor_title' => $update->performed_by_title_snapshot,
                 'actor_office' => $update->performed_by_office_snapshot,
+                'recorded_by' => $this->recordedBy($update->recorded_by_name_snapshot, $update->performed_by_user_id, $update->performed_by_name_snapshot),
                 'status_from' => $update->status_from,
                 'status_to' => $update->status_to,
                 'recorded_at_label' => $update->recorded_at?->format('d/m/Y H:i'),
@@ -204,6 +208,7 @@ class MailProvenance
                     'reference' => $task->reference,
                     'actor_title' => $history->performed_by_title_snapshot,
                     'actor_office' => $history->performed_by_office_snapshot,
+                    'recorded_by' => $this->recordedBy($history->recorded_by_name_snapshot, $history->performed_by_user_id, $history->performed_by_name_snapshot),
                     'status_to' => $history->status,
                     'progress' => $history->progress_percent,
                     'attachments' => $history->evidence->map(fn ($attachment) => ['filename' => $attachment->original_filename])->values()->all(),
@@ -280,6 +285,12 @@ class MailProvenance
     {
         return app(OrganizationalRoutingLabel::class)->headLabel($recipient->organizationalUnit, $recipient->office_snapshot) ?? $recipient->department?->name
             ?? $recipient->recipient_name_snapshot ?? 'Recipient not recorded';
+    }
+
+    /** The muted "Recorded by … for …" line for an action keyed in by a delegate. */
+    private function recordedBy(?string $delegateName, ?int $principalId, ?string $principalName): ?string
+    {
+        return app(\App\Services\DelegatedRecordingService::class)->label($delegateName, $principalId, $principalName);
     }
 
     private function event(string $id, string $type, $at, ?string $from, ?string $to, ?string $by, ?string $instructions): array

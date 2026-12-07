@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class TaskHistory extends Model
 {
+    use \App\Models\Concerns\RecordsDelegate;
+
     public const UPDATED_AT = null;
 
     protected $fillable = [

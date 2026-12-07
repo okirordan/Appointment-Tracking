@@ -52,6 +52,10 @@ export interface NotificationItem {
 
 export interface SharedData {
     impersonation?: { user_name: string; expires_at: string } | null;
+    /** Set while a delegate is acting for a principal. */
+    acting?: { principal_id: number; principal_name: string; principal_title: string; delegate_name: string } | null;
+    /** Principals the signed-in officer may record actions for. */
+    actingPrincipals?: Array<{ id: number; name: string; title: string }>;
     name: string;
     auth: {
         user: AuthUser | null;
@@ -106,6 +110,7 @@ export interface TaskHistoryItem {
     by: string;
     on_behalf_of: string | null;
     on_behalf_of_title: string | null;
+    recorded_by?: string | null;
     when_label: string;
 }
 
@@ -116,6 +121,7 @@ export interface TaskAnnotation {
     text: string | null;
     origin_title: string | null;
     recipient_title: string | null;
+    recorded_by?: string | null;
     when_label: string;
 }
 

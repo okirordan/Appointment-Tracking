@@ -317,7 +317,7 @@ class MailProvenanceTest extends TestCase
         $submission = $workflow->submit($officer, $result['task']->fresh(), 'Technical response submitted.');
         $workflow->review($ps, $submission, ['decision' => 'approve', 'comments' => 'Technical response approved.']);
         $response = $this->actingAs($ps)->get(route('mail.print', $mail))->assertOk();
-        $response->assertSee('Original source')->assertSee('Ministry of Finance')
+        $response->assertSee('Original Sender')->assertSee('Ministry of Finance')
             ->assertSee('Originally addressed to')->assertSee('Office of the Permanent Secretary')
             ->assertSee('Mail flow and action history')->assertSee('Action by:')
             ->assertSee('Forwarded by:')->assertSee('Assigned by:')->assertSee('Delivery recorded by system')

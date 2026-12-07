@@ -23,12 +23,12 @@ class MailModePreferencesTest extends TestCase
         return $this->get('/home')->assertOk()->inertiaProps('modePreferences');
     }
 
-    public function test_first_login_uses_full_and_introduces_basic_once_without_refresh_counting_as_login(): void
+    public function test_first_login_uses_basic_and_introduces_modes_once_without_refresh_counting_as_login(): void
     {
         $user = User::factory()->role(Role::Secretary)->create();
         $this->login($user);
         $this->assertSame('welcome', $this->preferences()['prompt']);
-        $this->assertSame('full', $this->preferences()['active_mode']);
+        $this->assertSame('basic', $this->preferences()['active_mode']);
         $this->assertSame(1, $user->fresh()->mail_login_count);
         $this->postJson('/mode-preferences/tip')->assertJson(['show' => false]);
         $this->postJson('/mode-preferences/choose', ['mode' => 'later'])->assertOk()->assertJsonPath('preferences.prompt', null);
@@ -57,7 +57,7 @@ class MailModePreferencesTest extends TestCase
         $user->forceFill(['mail_default_mode' => 'basic'])->save();
         $this->login($user);
         $this->postJson('/mode-preferences/choose', ['mode' => 'later', 'save_default' => true])
-            ->assertOk()->assertJsonPath('preferences.active_mode', 'full')->assertJsonPath('preferences.default_mode', 'basic');
+            ->assertOk()->assertJsonPath('preferences.active_mode', 'basic')->assertJsonPath('preferences.default_mode', 'basic');
         $this->postJson('/mode-preferences/choose', ['mode' => 'full', 'save_default' => false])->assertOk();
         $this->assertSame('basic', $user->fresh()->mail_default_mode);
     }
@@ -87,19 +87,19 @@ class MailModePreferencesTest extends TestCase
         $this->assertSame('choose', $this->preferences()['prompt']);
     }
 
-    public function test_tips_follow_logins_two_seven_twelve_and_claims_are_not_repeated(): void
+    public function test_basic_default_means_the_try_basic_tip_is_never_shown_and_logins_still_count_once(): void
     {
         $user = User::factory()->role(Role::Ps)->create();
-        for ($login = 1; $login <= 12; $login++) {
+        for ($login = 1; $login <= 7; $login++) {
             $this->login($user);
             if ($login === 1) {
                 $this->postJson('/mode-preferences/choose', ['mode' => 'later'])->assertOk();
             }
-            $this->postJson('/mode-preferences/tip')->assertOk()->assertJson(['show' => in_array($login, [2, 7, 12])]);
-            $this->get('/incoming-mail')->assertOk();
-            $this->postJson('/mode-preferences/tip')->assertJson(['show' => false]);
+            $this->get('/incoming-mail')->assertOk()->assertInertia(fn ($page) => $page->where('mailMode', 'basic'));
+            $this->postJson('/mode-preferences/tip')->assertOk()->assertJson(['show' => false]);
             $this->assertSame($login, $user->fresh()->mail_login_count);
         }
+        $this->assertNotNull($user->fresh()->mail_basic_tried_at);
     }
 
     public function test_disabled_tips_and_trying_basic_are_persistent_and_scoped_to_the_authenticated_user(): void
@@ -113,7 +113,8 @@ class MailModePreferencesTest extends TestCase
         $this->login($user);
         $this->postJson('/mode-preferences/tip')->assertJson(['show' => false]);
         $this->putJson('/mode-preferences', ['tips_enabled' => true])->assertOk()->assertJsonPath('preferences.tips_dismissed', false);
-        $this->postJson('/mode-preferences/tip')->assertJson(['show' => true]);
+        // Landing in Basic (the default) already counts as having tried it.
+        $this->postJson('/mode-preferences/tip')->assertJson(['show' => false]);
         $this->get('/incoming-mail?mode=basic')->assertOk();
         $this->get('/incoming-mail?mode=full')->assertOk();
         $this->assertTrue($this->preferences()['basic_tried']);

@@ -1,9 +1,11 @@
+import ThemeSelector from '@/components/ats/theme-selector';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 export default function BasicProfileMenu() {
-    const user = usePage<SharedData>().props.auth.user;
+    const { auth, acting, actingPrincipals = [] } = usePage<SharedData>().props;
+    const user = auth.user;
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
 
@@ -42,6 +44,22 @@ export default function BasicProfileMenu() {
                         <strong>{user.full_name}</strong>
                         <span>{user.title ?? user.role_label}</span>
                     </div>
+                    <div className="basic-profile-appearance">
+                        <span>Appearance</span>
+                        <ThemeSelector compact />
+                    </div>
+                    {acting && (
+                        <button type="button" onClick={() => router.post(route('acting-for.stop'))}>
+                            Return to my account
+                        </button>
+                    )}
+                    {actingPrincipals
+                        .filter((principal) => principal.id !== acting?.principal_id)
+                        .map((principal) => (
+                            <button key={principal.id} type="button" onClick={() => router.post(route('acting-for.start', principal.id))}>
+                                Act for {principal.title} – {principal.name}
+                            </button>
+                        ))}
                     <Link href={route('notifications.settings', { mode: 'basic' })} onClick={() => setOpen(false)}>
                         Settings
                     </Link>

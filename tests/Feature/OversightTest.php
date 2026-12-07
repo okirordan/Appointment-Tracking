@@ -46,7 +46,7 @@ class OversightTest extends TestCase
             'assigned_to_user_id' => User::factory()->role(Role::Officer)->create()->id,
         ]);
 
-        $this->actingAs($officer)->get('/home?q=curriculum')
+        $this->actingAs($officer)->get('/home?mode=full&q=curriculum')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('home')
@@ -67,7 +67,7 @@ class OversightTest extends TestCase
             'workstream_id' => $subject->id,
         ]);
 
-        $this->actingAs($ps)->get('/home?q=attend&type=tasks')
+        $this->actingAs($ps)->get('/home?mode=full&q=attend&type=tasks')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->count('results.tasks', 1)
@@ -87,7 +87,7 @@ class OversightTest extends TestCase
             'workstream_id' => $subject->id,
         ]);
 
-        $this->actingAs($ps)->get('/home?q=Teachers&type=tasks')
+        $this->actingAs($ps)->get('/home?mode=full&q=Teachers&type=tasks')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('results.total', 0)
@@ -108,10 +108,10 @@ class OversightTest extends TestCase
 
         $this->assertSame(10, SearchHistory::where('user_id', $user->id)->count());
 
-        $this->actingAs($other)->get('/home')->assertOk();
+        $this->actingAs($other)->get('/home?mode=full')->assertOk();
         $this->actingAs($other)
             ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion(), 'X-Inertia-Partial-Component' => 'home', 'X-Inertia-Partial-Data' => 'recentSearches'])
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertJsonPath('props.recentSearches', []);
     }
 

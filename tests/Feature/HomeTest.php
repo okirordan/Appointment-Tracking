@@ -31,7 +31,7 @@ class HomeTest extends TestCase
         $user = User::factory()->role(Role::Ps)->create();
 
         $this->actingAs($user)
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('home')
@@ -51,7 +51,7 @@ class HomeTest extends TestCase
         $user = User::factory()->role(Role::Clerk)->create();
 
         $this->actingAs($user)
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertOk()
             ->assertSee('name="csrf-token"', false);
     }
@@ -61,7 +61,7 @@ class HomeTest extends TestCase
         $user = User::factory()->role(Role::Clerk)->create();
 
         $this->actingAs($user)
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->count('nav', 5)
@@ -73,7 +73,7 @@ class HomeTest extends TestCase
         $user = User::factory()->role(Role::Officer)->create();
 
         $this->actingAs($user)
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('home')
@@ -123,12 +123,12 @@ class HomeTest extends TestCase
         DB::enableQueryLog();
         DB::flushQueryLog();
 
-        $this->actingAs($user)->get('/home')->assertOk();
+        $this->actingAs($user)->get('/home?mode=full')->assertOk();
         DB::flushQueryLog();
 
         $this->actingAs($user)
             ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion(), 'X-Inertia-Partial-Component' => 'home', 'X-Inertia-Partial-Data' => 'mailStats'])
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertOk()
             ->assertJsonPath('props.mailStats.incoming_total', 4)
             ->assertJsonPath('props.mailStats.awaiting_assignment', 2)
@@ -149,11 +149,11 @@ class HomeTest extends TestCase
     {
         $user = User::factory()->role(Role::Officer)->create();
 
-        $this->actingAs($user)->get('/home')->assertOk();
+        $this->actingAs($user)->get('/home?mode=full')->assertOk();
 
         $this->actingAs($user)
             ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion(), 'X-Inertia-Partial-Component' => 'home', 'X-Inertia-Partial-Data' => 'mailStats'])
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertOk()
             ->assertJsonPath('props.mailStats', null);
     }
@@ -191,7 +191,7 @@ class HomeTest extends TestCase
             }
 
             $this->actingAs($viewer)
-                ->get('/home?q=Georgia%20Gorreti%20Nakalyowa&type=mail')
+                ->get('/home?mode=full&q=Georgia%20Gorreti%20Nakalyowa&type=mail')
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page
                     ->where('type', 'mail')
@@ -201,7 +201,7 @@ class HomeTest extends TestCase
                     ->where('results.mails.0.direction', 'incoming'));
 
             $this->actingAs($viewer)
-                ->get('/home?q=Office%20Auditor%20General&type=mail')
+                ->get('/home?mode=full&q=Office%20Auditor%20General&type=mail')
                 ->assertOk()
                 ->assertInertia(fn (Assert $page) => $page
                     ->where('results.total', 1)
@@ -256,13 +256,13 @@ class HomeTest extends TestCase
             'subject' => 'Unique indexed budget review',
         ]);
 
-        $this->actingAs($ps)->get('/home?q=Unique%20indexed%20budget&type=mail')
+        $this->actingAs($ps)->get('/home?mode=full&q=Unique%20indexed%20budget&type=mail')
             ->assertInertia(fn (Assert $page) => $page
                 ->where('results.mails.0.id', $mail->id)
                 ->where('results.mails.0.subject', 'Unique indexed budget review')
                 ->where('results.mails.0.record_kind', 'Incoming'));
 
-        $this->actingAs($outsider)->get('/home?q=Unique%20indexed%20budget&type=mail')
+        $this->actingAs($outsider)->get('/home?mode=full&q=Unique%20indexed%20budget&type=mail')
             ->assertInertia(fn (Assert $page) => $page->count('results.mails', 0));
     }
 
@@ -276,19 +276,19 @@ class HomeTest extends TestCase
             'subject' => 'Distinctive cursor marker',
         ]);
 
-        $first = $this->actingAs($ps)->get('/home?q=Distinctive%20cursor%20marker&type=mail')
+        $first = $this->actingAs($ps)->get('/home?mode=full&q=Distinctive%20cursor%20marker&type=mail')
             ->assertOk()->inertiaProps('results');
         $this->assertCount(25, $first['mails']);
         $this->assertNotNull($first['pagination']['next_cursor']);
         $this->assertNull($first['pagination']['previous_cursor']);
 
-        $second = $this->get('/home?q=Distinctive%20cursor%20marker&type=mail&cursor='.urlencode($first['pagination']['next_cursor']))
+        $second = $this->get('/home?mode=full&q=Distinctive%20cursor%20marker&type=mail&cursor='.urlencode($first['pagination']['next_cursor']))
             ->assertOk()->inertiaProps('results');
         $this->assertCount(2, $second['mails']);
         $this->assertNotNull($second['pagination']['previous_cursor']);
         $this->assertNull($second['pagination']['next_cursor']);
 
-        $back = $this->get('/home?q=Distinctive%20cursor%20marker&type=mail&cursor='.urlencode($second['pagination']['previous_cursor']))
+        $back = $this->get('/home?mode=full&q=Distinctive%20cursor%20marker&type=mail&cursor='.urlencode($second['pagination']['previous_cursor']))
             ->assertOk()->inertiaProps('results');
         $this->assertSame(array_column($first['mails'], 'id'), array_column($back['mails'], 'id'));
     }
@@ -297,7 +297,7 @@ class HomeTest extends TestCase
     {
         $user = User::factory()->role(Role::Secretary)->create();
 
-        $this->actingAs($user)->get('/home')->assertOk()
+        $this->actingAs($user)->get('/home?mode=full')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->count('nav', 6)
                 ->where('nav.0.label', 'Department Work')
@@ -309,7 +309,7 @@ class HomeTest extends TestCase
 
         $this->actingAs($user)
             ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion(), 'X-Inertia-Partial-Component' => 'home', 'X-Inertia-Partial-Data' => 'mailStats'])
-            ->get('/home')
+            ->get('/home?mode=full')
             ->assertOk()
             ->assertJsonPath('props.mailStats.incoming_total', 0)
             ->assertJsonPath('props.mailStats.outgoing_total', 0);
@@ -322,7 +322,7 @@ class HomeTest extends TestCase
         // "All" overview: no combined pagination, but per_page and counts
         // let the page render per-category pagination directly.
         $this->actingAs($user)
-            ->get('/home?q=education')
+            ->get('/home?mode=full&q=education')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('results.per_page', 25)
@@ -331,7 +331,7 @@ class HomeTest extends TestCase
 
         // Category view: paginated with meta for the numbered controls.
         $this->actingAs($user)
-            ->get('/home?q=education&type=tasks')
+            ->get('/home?mode=full&q=education&type=tasks')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('results.pagination.current_page', 1)
@@ -397,14 +397,14 @@ class HomeTest extends TestCase
             'recipient_name' => 'Permanent Secretary',
         ]);
 
-        $this->actingAs($ps)->get('/home')->assertOk();
+        $this->actingAs($ps)->get('/home?mode=full')->assertOk();
 
         $this->actingAs($ps)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion(), 'X-Inertia-Partial-Component' => 'home', 'X-Inertia-Partial-Data' => 'mailStats'])
-            ->get('/home')->assertJsonPath('props.mailStats.incoming_total', 1);
+            ->get('/home?mode=full')->assertJsonPath('props.mailStats.incoming_total', 1);
 
         $mail->correspondence->update(['current_status' => 'filed']);
 
         $this->actingAs($ps)->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion(), 'X-Inertia-Partial-Component' => 'home', 'X-Inertia-Partial-Data' => 'mailStats'])
-            ->get('/home')->assertJsonPath('props.mailStats.incoming_total', 0);
+            ->get('/home?mode=full')->assertJsonPath('props.mailStats.incoming_total', 0);
     }
 }

@@ -26,7 +26,7 @@ class MailModePreferences
             return;
         }
         $request->session()->put($this->key($user), $this->newSession($user));
-        $request->session()->forget('mail_mode.'.$user->id);
+        $request->session()->forget(self::transientKey($user));
     }
 
     private function newSession(User $user): array
@@ -39,7 +39,9 @@ class MailModePreferences
                 'login' => $locked->mail_login_count,
                 'chosen' => false,
                 'ask' => $locked->mail_default_mode === 'ask',
-                'mode' => $locked->mail_onboarded_at && $locked->mail_default_mode === 'basic' ? 'basic' : 'full',
+                // Basic is the default interface. Full is legacy and is only
+                // used once the person explicitly opens it with ?mode=full.
+                'mode' => 'basic',
             ];
         });
     }
@@ -64,14 +66,14 @@ class MailModePreferences
         if (! $this->available($request->user())) {
             return 'full';
         }
-        if ($request->session()->has(ImpersonationService::KEY)) {
-            $key = 'mail_mode.'.$request->user()->id;
+        if ($this->borrowedSession($request)) {
+            $key = self::transientKey($request->user());
             $mode = $request->query('mode');
             if (in_array($mode, ['basic', 'full'], true)) {
                 $request->session()->put($key, $mode);
             }
 
-            return $request->session()->get($key, 'full');
+            return $request->session()->get($key, 'basic');
         }
         $state = $this->session($request);
         $mode = $request->query('mode');
@@ -90,7 +92,7 @@ class MailModePreferences
     public function state(Request $request): ?array
     {
         $user = $request->user();
-        if (! $this->available($user) || $user->force_password_change || $request->session()->has(ImpersonationService::KEY)) {
+        if (! $this->available($user) || $user->force_password_change || $this->borrowedSession($request)) {
             return null;
         }
         $mode = $this->mode($request);
@@ -173,6 +175,29 @@ class MailModePreferences
 
     private function key(User $user): string
     {
+        return self::experienceKey($user);
+    }
+
+    /** Session key holding a person's own mail-mode state for this login. */
+    public static function experienceKey(User $user): string
+    {
         return 'mail_experience.'.$user->id;
+    }
+
+    /** Session key for the mode used while someone else operates the account. */
+    public static function transientKey(User $user): string
+    {
+        return 'mail_mode.'.$user->id;
+    }
+
+    /**
+     * Impersonation and "acting for" sessions borrow another person's account:
+     * they must not count as that person's login, show their onboarding
+     * prompts or tips, or save their preferences.
+     */
+    private function borrowedSession(Request $request): bool
+    {
+        return $request->session()->has(ImpersonationService::KEY)
+            || app(\App\Services\DelegatedRecordingService::class)->session($request) !== null;
     }
 }
