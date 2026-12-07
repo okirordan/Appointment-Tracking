@@ -4,7 +4,7 @@ import { useMailUrl } from '@/pages/mail/mode';
 import { Link } from '@inertiajs/react';
 
 interface Props {
-    page: 'inbox' | 'create' | 'loose-minute';
+    page: 'create' | 'dashboard';
     title: string;
     description: string;
 }

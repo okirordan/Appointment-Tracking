@@ -12,24 +12,18 @@ use Inertia\Response;
 class EMemoController extends Controller
 {
     private const PAGES = [
-        'inbox' => ['title' => 'Memo Inbox', 'description' => 'Memos sent to you and your office will appear here.'],
         'create' => ['title' => 'Create Memo', 'description' => 'You will be able to draft and send internal memos here.'],
-        'loose-minute' => ['title' => 'Loose Minute', 'description' => 'You will be able to write and route loose minutes here.'],
+        'dashboard' => ['title' => 'Memo Dashboard', 'description' => 'An overview of your memos and their progress will appear here.'],
     ];
-
-    public function inbox(): Response
-    {
-        return $this->comingSoon('inbox');
-    }
 
     public function create(): Response
     {
         return $this->comingSoon('create');
     }
 
-    public function looseMinute(): Response
+    public function dashboard(): Response
     {
-        return $this->comingSoon('loose-minute');
+        return $this->comingSoon('dashboard');
     }
 
     private function comingSoon(string $page): Response

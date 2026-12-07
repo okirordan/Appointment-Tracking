@@ -71,9 +71,8 @@ Route::middleware('auth')->group(function () {
     Route::post('mode-preferences/choose', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'choose'])->name('mode-preferences.choose')->block();
     Route::post('mode-preferences/tip', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'claimTip'])->name('mode-preferences.tip')->block();
     // eMemo: "Coming soon" placeholders linked from the Basic-mode navigation.
-    Route::get('ememo/inbox', [\App\Http\Controllers\EMemoController::class, 'inbox'])->name('ememo.inbox');
     Route::get('ememo/create', [\App\Http\Controllers\EMemoController::class, 'create'])->name('ememo.create');
-    Route::get('ememo/loose-minute', [\App\Http\Controllers\EMemoController::class, 'looseMinute'])->name('ememo.loose-minute');
+    Route::get('ememo/dashboard', [\App\Http\Controllers\EMemoController::class, 'dashboard'])->name('ememo.dashboard');
     Route::get('annotation-titles', [AnnotationTitleController::class, 'index'])->name('annotation-titles.index');
     Route::post('annotation-titles', [AnnotationTitleController::class, 'store'])->name('annotation-titles.store');
 

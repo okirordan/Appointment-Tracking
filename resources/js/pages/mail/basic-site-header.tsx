@@ -1,4 +1,4 @@
-import { Edit3, FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, X } from '@/components/icons';
+import { FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -9,7 +9,7 @@ import { useMailUrl } from './mode';
 import { allowModeSwitch, modeTarget, rememberModeSwitch, useModePreferences } from './mode-preferences-api';
 import type { MailMode } from './navigation';
 
-export type BasicActivePage = 'home' | 'incoming' | 'outgoing' | 'ememo-inbox' | 'ememo-create' | 'ememo-loose-minute';
+export type BasicActivePage = 'home' | 'incoming' | 'outgoing' | 'ememo-create' | 'ememo-dashboard';
 
 type MenuId = 'mails' | 'mode' | 'ememo';
 
@@ -114,13 +114,6 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
     }));
     const ememo: NavDropdownItem[] = [
         {
-            key: 'inbox',
-            label: 'Memo Inbox',
-            icon: <Inbox aria-hidden="true" />,
-            href: url(route('ememo.inbox'), clean),
-            current: active === 'ememo-inbox',
-        },
-        {
             key: 'create',
             label: 'Create Memo',
             icon: <FileEdit aria-hidden="true" />,
@@ -128,11 +121,11 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
             current: active === 'ememo-create',
         },
         {
-            key: 'loose-minute',
-            label: 'Loose Minute',
-            icon: <Edit3 aria-hidden="true" />,
-            href: url(route('ememo.loose-minute'), clean),
-            current: active === 'ememo-loose-minute',
+            key: 'dashboard',
+            label: 'Memo Dashboard',
+            icon: <LayoutDashboard aria-hidden="true" />,
+            href: url(route('ememo.dashboard'), clean),
+            current: active === 'ememo-dashboard',
         },
     ];
 

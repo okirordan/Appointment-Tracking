@@ -56,9 +56,9 @@ describe('Basic mode navigation', () => {
         // Opening another menu closes the first.
         fireEvent.click(screen.getByRole('button', { name: 'eMemo' }));
         expect(mails).toHaveAttribute('aria-expanded', 'false');
-        expect(screen.getByRole('menuitem', { name: 'Memo Inbox' })).toHaveAttribute('href', '/ememo.inbox?mode=basic');
         expect(screen.getByRole('menuitem', { name: 'Create Memo' })).toHaveAttribute('href', '/ememo.create?mode=basic');
-        expect(screen.getByRole('menuitem', { name: 'Loose Minute' })).toHaveAttribute('href', '/ememo.loose-minute?mode=basic');
+        expect(screen.getByRole('menuitem', { name: 'Memo Dashboard' })).toHaveAttribute('href', '/ememo.dashboard?mode=basic');
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Create Memo', 'Memo Dashboard']);
     });
 
     it('marks the active mail mode', () => {
