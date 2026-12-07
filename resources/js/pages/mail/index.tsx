@@ -281,6 +281,8 @@ export interface MailDetail extends MailRow {
 
 export interface Props {
     mailView: string;
+    /** Basic home card figures (deferred). */
+    homeSummary?: import('./basic-home-panel').HomeSummary;
     results?: {
         total: number;
         mails: Array<

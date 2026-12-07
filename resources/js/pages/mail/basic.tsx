@@ -51,7 +51,12 @@ export default function BasicMail(props: BasicProps) {
                         <BasicMailForm props={props} />
                     </>
                 ) : home ? (
-                    <BasicHomePanel q={props.filters.q} results={props.results} canManageRegister={props.canManageRegister} />
+                    <BasicHomePanel
+                        q={props.filters.q}
+                        results={props.results}
+                        canManageRegister={props.canManageRegister}
+                        summary={props.homeSummary}
+                    />
                 ) : (
                     <BasicRegister props={props} />
                 )}

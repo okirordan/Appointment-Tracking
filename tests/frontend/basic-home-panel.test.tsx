@@ -1,5 +1,5 @@
-import BasicHomePanel from '@/pages/mail/basic-home-panel';
-import { fireEvent, render, screen } from '@testing-library/react';
+import BasicHomePanel, { greetingFor } from '@/pages/mail/basic-home-panel';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +13,11 @@ vi.mock('@inertiajs/react', () => ({
     ),
     usePage: () => ({
         url: '/home?mode=basic',
-        props: { mailMode: 'basic', basicFeatures: { mail: state.mail, ememo: true } },
+        props: {
+            mailMode: 'basic',
+            basicFeatures: { mail: state.mail, ememo: true },
+            auth: { user: { first_name: 'Amina', full_name: 'Amina Nakato' } },
+        },
     }),
     router: { get },
 }));
@@ -31,27 +35,39 @@ beforeEach(() => {
 });
 
 describe('Basic home page', () => {
+    it('greets the person by first name for the time of day', () => {
+        state.mail = true;
+        render(<BasicHomePanel q="" />);
+        expect(screen.getByText(new RegExp(`^${greetingFor(new Date())}, Amina\\.$`))).toBeInTheDocument();
+        expect(screen.getByText('Here’s what needs your attention today.')).toBeInTheDocument();
+        expect(greetingFor(new Date(2026, 0, 1, 9))).toBe('Good morning');
+        expect(greetingFor(new Date(2026, 0, 1, 14))).toBe('Good afternoon');
+        expect(greetingFor(new Date(2026, 0, 1, 19))).toBe('Good evening');
+    });
+
     it('offers mail features and eMemo to people with mail access', () => {
         state.mail = true;
         render(<BasicHomePanel q="" canManageRegister />);
-        expect(screen.getByRole('link', { name: 'View incoming mail' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'View outgoing mail' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: '+ Log incoming mail' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Incoming mail/ })).toHaveAttribute('href', '/mail.incoming.index?mode=basic');
+        expect(screen.getByRole('link', { name: /Outgoing mail/ })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Log incoming mail/ })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /Create memo/ })).toHaveAttribute('href', '/ememo.create?mode=basic');
         expect(screen.getByRole('link', { name: /Memo dashboard/ })).toHaveAttribute('href', '/ememo.dashboard?mode=basic');
-        expect(screen.getByRole('radio', { name: 'Mail & records' })).toHaveAttribute('aria-checked', 'true');
-        expect(screen.getByPlaceholderText('Search mail, correspondence, officers or tasks')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Memo inbox/ })).toHaveAttribute('href', '/ememo.inbox?mode=basic');
+        expect(screen.getByRole('combobox', { name: 'What to search' })).toHaveDisplayValue('Mail & records');
+        expect(screen.getByPlaceholderText('Search by reference no., subject, sender or officer')).toBeInTheDocument();
     });
 
     it('shows the same page without mail features to people without mail access', () => {
         state.mail = false;
         render(<BasicHomePanel q="budget" results={results} />);
-        expect(screen.queryByRole('link', { name: 'View incoming mail' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('link', { name: 'View outgoing mail' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Incoming mail/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /Outgoing mail/ })).not.toBeInTheDocument();
+        expect(screen.queryByText('Mail awaiting my action')).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /My assignments/ })).toHaveAttribute('href', '/tasks.index');
         expect(screen.getByRole('link', { name: /Create memo/ })).toBeInTheDocument();
-        expect(screen.getByRole('radio', { name: 'Records' })).toBeInTheDocument();
-        expect(screen.getByPlaceholderText('Search officers, tasks or departments')).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'Records' })).toBeInTheDocument();
+        expect(screen.getByPlaceholderText('Search by officer, task or department')).toBeInTheDocument();
         // Mail is not offered as a search category.
         const categories = screen.getByRole('navigation', { name: 'Search categories' });
         expect(categories).not.toHaveTextContent(/\bmail\b/);
@@ -66,9 +82,37 @@ describe('Basic home page', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Search' }));
         expect(get).toHaveBeenLastCalledWith(expect.stringMatching(/^\/home\?.*q=circular/));
 
-        fireEvent.click(screen.getByRole('radio', { name: 'Memos' }));
+        fireEvent.change(screen.getByRole('combobox', { name: 'What to search' }), { target: { value: 'memos' } });
         expect(screen.getByLabelText('Search memos')).toBe(input);
         fireEvent.click(screen.getByRole('button', { name: 'Search' }));
         expect(get).toHaveBeenLastCalledWith(expect.stringMatching(/^\/ememo\.dashboard\?.*q=circular/));
+    });
+
+    it('shows counts on the quick actions once loaded, without the At a glance cards', () => {
+        state.mail = true;
+        render(
+            <BasicHomePanel
+                q=""
+                summary={{
+                    mail: { incoming_today: 18, assigned_to_you: 12, outgoing_queue: 8, awaiting_assignment: 3 },
+                    assignments: { active: 5, overdue: 1, due_this_week: 2 },
+                }}
+            />,
+        );
+        expect(screen.queryByRole('region', { name: 'At a glance' })).not.toBeInTheDocument();
+        expect(screen.queryByText('Mail awaiting my action')).not.toBeInTheDocument();
+        const mailPanel = screen.getByRole('article', { name: 'Mail' });
+        expect(within(mailPanel).getByRole('link', { name: /Incoming mail/ })).toHaveTextContent('3 unassigned');
+        expect(within(mailPanel).getByRole('link', { name: /Outgoing mail/ })).toHaveTextContent('8 in queue');
+        // eMemo has no data yet: no invented figures.
+        expect(screen.getByRole('article', { name: 'eMemo' })).not.toHaveTextContent(/\d/);
+        // The recent items list is no longer shown on the home page.
+        expect(screen.queryByRole('region', { name: /Recent/ })).not.toBeInTheDocument();
+    });
+
+    it('leaves counts off the quick actions until the deferred figures arrive', () => {
+        state.mail = false;
+        render(<BasicHomePanel q="" />);
+        expect(screen.getByRole('link', { name: /My assignments/ })).not.toHaveTextContent(/\d/);
     });
 });

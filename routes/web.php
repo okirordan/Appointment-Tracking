@@ -73,6 +73,7 @@ Route::middleware('auth')->group(function () {
     // eMemo: "Coming soon" placeholders linked from the Basic-mode navigation.
     Route::get('ememo/create', [\App\Http\Controllers\EMemoController::class, 'create'])->name('ememo.create');
     Route::get('ememo/dashboard', [\App\Http\Controllers\EMemoController::class, 'dashboard'])->name('ememo.dashboard');
+    Route::get('ememo/inbox', [\App\Http\Controllers\EMemoController::class, 'inbox'])->name('ememo.inbox');
     Route::get('annotation-titles', [AnnotationTitleController::class, 'index'])->name('annotation-titles.index');
     Route::post('annotation-titles', [AnnotationTitleController::class, 'store'])->name('annotation-titles.store');
 

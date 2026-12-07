@@ -40,6 +40,7 @@ class BasicNavigationTest extends TestCase
         $pages = [
             'ememo.create' => ['/ememo/create', 'create', 'Create Memo'],
             'ememo.dashboard' => ['/ememo/dashboard', 'dashboard', 'Memo Dashboard'],
+            'ememo.inbox' => ['/ememo/inbox', 'inbox', 'Memo Inbox'],
         ];
 
         foreach ($pages as $name => [$path, $page, $title]) {
@@ -55,8 +56,7 @@ class BasicNavigationTest extends TestCase
     public function test_ememo_pages_require_sign_in(): void
     {
         $this->get('/ememo/dashboard')->assertRedirect(route('login'));
-        // The retired placeholders are gone; nothing links to them.
-        $this->actingAs(User::factory()->role(Role::Secretary)->create())->get('/ememo/inbox')->assertNotFound();
+        $this->get('/ememo/inbox')->assertRedirect(route('login'));
     }
 
     public function test_officers_without_mail_access_get_the_same_basic_home_without_mail_features(): void

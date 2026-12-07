@@ -72,16 +72,19 @@ class HomeController extends Controller
             return $found;
         };
 
+        // Card figures load after the first paint.
+        $summary = Inertia::defer(fn () => app(\App\Services\BasicHomeSummary::class)->for($user), 'home-summary');
+
         if ($basic && (in_array($type, ['all', 'mail'], true) || $request->query('mode') === 'basic')
             && $user->can('viewAny', MailRecord::class)) {
             return app(MailRecordController::class)->incoming($request)
-                ->with(['q' => $term, 'type' => $type, 'results' => $results]);
+                ->with(['q' => $term, 'type' => $type, 'results' => $results, 'homeSummary' => $summary]);
         }
 
         // Without mail access the same Basic home is shown, offering only the
         // search, assignments and eMemo features this person can use.
         if ($basic && ! $user->can('viewAny', MailRecord::class)) {
-            return Inertia::render('basic-home', ['q' => $term, 'type' => $type, 'results' => $results]);
+            return Inertia::render('basic-home', ['q' => $term, 'type' => $type, 'results' => $results, 'homeSummary' => $summary]);
         }
 
         $mailStats = function () use ($user) {

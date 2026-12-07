@@ -1,30 +1,117 @@
-import { ClipboardList, FileEdit, LayoutDashboard } from '@/components/icons';
+import {
+    CalendarDays,
+    ChevronDown,
+    ChevronRight,
+    ClipboardList,
+    FileText,
+    Inbox,
+    LayoutDashboard,
+    Mail,
+    Plus,
+    Search,
+    Send,
+} from '@/components/icons';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Props } from './index';
 import { useMailUrl } from './mode';
 
 type SearchScope = 'records' | 'memos';
+
+export interface HomeSummary {
+    mail: { incoming_today: number; assigned_to_you: number; outgoing_queue: number; awaiting_assignment: number } | null;
+    assignments: { active: number; overdue: number; due_this_week: number };
+}
 
 export interface BasicHomePanelProps {
     q: string;
     results?: Props['results'];
     /** Registry staff may log new incoming mail. */
     canManageRegister?: boolean;
+    /** Deferred: undefined while the quick-action counts are still loading. */
+    summary?: HomeSummary;
+}
+
+interface QuickAction {
+    icon: ReactNode;
+    title: string;
+    description: string;
+    href: string;
+    count?: string | null;
+    primary?: boolean;
+}
+
+/** Greeting by the viewer's local time of day. */
+export function greetingFor(date: Date): string {
+    const hour = date.getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+}
+
+/** A count badge such as "12 new", or nothing while loading or at zero. */
+function countLabel(value: number | undefined, suffix: string): string | null {
+    return value ? `${value} ${suffix}` : null;
+}
+
+function ActionPanel({
+    icon,
+    title,
+    subtitle,
+    badge,
+    actions,
+}: {
+    icon: ReactNode;
+    title: string;
+    subtitle: string;
+    badge?: string;
+    actions: QuickAction[];
+}) {
+    const headingId = `home-panel-${title.toLowerCase().replace(/[^a-z]+/g, '-')}`;
+    return (
+        <article className="home-panel" aria-labelledby={headingId}>
+            <header className="home-panel-head">
+                <span className="home-panel-icon">{icon}</span>
+                <div>
+                    <h3 id={headingId}>{title}</h3>
+                    <p>{subtitle}</p>
+                </div>
+                {badge && <span className="home-panel-badge">{badge}</span>}
+            </header>
+            <ul className="home-actions">
+                {actions.map((action) => (
+                    <li key={action.title}>
+                        <Link className={action.primary ? 'home-action is-primary' : 'home-action'} href={action.href} prefetch="hover" cacheFor="5s">
+                            <span className="home-action-icon">{action.icon}</span>
+                            <span className="home-action-text">
+                                <strong>{action.title}</strong>
+                                <span>{action.description}</span>
+                            </span>
+                            {action.count && <span className="home-action-count">{action.count}</span>}
+                            <ChevronRight aria-hidden="true" className="home-action-chevron" />
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </article>
+    );
 }
 
 /**
  * The Basic-mode home page. Everyone sees the same layout; the search scope,
- * quick links and result categories only offer what the signed-in person can
- * use. Incoming/Outgoing Mail is limited to people with mail access; eMemo
- * and assignments are offered to everyone.
+ * cards, quick actions and result categories only offer what the signed-in
+ * person can use. Incoming/Outgoing Mail is limited to people with mail
+ * access; eMemo and assignments are offered to everyone.
  */
-export default function BasicHomePanel({ q, results, canManageRegister = false }: BasicHomePanelProps) {
+export default function BasicHomePanel({ q, results, canManageRegister = false, summary }: BasicHomePanelProps) {
     const mails = results?.mails ?? [];
     const url = useMailUrl();
     const { url: currentUrl, props: shared } = usePage<SharedData>();
     const canViewMail = shared.basicFeatures?.mail !== false;
+    const firstName = shared.auth?.user?.first_name || shared.auth?.user?.full_name;
+    const [today] = useState(() => new Date());
+    const greeting = greetingFor(today);
     const [query, setQuery] = useState(q);
     const [scope, setScope] = useState<SearchScope>('records');
     const searchType = new URL(currentUrl, 'http://ats.local').searchParams.get('type') ?? 'all';
@@ -47,14 +134,87 @@ export default function BasicHomePanel({ q, results, canManageRegister = false }
     const incoming = url(route('mail.incoming.index'), clean);
     const outgoing = url(route('mail.outgoing.index'), clean);
     const categories = ['all', ...(canViewMail ? ['mail'] : []), 'tasks', 'departments', 'staff', 'divisions', 'workstreams'];
-    const recordsPlaceholder = canViewMail ? 'Search mail, correspondence, officers or tasks' : 'Search officers, tasks or departments';
+    const recordsPlaceholder = canViewMail ? 'Search by reference no., subject, sender or officer' : 'Search by officer, task or department';
+    const mail = summary?.mail;
+    const assignments = summary?.assignments;
+    const mailActions: QuickAction[] = [
+        {
+            icon: <Inbox aria-hidden="true" />,
+            title: 'Incoming mail',
+            description: 'Received letters and their action points',
+            href: incoming,
+            count: countLabel(mail?.awaiting_assignment, 'unassigned'),
+        },
+        {
+            icon: <Send aria-hidden="true" />,
+            title: 'Outgoing mail',
+            description: 'Letters dispatched by the Ministry',
+            href: outgoing,
+            count: countLabel(mail?.outgoing_queue, 'in queue'),
+        },
+        ...(canManageRegister
+            ? [
+                  {
+                      icon: <Plus aria-hidden="true" />,
+                      title: 'Log incoming mail',
+                      description: 'Register a new letter received',
+                      href: url(route('mail.incoming.index'), { view: 'new', page: null }),
+                      primary: true,
+                  },
+              ]
+            : []),
+    ];
+    const assignmentActions: QuickAction[] = [
+        {
+            icon: <ClipboardList aria-hidden="true" />,
+            title: 'My assignments',
+            description: 'Tasks and instructions assigned to you',
+            href: route('tasks.index'),
+            count: countLabel(assignments?.active, 'active'),
+        },
+    ];
+    const memoActions: QuickAction[] = [
+        {
+            icon: <Inbox aria-hidden="true" />,
+            title: 'Memo inbox',
+            description: 'Memos sent to you or your department',
+            href: url(route('ememo.inbox'), clean),
+        },
+        {
+            icon: <LayoutDashboard aria-hidden="true" />,
+            title: 'Memo dashboard',
+            description: 'Track memo status across the Ministry',
+            href: url(route('ememo.dashboard'), clean),
+        },
+        {
+            icon: <Plus aria-hidden="true" />,
+            title: 'Create memo',
+            description: 'Draft a memo or loose minute',
+            href: url(route('ememo.create'), clean),
+            primary: true,
+        },
+    ];
 
     return (
         <>
-            <section className="hero">
-                <img className="hero-crest" src="/images/moes-crest.jpg" alt="" />
-                <h1>Ministry of Education &amp; Sports</h1>
-                <p className="sub">Assignment Tracking System</p>
+            <section className="home-hero">
+                <span className="home-crest">
+                    <img src="/images/moes-crest.jpg" alt="" />
+                </span>
+                <h1 className="home-title">Ministry of Education &amp; Sports</h1>
+                <p className="home-subtitle">Assignment Tracking System — {canViewMail ? 'Registry' : 'Assignments'} &amp; eMemo Portal</p>
+                <div className="home-greeting">
+                    <div>
+                        <p className="home-greeting-hello">{firstName ? `${greeting}, ${firstName}.` : `${greeting}.`}</p>
+                        <p className="home-greeting-sub">Here&rsquo;s what needs your attention today.</p>
+                    </div>
+                    <p className="home-greeting-date">
+                        <CalendarDays aria-hidden="true" />
+                        <time dateTime={today.toISOString().slice(0, 10)}>
+                            {today.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                        </time>
+                    </p>
+                </div>
                 <form
                     className="home-search"
                     role="search"
@@ -64,63 +224,63 @@ export default function BasicHomePanel({ q, results, canManageRegister = false }
                         else router.get(url('/home?type=all', { view: null, q: query, page: null }));
                     }}
                 >
-                    <label htmlFor="home-q">{scope === 'memos' ? 'Search memos' : 'Search the system'}</label>
-                    <div className="search-scope" role="radiogroup" aria-label="What to search">
-                        {(['records', 'memos'] as const).map((option) => (
-                            <button
-                                key={option}
-                                type="button"
-                                role="radio"
-                                aria-checked={scope === option}
-                                className={scope === option ? 'is-selected' : undefined}
-                                onClick={() => setScope(option)}
-                            >
-                                {option === 'records' ? (canViewMail ? 'Mail & records' : 'Records') : 'Memos'}
-                            </button>
-                        ))}
-                    </div>
-                    <div className="search-line">
+                    <div className="home-search-bar">
+                        <span className="home-search-scope">
+                            <label htmlFor="home-scope" className="sr-only">
+                                What to search
+                            </label>
+                            <select id="home-scope" value={scope} onChange={(event) => setScope(event.target.value as SearchScope)}>
+                                <option value="records">{canViewMail ? 'Mail & records' : 'Records'}</option>
+                                <option value="memos">Memos</option>
+                            </select>
+                            <ChevronDown aria-hidden="true" className="home-search-scope-chevron" />
+                        </span>
+                        <Search aria-hidden="true" className="home-search-icon" />
+                        <label htmlFor="home-q" className="sr-only">
+                            {scope === 'memos' ? 'Search memos' : 'Search the system'}
+                        </label>
                         <input
                             id="home-q"
                             type="search"
-                            placeholder={scope === 'memos' ? 'Search memos by subject, sender or reference' : recordsPlaceholder}
+                            placeholder={scope === 'memos' ? 'Search memos by reference no., subject or sender' : recordsPlaceholder}
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                         />
                         <button className="btn p">Search</button>
                     </div>
                 </form>
-                <div className="quick-links" aria-label="Quick links">
+            </section>
+
+            <section className="home-section" aria-labelledby="home-actions-heading">
+                <h2 id="home-actions-heading" className="home-section-title">
+                    Quick actions
+                </h2>
+                <div className="home-panels">
                     {canViewMail ? (
-                        <>
-                            <Link className="btn p" href={incoming} prefetch="hover" cacheFor="5s">
-                                View incoming mail
-                            </Link>
-                            <Link className="btn" href={outgoing} prefetch="hover" cacheFor="5s">
-                                View outgoing mail
-                            </Link>
-                            {canManageRegister && (
-                                <Link className="btn" href={url(route('mail.incoming.index'), { view: 'new', page: null })}>
-                                    + Log incoming mail
-                                </Link>
-                            )}
-                        </>
+                        <ActionPanel
+                            icon={<Mail aria-hidden="true" />}
+                            title="Mail"
+                            subtitle="Incoming and outgoing correspondence"
+                            actions={mailActions}
+                        />
                     ) : (
-                        <Link className="btn p" href={route('tasks.index')}>
-                            <ClipboardList aria-hidden="true" /> My assignments
-                        </Link>
+                        <ActionPanel
+                            icon={<ClipboardList aria-hidden="true" />}
+                            title="Assignments"
+                            subtitle="Tasks and instructions assigned to you"
+                            actions={assignmentActions}
+                        />
                     )}
-                </div>
-                <div className="quick-links ememo-links" aria-label="eMemo">
-                    <span className="quick-links-label">eMemo</span>
-                    <Link className="btn" href={url(route('ememo.create'), clean)}>
-                        <FileEdit aria-hidden="true" /> Create memo
-                    </Link>
-                    <Link className="btn" href={url(route('ememo.dashboard'), clean)}>
-                        <LayoutDashboard aria-hidden="true" /> Memo dashboard
-                    </Link>
+                    <ActionPanel
+                        icon={<FileText aria-hidden="true" />}
+                        title="eMemo"
+                        subtitle="Internal memos and loose minutes"
+                        badge="Coming soon"
+                        actions={memoActions}
+                    />
                 </div>
             </section>
+
             {results && (
                 <section className="dashboard card pad">
                     <div className="section-head">

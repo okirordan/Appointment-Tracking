@@ -4,7 +4,7 @@ import { useMailUrl } from '@/pages/mail/mode';
 import { Link } from '@inertiajs/react';
 
 interface Props {
-    page: 'create' | 'dashboard';
+    page: 'create' | 'dashboard' | 'inbox';
     title: string;
     description: string;
     /** Memo search term from the home page, until memo search exists. */
@@ -15,7 +15,7 @@ interface Props {
 export default function EMemoComingSoon({ page, title, description, query }: Props) {
     const url = useMailUrl();
     return (
-        <BasicSettingsShell title={`${title} · eMemo`} active={`ememo-${page}`}>
+        <BasicSettingsShell title={`${title} · eMemo`} active={page === 'inbox' ? undefined : `ememo-${page}`}>
             <div className="head">
                 <div>
                     <h1>{title}</h1>
