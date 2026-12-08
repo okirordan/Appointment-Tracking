@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ mail: true }));
+const state = vi.hoisted(() => ({ mail: true, shortcuts: false, logIncoming: false }));
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -15,7 +15,7 @@ vi.mock('@inertiajs/react', () => ({
         url: '/home?mode=basic',
         props: {
             mailMode: 'basic',
-            basicFeatures: { mail: state.mail, ememo: true },
+            basicFeatures: { mail: state.mail, ememo: true, registryShortcuts: state.shortcuts, logIncoming: state.logIncoming },
             auth: { user: { first_name: 'Amina', full_name: 'Amina Nakato' } },
         },
     }),
@@ -38,6 +38,8 @@ beforeEach(() => {
               : `/${name}/${String(params)}`,
     );
     get.mockReset();
+    state.shortcuts = false;
+    state.logIncoming = false;
     window.localStorage.clear();
 });
 
@@ -171,6 +173,39 @@ describe('Basic home page', () => {
         expect(screen.getByLabelText('Search memos')).toBe(input);
         fireEvent.click(screen.getByRole('button', { name: 'Search' }));
         expect(get).toHaveBeenLastCalledWith(expect.stringMatching(/^\/ememo\.dashboard\?.*q=circular/));
+    });
+
+    it('shows the three registry buttons below Quick actions, even while it is collapsed', () => {
+        state.mail = true;
+        state.shortcuts = true;
+        state.logIncoming = true;
+        render(<BasicHomePanel q="" />);
+        expect(screen.getByRole('button', { name: 'Quick actions' })).toHaveAttribute('aria-expanded', 'false');
+        const shortcuts = screen.getByRole('navigation', { name: 'Mail registers' });
+        expect(
+            within(shortcuts)
+                .getAllByRole('link')
+                .map((link) => link.textContent),
+        ).toEqual(['Incoming Mail', 'Outgoing Mail', 'Log Incoming']);
+        expect(within(shortcuts).getByRole('link', { name: 'Incoming Mail' })).toHaveAttribute('href', '/mail.incoming.index?mode=basic');
+        expect(within(shortcuts).getByRole('link', { name: 'Outgoing Mail' })).toHaveAttribute('href', '/mail.outgoing.index?mode=basic');
+        expect(within(shortcuts).getByRole('link', { name: 'Log Incoming' })).toHaveAttribute('href', '/mail.incoming.index?mode=basic&view=new');
+        // The shortcuts come after the Quick actions section.
+        const section = screen.getByRole('button', { name: 'Quick actions' }).closest('section')!;
+        expect(section.compareDocumentPosition(shortcuts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('leaves Log Incoming out for people who cannot record mail, and hides the buttons from other roles', () => {
+        state.mail = true;
+        state.shortcuts = true;
+        const { unmount } = render(<BasicHomePanel q="" />);
+        const shortcuts = screen.getByRole('navigation', { name: 'Mail registers' });
+        expect(within(shortcuts).queryByRole('link', { name: 'Log Incoming' })).not.toBeInTheDocument();
+        unmount();
+
+        state.shortcuts = false;
+        render(<BasicHomePanel q="" />);
+        expect(screen.queryByRole('navigation', { name: 'Mail registers' })).not.toBeInTheDocument();
     });
 
     it('formats large counts with thousands separators', () => {

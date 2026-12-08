@@ -3351,6 +3351,59 @@
 .mail-basic .ats-home-columns[hidden] {
     display: none;
 }
+
+/* Registry shortcuts below Quick actions: secondary buttons, with Log
+   Incoming as the one primary (red) button. */
+.mail-basic .ats-home-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+.mail-basic .ats-home-shortcut {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 8px 24px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+}
+.mail-basic .ats-home-shortcut svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    color: var(--muted);
+}
+.mail-basic .ats-home-shortcut:hover {
+    border-color: var(--muted);
+}
+.mail-basic .ats-home-shortcut:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.mail-basic .ats-home-shortcut.is-primary {
+    border-color: var(--red);
+    background: var(--red);
+    color: #ffffff;
+}
+.mail-basic .ats-home-shortcut.is-primary svg {
+    color: #ffffff;
+}
+.mail-basic .ats-home-shortcut.is-primary:hover {
+    border-color: var(--red-dark);
+    background: var(--red-dark);
+}
+@media (max-width: 560px) {
+    .mail-basic .ats-home-shortcuts {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
 .mail-basic .ats-home .home-panel {
     border-color: var(--border);
     border-radius: 12px;

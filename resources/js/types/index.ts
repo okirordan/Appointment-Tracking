@@ -69,7 +69,14 @@ export interface SharedData {
     /** Principals the signed-in officer may record actions for. */
     actingPrincipals?: Array<{ id: number; name: string; title: string }>;
     /** Basic-mode features available to the signed-in person. */
-    basicFeatures?: { mail: boolean; ememo: boolean } | null;
+    basicFeatures?: {
+        mail: boolean;
+        ememo: boolean;
+        /** Home-page Incoming/Outgoing Mail buttons: secretaries, registry and data-entry staff. */
+        registryShortcuts?: boolean;
+        /** The "Log Incoming" button: only for people allowed to record mail. */
+        logIncoming?: boolean;
+    } | null;
     /** Ministry branding from Settings, shown as the system name in headers. */
     branding?: {
         ministry_full_name: string;

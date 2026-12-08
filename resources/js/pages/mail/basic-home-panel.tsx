@@ -414,6 +414,27 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
                 </div>
             </section>
 
+            {/* Registry shortcuts for secretaries, registry and data-entry staff;
+                shown whether or not Quick actions is open. */}
+            {shared.basicFeatures?.registryShortcuts && (
+                <nav className="ats-home-shortcuts" aria-label="Mail registers">
+                    <Link className="ats-home-shortcut" href={incoming}>
+                        <Inbox aria-hidden="true" />
+                        Incoming Mail
+                    </Link>
+                    <Link className="ats-home-shortcut" href={outgoing}>
+                        <Send aria-hidden="true" />
+                        Outgoing Mail
+                    </Link>
+                    {shared.basicFeatures.logIncoming && (
+                        <Link className="ats-home-shortcut is-primary" href={url(route('mail.incoming.index'), { view: 'new', page: null })}>
+                            <Plus aria-hidden="true" />
+                            Log Incoming
+                        </Link>
+                    )}
+                </nav>
+            )}
+
             {results && (
                 <section className="dashboard card pad">
                     <div className="section-head">

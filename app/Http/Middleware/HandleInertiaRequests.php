@@ -66,6 +66,7 @@ class HandleInertiaRequests extends Middleware
             'basicFeatures' => fn () => $user === null ? null : [
                 'mail' => $user->can('viewAny', MailRecord::class),
                 'ememo' => true,
+                ...$this->registryShortcuts($user),
             ],
             'canSwitchMailMode' => fn () => $user !== null && (in_array($user->role, [Role::Secretary, Role::Ps], true) || $user->can('viewAny', MailRecord::class)),
             'impersonation' => Inertia::always(fn () => app(ImpersonationService::class)->banner($request)),
@@ -135,6 +136,27 @@ class HandleInertiaRequests extends Middleware
                 ];
             })(),
         ];
+    }
+
+    /**
+     * Home-page registry shortcuts (Incoming Mail, Outgoing Mail, Log
+     * Incoming) for secretaries of any office, registry clerks and data-entry
+     * staff. Data-entry and registry staff are recognised by permission to
+     * record mail, so custom roles an administrator creates for them qualify;
+     * the PS and Commissioners are left out. "Log Incoming" only appears for
+     * people the mail policy lets record mail.
+     *
+     * @return array{registryShortcuts: bool, logIncoming: bool}
+     */
+    private function registryShortcuts(User $user): array
+    {
+        $canLog = $user->can('create', MailRecord::class);
+        $eligible = $user->can('viewAny', MailRecord::class) && (
+            in_array($user->role, [Role::Secretary, Role::Clerk], true)
+            || ($canLog && ! in_array($user->role, [Role::Ps, Role::Commissioner], true))
+        );
+
+        return ['registryShortcuts' => $eligible, 'logIncoming' => $eligible && $canLog];
     }
 
     /**
