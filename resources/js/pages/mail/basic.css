@@ -2342,6 +2342,46 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
+/* Collapsible section heading: the whole label is the toggle. */
+.mail-basic .home-section-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 0 -8px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+.mail-basic .home-section-toggle:hover {
+    background: var(--home-panel);
+    color: var(--title);
+}
+.mail-basic .home-section-toggle:focus-visible {
+    outline: 2px solid var(--basic-brass);
+    outline-offset: 2px;
+}
+.mail-basic .home-section-toggle-icon {
+    width: 16px;
+    height: 16px;
+    transition: transform 0.15s ease;
+}
+.mail-basic .home-section-toggle[aria-expanded='false'] .home-section-toggle-icon {
+    transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+    .mail-basic .home-section-toggle-icon {
+        transition: none;
+    }
+}
+.mail-basic .home-panels[hidden] {
+    display: none;
+}
 .mail-basic .home-panels {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2450,19 +2490,26 @@
     flex-direction: column;
     min-width: 0;
 }
-.mail-basic .home-action-text strong {
+.mail-basic .home-action-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+.mail-basic .home-action-title strong {
     color: var(--title);
     font-size: var(--text-base);
     font-weight: 700;
 }
-.mail-basic .home-action-text span {
+.mail-basic .home-action-description {
     margin-top: 2px;
     color: var(--mute);
     font-size: var(--text-sm);
 }
 .mail-basic .home-action-count {
     flex: none;
-    padding: 4px 12px;
+    padding: 2px 10px;
+    line-height: 1.5;
     border-radius: 999px;
     background: var(--home-panel);
     color: var(--ink);
@@ -2507,9 +2554,6 @@
     .mail-basic .home-panel-head,
     .mail-basic .home-action {
         padding-inline: 16px;
-    }
-    .mail-basic .home-action-count {
-        display: none;
     }
 }
 /* app.css sets every h2 to 1.5rem with !important; the section labels

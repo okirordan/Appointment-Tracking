@@ -1,4 +1,4 @@
-import BasicHomePanel, { greetingFor } from '@/pages/mail/basic-home-panel';
+import BasicHomePanel, { countLabel, greetingFor } from '@/pages/mail/basic-home-panel';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +32,9 @@ const results = {
 beforeEach(() => {
     vi.stubGlobal('route', (name: string, params?: unknown) => (params === undefined ? `/${name}` : `/${name}/${String(params)}`));
     get.mockReset();
+    window.localStorage.clear();
+    // Most checks need the quick actions open; the collapse test resets this.
+    window.localStorage.setItem('ats.basic.home.quick-actions', 'open');
 });
 
 describe('Basic home page', () => {
@@ -114,5 +117,33 @@ describe('Basic home page', () => {
         state.mail = false;
         render(<BasicHomePanel q="" />);
         expect(screen.getByRole('link', { name: /My assignments/ })).not.toHaveTextContent(/\d/);
+    });
+
+    it('starts with Quick actions collapsed and remembers when they are opened', () => {
+        state.mail = true;
+        window.localStorage.clear();
+        const { unmount } = render(<BasicHomePanel q="" />);
+        const toggle = screen.getByRole('button', { name: 'Quick actions' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('link', { name: /Memo inbox/ })).not.toBeInTheDocument();
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('link', { name: /Memo inbox/ })).toBeVisible();
+        unmount();
+
+        // Still open on the next visit, and can be closed again.
+        render(<BasicHomePanel q="" />);
+        const again = screen.getByRole('button', { name: 'Quick actions' });
+        expect(again).toHaveAttribute('aria-expanded', 'true');
+        fireEvent.click(again);
+        expect(again).toHaveAttribute('aria-expanded', 'false');
+        expect(window.localStorage.getItem('ats.basic.home.quick-actions')).toBe('collapsed');
+    });
+
+    it('formats large counts with thousands separators', () => {
+        expect(countLabel(44152, 'unassigned')).toBe('44,152 unassigned');
+        expect(countLabel(0, 'unassigned')).toBeNull();
+        expect(countLabel(undefined, 'unassigned')).toBeNull();
     });
 });

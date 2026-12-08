@@ -50,9 +50,9 @@ export function greetingFor(date: Date): string {
     return 'Good evening';
 }
 
-/** A count badge such as "12 new", or nothing while loading or at zero. */
-function countLabel(value: number | undefined, suffix: string): string | null {
-    return value ? `${value} ${suffix}` : null;
+/** A count badge such as "44,152 unassigned", or nothing while loading or at zero. */
+export function countLabel(value: number | undefined, suffix: string): string | null {
+    return value ? `${value.toLocaleString('en-GB')} ${suffix}` : null;
 }
 
 function ActionPanel({
@@ -84,11 +84,14 @@ function ActionPanel({
                     <li key={action.title}>
                         <Link className={action.primary ? 'home-action is-primary' : 'home-action'} href={action.href} prefetch="hover" cacheFor="5s">
                             <span className="home-action-icon">{action.icon}</span>
+                            {/* The count sits beside the title so it never squeezes the description. */}
                             <span className="home-action-text">
-                                <strong>{action.title}</strong>
-                                <span>{action.description}</span>
+                                <span className="home-action-title">
+                                    <strong>{action.title}</strong>
+                                    {action.count && <span className="home-action-count">{action.count}</span>}
+                                </span>
+                                <span className="home-action-description">{action.description}</span>
                             </span>
-                            {action.count && <span className="home-action-count">{action.count}</span>}
                             <ChevronRight aria-hidden="true" className="home-action-chevron" />
                         </Link>
                     </li>
@@ -126,6 +129,22 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
         setShowReference(next);
         try {
             window.localStorage.setItem('ats.basic.search.show-reference', next ? '1' : '0');
+        } catch {
+            // Storage can be unavailable (private mode); the toggle still works for this page.
+        }
+    };
+    // Quick actions start collapsed; opening them is remembered on this device.
+    const [actionsOpen, setActionsOpen] = useState(() => {
+        try {
+            return window.localStorage.getItem('ats.basic.home.quick-actions') === 'open';
+        } catch {
+            return false;
+        }
+    });
+    const toggleActions = (next: boolean) => {
+        setActionsOpen(next);
+        try {
+            window.localStorage.setItem('ats.basic.home.quick-actions', next ? 'open' : 'collapsed');
         } catch {
             // Storage can be unavailable (private mode); the toggle still works for this page.
         }
@@ -253,9 +272,18 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
 
             <section className="home-section" aria-labelledby="home-actions-heading">
                 <h2 id="home-actions-heading" className="home-section-title">
-                    Quick actions
+                    <button
+                        type="button"
+                        className="home-section-toggle"
+                        aria-expanded={actionsOpen}
+                        aria-controls="home-actions-panels"
+                        onClick={() => toggleActions(!actionsOpen)}
+                    >
+                        Quick actions
+                        <ChevronDown aria-hidden="true" className="home-section-toggle-icon" />
+                    </button>
                 </h2>
-                <div className="home-panels">
+                <div className="home-panels" id="home-actions-panels" hidden={!actionsOpen}>
                     {canViewMail ? (
                         <ActionPanel
                             icon={<Mail aria-hidden="true" />}
