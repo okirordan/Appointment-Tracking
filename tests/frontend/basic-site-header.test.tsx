@@ -227,4 +227,13 @@ describe('Basic mode navigation', () => {
 
         expect(screen.queryByRole('button', { name: 'My Work' })).not.toBeInTheDocument();
     });
+
+    it('shows the full ministry name and system title as the brand', () => {
+        stubMedia([]);
+        render(<BasicSiteHeader />);
+
+        const brand = screen.getByRole('link', { name: /Ministry of Education and Sports/ });
+        expect(brand).toHaveTextContent('Assignment Tracking System');
+        expect(brand).not.toHaveTextContent('MoES');
+    });
 });

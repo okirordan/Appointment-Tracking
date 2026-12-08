@@ -15872,3 +15872,14 @@ body :is(label, small, .field-help, .field-label, .caption, .eyebrow, .stat-labe
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Sidebar brand: the full ministry name from Settings wraps to two lines
+   instead of being cut off. */
+.sidebar .brand {
+    height: auto;
+    min-height: 60px;
+}
+.sidebar .brand-copy {
+    padding-block: 4px;
+    white-space: normal;
+}

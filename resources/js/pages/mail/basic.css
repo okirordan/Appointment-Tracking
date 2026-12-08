@@ -2594,3 +2594,20 @@
 .mail-basic main:has(> .workspace-basic) {
     max-width: 1360px;
 }
+
+/* The header shows the full ministry name and system title from Settings.
+   On phones the brand takes its own row so the name is never cut off; the
+   switcher, bell, profile and menu sit on the row below. */
+.mail-basic .site-header .ats-brand span {
+    min-width: 0;
+}
+@media (max-width: 720px) {
+    .mail-basic .site-header .topbar {
+        flex-wrap: wrap;
+    }
+    .mail-basic .site-header .ats-brand {
+        flex: 1 0 100%;
+        min-width: 0;
+        margin-bottom: 4px;
+    }
+}

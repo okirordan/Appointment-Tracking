@@ -10,7 +10,7 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ open, collapsed, onClose }: SidebarProps) {
-    const { auth, nav } = usePage<SharedData>().props;
+    const { auth, nav, branding } = usePage<SharedData>().props;
     const user = auth.user!;
 
     return (
@@ -20,8 +20,8 @@ export default function Sidebar({ open, collapsed, onClose }: SidebarProps) {
                 <div className="brand">
                     <img src="/images/moes-crest.jpg" alt="MoES crest" />
                     <div className="brand-copy">
-                        <div className="brand-t">ATS</div>
-                        <div className="brand-s">Assignment Tracking System</div>
+                        <div className="brand-t">{branding?.ministry_full_name ?? 'Ministry of Education and Sports'}</div>
+                        <div className="brand-s">{branding?.system_title ?? 'Assignment Tracking System'}</div>
                     </div>
                 </div>
                 <nav className="nav" aria-label="Main navigation">

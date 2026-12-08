@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Enums\Role;
 use App\Models\MailRecord;
 use App\Models\NotificationPreference;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\ImpersonationService;
 use App\Services\Mail\MailAccessScope;
@@ -49,6 +50,12 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            // Ministry branding (Settings → Ministry Branding) for the header
+            // and sidebar, so the system name is the same everywhere.
+            'branding' => fn () => [
+                'ministry_full_name' => Setting::value('ministry_full_name', config('ats.ministry_full_name')),
+                'system_title' => Setting::value('system_title', config('ats.system_title')),
+            ],
             'mailMode' => Inertia::always(fn () => MailViewContext::mode($request)),
             'modePreferences' => Inertia::always(fn () => app(\App\Services\Mail\MailModePreferences::class)->state($request)),
             // Basic-mode features this person can use; the header and home

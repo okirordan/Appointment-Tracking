@@ -70,6 +70,8 @@ export interface SharedData {
     actingPrincipals?: Array<{ id: number; name: string; title: string }>;
     /** Basic-mode features available to the signed-in person. */
     basicFeatures?: { mail: boolean; ememo: boolean } | null;
+    /** Ministry branding from Settings, shown as the system name in headers. */
+    branding?: { ministry_full_name: string; system_title: string };
     name: string;
     auth: {
         user: AuthUser | null;

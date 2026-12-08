@@ -91,6 +91,24 @@ class AdminPagesTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['category' => 'settings']);
     }
 
+    public function test_headers_share_the_full_ministry_name_and_system_title_from_settings()
+    {
+        $officer = User::factory()->role(Role::Officer)->create();
+
+        $this->actingAs($officer)->get(route('home'))
+            ->assertInertia(fn ($page) => $page
+                ->where('branding.ministry_full_name', 'Ministry of Education and Sports')
+                ->where('branding.system_title', 'Assignment Tracking System'));
+
+        Setting::put('ministry_full_name', 'Ministry of Education, Science and Sports');
+        Setting::put('system_title', 'Assignment Tracking Portal');
+
+        $this->actingAs($officer)->get(route('home'))
+            ->assertInertia(fn ($page) => $page
+                ->where('branding.ministry_full_name', 'Ministry of Education, Science and Sports')
+                ->where('branding.system_title', 'Assignment Tracking Portal'));
+    }
+
     public function test_demo_purge_is_disabled_by_default()
     {
         config(['ats.allow_demo_purge' => false]);
