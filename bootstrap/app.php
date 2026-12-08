@@ -82,6 +82,10 @@ return Application::configure(basePath: dirname(__DIR__))
                 // right roles.") are developer wording, never shown as such.
                 $message = match (true) {
                     $exception instanceof UnauthorizedException => 'This page is not available for your account.',
+                    // A policy denial carries the framework's generic "This
+                    // action is unauthorized."; say what it means instead.
+                    $exception instanceof HttpExceptionInterface && $status === 403
+                        && $exception->getMessage() === 'This action is unauthorized.' => 'This item is not available for your account. It may have been reassigned or withdrawn.',
                     $exception instanceof HttpExceptionInterface && $status === 403 => $exception->getMessage(),
                     default => null,
                 };

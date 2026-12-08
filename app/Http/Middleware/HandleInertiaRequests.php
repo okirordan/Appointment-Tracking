@@ -119,7 +119,7 @@ class HandleInertiaRequests extends Middleware
                         'time_label' => $notification->created_at->format('d/m/Y H:i'),
                         'task_id' => $notification->related_task_id,
                         'mail_id' => $notification->related_mail_record_id,
-                        'action_url' => $notification->action_url,
+                        'action_url' => route('notifications.open', $notification->id),
                         'sensitive' => $notification->sensitive,
                     ])->values(),
                 ];

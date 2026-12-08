@@ -82,6 +82,19 @@ describe('Notification bell', () => {
         expect(get).toHaveBeenLastCalledWith('/notifications.settings?mode=basic');
     });
 
+    it('opens an item through the access-checked open route in one visit', () => {
+        state.notifications = { unread_count: 1, items: [item(5, false)] };
+        render(<NotificationBell />);
+        fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
+        const panel = screen.getByRole('dialog', { name: 'Notifications' });
+        fireEvent.click(panel.querySelector('.notif-open-button') as HTMLButtonElement);
+
+        expect(post).not.toHaveBeenCalled();
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(get.mock.calls[0][0]).toContain('/notifications.open');
+        expect(get.mock.calls[0][0]).not.toContain('tasks.show');
+    });
+
     it('closes on Escape', () => {
         state.notifications = { unread_count: 0, items: [] };
         render(<NotificationBell />);

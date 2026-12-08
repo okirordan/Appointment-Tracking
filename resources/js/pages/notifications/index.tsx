@@ -11,15 +11,9 @@ export default function NotificationsIndex({ notificationsPage }: { notification
     // Basic-mode users stay in the Basic layout (as on the settings page).
     const Shell = usePage().props.mailMode === 'basic' ? BasicSettingsShell : AppShell;
     const open = (item: NotificationItem) => {
-        router.post(
-            route('notifications.read', item.id),
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: () => router.get(item.action_url || (item.task_id ? route('tasks.show', item.task_id) : route('home'))),
-                onError: () => pushToast('error', 'Unable to open this notification. Please try again.'),
-            },
-        );
+        router.get(route('notifications.open', item.id), {}, {
+            onError: () => pushToast('error', 'Unable to open this notification. Please try again.'),
+        });
     };
 
     return (

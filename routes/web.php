@@ -94,6 +94,7 @@ Route::middleware('auth')->group(function () {
     // Notifications
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::get('notifications/{notification}/open', [NotificationController::class, 'open'])->whereNumber('notification')->name('notifications.open');
     Route::post('notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::get('notification-settings', [NotificationController::class, 'settings'])->name('notifications.settings');
     Route::put('notification-settings', [NotificationController::class, 'updatePreferences'])->name('notifications.preferences.update');

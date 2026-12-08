@@ -66,7 +66,7 @@ class EmailNotificationService
             OutboundDelivery::measure('smtp', fn () => Mail::to($user->email)->send(new SystemNotificationMail(
                 $notification->sensitive ? 'You have a new secure ATS notification' : $notification->message,
                 $notification->sensitive ? 'Sign in to ATS to view the protected details.' : $notification->detail,
-                $notification->action_url ?: route('home'),
+                route('notifications.open', $notification->id),
             )));
             $delivery->update(['status' => 'delivered', 'delivered_at' => now()]);
         } catch (\Throwable $exception) {

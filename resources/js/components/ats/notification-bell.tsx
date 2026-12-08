@@ -96,17 +96,11 @@ export default function NotificationBell({ onOpen, linkParams }: NotificationBel
 
     const openNotification = (item: NotificationItem) => {
         setOpen(false);
-        router.post(
-            route('notifications.read', item.id),
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    router.get(item.action_url || (item.task_id !== null ? route('tasks.show', item.task_id) : route('home')));
-                },
-                onError: () => pushToast('error', 'Unable to open this notification. Please try again.'),
-            },
-        );
+        // The open route marks it read and checks access: an item the person
+        // can no longer open lands on their dashboard with an explanation.
+        router.get(route('notifications.open', item.id), {}, {
+            onError: () => pushToast('error', 'Unable to open this notification. Please try again.'),
+        });
     };
 
     const markRead = (event: React.MouseEvent, item: NotificationItem) => {

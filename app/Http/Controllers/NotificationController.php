@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\MailRecord;
 use App\Models\NotificationPreference;
 use App\Models\PushSubscription;
+use App\Models\Task;
 use App\Services\AuditLogger;
 use App\Services\EmailNotificationService;
 use App\Services\Mail\MailAccessScope;
 use App\Services\NotificationService;
+use App\Services\WorkInterfaceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +23,7 @@ class NotificationController extends Controller
         private NotificationService $notifications,
         private AuditLogger $audit,
         private MailAccessScope $mailAccess,
+        private WorkInterfaceService $interfaces,
     ) {}
 
     public function index(Request $request): Response
@@ -40,7 +43,7 @@ class NotificationController extends Controller
                     'time_label' => $notification->created_at->format('d/m/Y H:i'),
                     'task_id' => $notification->related_task_id,
                     'mail_id' => $notification->related_mail_record_id,
-                    'action_url' => $notification->action_url,
+                    'action_url' => route('notifications.open', $notification->id),
                     'sensitive' => $notification->sensitive,
                 ]),
                 'meta' => [
@@ -57,6 +60,70 @@ class NotificationController extends Controller
         $this->notifications->markRead($request->user(), $notification);
 
         return back();
+    }
+
+    /**
+     * Open what a notification is about, for every role and every channel
+     * (bell, notifications page, browser push, email).
+     *
+     * A notification can outlive the recipient's access: the assignment may
+     * have been withdrawn, reassigned or deleted, or the letter moved on.
+     * Those land on the person's own dashboard with a plain explanation
+     * instead of an "unauthorized" error page.
+     */
+    public function open(Request $request, int $notification): RedirectResponse
+    {
+        $user = $request->user();
+        $item = $user->appNotifications()->whereKey($notification)->first();
+
+        if ($item === null) {
+            return $this->toDashboard($request, 'That notification is no longer available.');
+        }
+
+        $this->notifications->markRead($user, $item->id);
+
+        if ($item->related_task_id !== null) {
+            $task = Task::withTrashed()->find($item->related_task_id);
+
+            if ($task !== null && ! $task->trashed() && $user->can('view', $task)) {
+                return redirect()->route('tasks.show', $task);
+            }
+
+            $label = $task?->reference ?? 'This assignment';
+
+            return $this->toDashboard($request, match (true) {
+                $task === null || $task->trashed() => "{$label} has been removed, so it can no longer be opened.",
+                default => "{$label} is no longer assigned to you, so it can no longer be opened. The officer now responsible has it.",
+            });
+        }
+
+        if ($item->related_mail_record_id !== null) {
+            $mail = MailRecord::find($item->related_mail_record_id);
+
+            if ($mail !== null && $user->can('view', $mail)) {
+                return redirect()->route('mail.show', $mail);
+            }
+
+            $label = $mail?->register_number ?? 'This correspondence';
+
+            return $this->toDashboard($request, $mail === null
+                ? "{$label} has been removed, so it can no longer be opened."
+                : "{$label} has moved on from your office, so it can no longer be opened here.");
+        }
+
+        $target = (string) $item->action_url;
+        if ($target !== '' && str_starts_with($target, url('/'))) {
+            return redirect()->to($target);
+        }
+
+        return redirect()->route($this->interfaces->landingRoute($request, $user));
+    }
+
+    private function toDashboard(Request $request, string $message): RedirectResponse
+    {
+        return redirect()
+            ->route($this->interfaces->landingRoute($request, $request->user()))
+            ->with('error', $message);
     }
 
     public function markAllRead(Request $request): RedirectResponse

@@ -103,7 +103,7 @@ class BrowserPushService
             'body' => $safe
                 ? 'You have a new assignment. Open the system to view the details.'
                 : ($notification->detail ?: $notification->message),
-            'url' => $notification->action_url ?: route('home'),
+            'url' => route('notifications.open', $notification->id),
             'tag' => $notification->event_key ?: "notification-{$notification->id}",
             'notification_id' => $notification->id,
         ], JSON_THROW_ON_ERROR);
