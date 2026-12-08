@@ -8950,6 +8950,62 @@ select option {
     white-space: nowrap;
 }
 
+/* Mail mode starts collapsed: the heading shows the current mode and opens
+   the options. Shared by both profile menus. */
+.mail-mode-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.mail-mode-toggle .mail-mode-current {
+    margin-left: auto;
+    color: var(--pri);
+    letter-spacing: normal;
+    text-transform: none;
+}
+.mail-mode-toggle .mail-mode-chevron {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    transition: transform 160ms ease;
+}
+.mail-mode-menu.is-open .mail-mode-chevron {
+    transform: rotate(180deg);
+}
+.mail-mode-toggle:focus-visible {
+    outline: 2px solid var(--pri);
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .mail-mode-toggle .mail-mode-chevron {
+        transition: none;
+    }
+}
+
+/* Profile menu → Mail mode: the active mode is tinted and checked. */
+.profile-menu-item.is-active {
+    background: color-mix(in srgb, var(--pri) 6%, transparent);
+}
+.profile-menu-item.is-active strong {
+    color: var(--pri);
+}
+.profile-menu-item > .mail-mode-option-check {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    background: none;
+}
+.profile-menu-item:disabled {
+    cursor: progress;
+    opacity: 0.6;
+}
+
 .profile-theme {
     padding: 12px;
     border-top: 0;
@@ -16881,4 +16937,112 @@ body :is(label, small, .field-help, .field-label, .caption, .eyebrow, .stat-labe
 }
 .hero-image-preview.has-hero-image span {
     color: rgb(255 255 255 / 0.88);
+}
+
+/* Dashboard hero (components/ats/page-hero.tsx): title, subtitle, stats and
+   actions on a light tint of the primary colour, with a quiet line-art
+   illustration on the right. Theme tokens only, so it follows light and
+   dark themes. The text keeps the normal title and body colours. */
+.page-hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-height: 152px;
+    margin-bottom: 20px;
+    padding: 24px clamp(20px, 3vw, 32px);
+    padding-right: calc(clamp(20px, 3vw, 32px) + 260px);
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--pri) 14%, var(--border));
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--pri) 5%, var(--card));
+    color: var(--body);
+}
+.page-hero-body {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+}
+.page-hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--pri);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.page-hero-kicker svg {
+    width: 15px;
+    height: 15px;
+}
+.page-hero h1 {
+    margin: 0;
+    color: var(--title);
+}
+.page-hero-sub {
+    color: var(--label);
+    font-size: var(--text-sm);
+}
+.page-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+.page-hero-art {
+    position: absolute;
+    top: 50%;
+    right: clamp(16px, 3vw, 32px);
+    width: 240px;
+    height: 140px;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+/* Shared line-art style (components/ats/hero-illustrations.tsx). */
+.hero-art .l,
+.hero-art .d {
+    fill: none;
+    stroke: color-mix(in srgb, var(--pri) 62%, var(--card));
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+.hero-art .d {
+    stroke: color-mix(in srgb, var(--pri) 38%, var(--card));
+    stroke-dasharray: 3 5;
+}
+.hero-art .p {
+    fill: var(--card);
+}
+.hero-art .a {
+    fill: color-mix(in srgb, var(--pri100) 75%, var(--card));
+}
+/* Narrower screens: a smaller drawing; phones: none, so content comes first. */
+@media (max-width: 1100px) {
+    .page-hero {
+        padding-right: calc(clamp(20px, 3vw, 32px) + 180px);
+    }
+    .page-hero-art {
+        width: 170px;
+        height: 100px;
+    }
+}
+@media (max-width: 720px) {
+    .page-hero {
+        min-height: 0;
+        padding: 18px;
+    }
+    .page-hero-art {
+        display: none;
+    }
+}
+.secretary-page-hero .page-hero-sub {
+    display: grid;
+    gap: 2px;
+}
+.secretary-page-hero .page-hero-sub strong {
+    color: var(--body);
+    font-weight: 600;
 }

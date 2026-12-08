@@ -46,6 +46,16 @@ class MailModePreferenceController extends Controller
         return response()->json(['preferences' => $this->preferences->state($request)]);
     }
 
+    /** Profile menu → Mail mode: switch, save to the profile, and say where to go. */
+    public function switch(Request $request): JsonResponse
+    {
+        $this->authorizePreferences($request);
+        $data = $request->validate(['mode' => ['required', Rule::in(['basic', 'full'])]]);
+        $redirect = $this->preferences->switchTo($request, $data['mode']);
+
+        return response()->json(['preferences' => $this->preferences->state($request), 'redirect' => $redirect]);
+    }
+
     public function claimTip(Request $request): JsonResponse
     {
         $this->authorizePreferences($request);

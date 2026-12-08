@@ -1,5 +1,6 @@
 import AppShell from '@/components/ats/app-shell';
 import EmptyState from '@/components/ats/empty-state';
+import PageHero from '@/components/ats/page-hero';
 import Pagination from '@/components/ats/pagination';
 import { StatCard, StatGrid } from '@/components/ats/stat-card';
 import { Timeline, TimelineItem } from '@/components/ats/timeline';
@@ -37,15 +38,11 @@ export default function AdminDashboard({ stats, roles = [], generated_at, recent
     return (
         <AppShell title="Admin Dashboard" appearance="flat">
             <div className="flat-dashboard admin-dashboard">
-                <div className="page-hd flat-dashboard-heading">
-                    <div>
-                        <h1>Admin Dashboard</h1>
-                        <div className="page-sub">
-                            System accounts, organizational structure and operational activity
-                            {generated_at ? ` · Figures as at ${generated_at}` : ''}
-                        </div>
-                    </div>
-                </div>
+                <PageHero
+                    illustration="org-tree"
+                    title="Admin Dashboard"
+                    subtitle={`System accounts, organizational structure and operational activity${generated_at ? ` · Figures as at ${generated_at}` : ''}`}
+                />
 
                 <h2 className="admin-metric-heading">Accounts</h2>
                 <div className="admin-dashboard-metrics">

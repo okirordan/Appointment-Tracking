@@ -1,4 +1,4 @@
-import MailModeSwitch from '@/pages/mail/mode';
+import MailModeMenu from '@/components/ats/mail-mode-menu';
 import ModeExperience from '@/pages/mail/mode-experience';
 import type { ModePreferences } from '@/pages/mail/mode-preferences-api';
 import ModePreferencesPanel from '@/pages/mail/mode-preferences-panel';
@@ -98,29 +98,26 @@ describe('Preferences and switching', () => {
         expect(state.get).not.toHaveBeenCalled();
     });
 
-    it('protects unsaved form data when switching and hides the introductory chip after trying Basic', () => {
+    it('protects unsaved form data when switching from the profile menu', () => {
         state.page.props.modePreferences = { ...initial, prompt: null };
         const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-        const { rerender } = render(
+        render(
             <>
                 <ModeExperience />
-                <MailModeSwitch />
+                <MailModeMenu />
                 <form>
                     <input aria-label="Correspondence details" />
                 </form>
             </>,
         );
-        expect(screen.getByRole('link', { name: 'Try Basic mode' })).toBeInTheDocument();
         fireEvent.input(screen.getByLabelText('Correspondence details'), { target: { value: 'Unsaved correspondence' } });
-        expect(fireEvent.click(screen.getByRole('link', { name: 'Basic' }))).toBe(false);
+        fireEvent.click(screen.getByRole('button', { name: /^Mail mode/ }));
+        fireEvent.click(screen.getByRole('button', { name: /^Basic/ }));
         expect(confirm).toHaveBeenCalledOnce();
+        expect(fetch).not.toHaveBeenCalled();
         expect(screen.getByLabelText('Correspondence details')).toHaveValue('Unsaved correspondence');
-        state.page.props.modePreferences = { ...initial, prompt: null, basic_tried: true };
-        rerender(<MailModeSwitch />);
-        expect(screen.queryByRole('link', { name: 'Try Basic mode' })).not.toBeInTheDocument();
         confirm.mockRestore();
     });
-
     it('offers an explicit Make this my default action after switching', async () => {
         state.page.props.modePreferences = { ...initial, prompt: null, active_mode: 'basic', basic_tried: true };
         sessionStorage.setItem('ats:mode-switch:12', 'basic');

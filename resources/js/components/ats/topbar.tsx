@@ -1,7 +1,7 @@
+import MailModeMenu from '@/components/ats/mail-mode-menu';
 import NotificationBell from '@/components/ats/notification-bell';
 import ThemeSelector from '@/components/ats/theme-selector';
 import { BriefcaseBusiness, LockKeyhole, LogOut, Menu, Search, Settings2, ShieldCheck } from '@/components/icons';
-import MailModeSwitch from '@/pages/mail/mode';
 import type { InterfaceKey, SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -81,7 +81,6 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
             >
                 <Menu aria-hidden="true" />
             </button>
-            <MailModeSwitch />
             <div className="tb-search">
                 <Search aria-hidden="true" />
                 <input
@@ -181,6 +180,12 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                                         ))}
                                 </div>
                             )}
+                            <MailModeMenu
+                                className="profile-dropdown-section profile-mail-mode"
+                                labelClassName="profile-section-label"
+                                itemClassName="profile-menu-item"
+                                onSwitch={() => setUserMenuOpen(false)}
+                            />
                             <div className="profile-dropdown-section profile-account-actions">
                                 <span className="profile-section-label">Account</span>
                                 <button

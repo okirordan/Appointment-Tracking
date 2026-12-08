@@ -1,6 +1,7 @@
 import AppShell from '@/components/ats/app-shell';
 import { OverdueTag, StatusBadge } from '@/components/ats/badges';
 import EmptyState from '@/components/ats/empty-state';
+import PageHero from '@/components/ats/page-hero';
 import ProgressBar from '@/components/ats/progress-bar';
 import { StatCard, StatGrid } from '@/components/ats/stat-card';
 import { ArrowRight, Mail, Plus } from '@/components/icons';
@@ -20,18 +21,19 @@ export default function DepartmentDashboard({ stats, overdue, recent, status_bre
     return (
         <AppShell title="Department Work" appearance="flat">
             <div className="flat-dashboard department-dashboard">
-                <div className="page-hd flat-dashboard-heading">
-                    <div>
-                        <h1>Department Work</h1>
-                        <div className="page-sub">{departmentName}</div>
-                    </div>
-                    {canCreate && (
-                        <button type="button" className="btn btn-primary" onClick={() => router.get(route('tasks.index'))}>
-                            <Plus aria-hidden="true" />
-                            New Task
-                        </button>
-                    )}
-                </div>
+                <PageHero
+                    illustration="filing-tray"
+                    title="Department Work"
+                    subtitle={departmentName}
+                    actions={
+                        canCreate && (
+                            <button type="button" className="btn btn-primary" onClick={() => router.get(route('tasks.index'))}>
+                                <Plus aria-hidden="true" />
+                                New Task
+                            </button>
+                        )
+                    }
+                />
                 <StatGrid>
                     <StatCard label="Total Tasks" value={stats.total} />
                     <StatCard label="Completed" value={stats.completed} />

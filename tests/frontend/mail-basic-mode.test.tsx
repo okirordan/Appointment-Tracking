@@ -1,6 +1,6 @@
 import { BasicAssignmentForm, BasicCorrespondenceForm, BasicMailForm } from '@/pages/mail/basic-forms';
 import type { MailDetail, Props } from '@/pages/mail/index';
-import MailModeSwitch from '@/pages/mail/mode';
+import { modeTarget } from '@/pages/mail/mode-preferences-api';
 import { mailContextUrl } from '@/pages/mail/navigation';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState, type AnchorHTMLAttributes } from 'react';
@@ -109,23 +109,16 @@ describe('Basic action points and correspondences', () => {
 });
 
 describe('mail mode navigation', () => {
-    it('shows the switch on mail home and keeps the selected mode accessible', () => {
-        render(<MailModeSwitch />);
-        expect(screen.getByRole('group', { name: 'Mail display mode' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Basic' })).toHaveAttribute('aria-current', 'true');
-        expect(screen.getByRole('link', { name: 'Full' })).toHaveAttribute('href', '/home?type=mail&mode=full');
+    it('targets the mail home from the mail home', () => {
+        expect(modeTarget('/home?type=mail', 'full')).toBe('/home?type=mail&mode=full');
     });
     it('switches the current record while retaining section and register filters', () => {
-        state.page.url = '/mail/12?section=actions&q=school&recipient=PS&page=2';
-        render(<MailModeSwitch />);
-        expect(screen.getByRole('link', { name: 'Full' }).getAttribute('href')).toContain(
+        expect(modeTarget('/mail/12?section=actions&q=school&recipient=PS&page=2', 'full')).toContain(
             '/mail/12?section=actions&q=school&recipient=PS&page=2&mode=full',
         );
     });
     it('provides a mail entry point from non-mail pages without carrying their query', () => {
-        state.page.url = '/tasks?status=completed';
-        render(<MailModeSwitch />);
-        expect(screen.getByRole('link', { name: 'Basic' })).toHaveAttribute('href', '/home?type=mail&mode=basic');
+        expect(modeTarget('/tasks?status=completed', 'basic')).toBe('/home?type=mail&mode=basic');
     });
     it('carries only presentation context, never record data or external return targets', () => {
         const value = mailContextUrl('/mail/4', '/incoming-mail?q=test&page=2&password=secret&return_url=https://example.com', 'basic', {

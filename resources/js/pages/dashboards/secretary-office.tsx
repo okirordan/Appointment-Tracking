@@ -3,6 +3,7 @@ import { OverdueTag, StatusBadge } from '@/components/ats/badges';
 import EmptyState from '@/components/ats/empty-state';
 import FormErrorSummary from '@/components/ats/form-error-summary';
 import Modal from '@/components/ats/modal';
+import PageHero from '@/components/ats/page-hero';
 import ProgressBar from '@/components/ats/progress-bar';
 import {
     Activity,
@@ -123,34 +124,42 @@ export default function SecretaryOfficeDashboard(props: Props) {
     return (
         <AppShell title={`${props.identity.office_name} Dashboard`} appearance="flat">
             <div className="secretary-flat-dashboard">
-                <section className="secretary-office-hero">
-                    <div>
-                        <div className="secretary-office-kicker">
+                <PageHero
+                    className="secretary-page-hero"
+                    illustration="office-exchange"
+                    kicker={
+                        <>
                             <UserRoundCheck aria-hidden="true" />
                             Current office attachment
-                        </div>
-                        <h1>{props.identity.full_name}</h1>
-                        <p className="secretary-office-title">{props.identity.official_job_title}</p>
-                        <p className="secretary-office-name">{props.identity.office_name}</p>
-                    </div>
-                    <div className="secretary-office-actions">
-                        {props.can_manage_schedule && (
-                            <button type="button" className="btn btn-ghost" onClick={() => setScheduleOpen(true)}>
-                                <CalendarDays aria-hidden="true" /> Add meeting or reminder
-                            </button>
-                        )}
-                        {props.can_create_assignment && (
-                            <button type="button" className="btn btn-primary" onClick={() => router.get(route('tasks.index'))}>
-                                <Plus aria-hidden="true" /> New assignment
-                            </button>
-                        )}
-                        {props.can_manage_mail && (
-                            <button type="button" className="btn btn-primary" onClick={() => router.get(route('mail.incoming.index'))}>
-                                <Mail aria-hidden="true" /> Manage correspondence
-                            </button>
-                        )}
-                    </div>
-                </section>
+                        </>
+                    }
+                    title={props.identity.full_name}
+                    subtitle={
+                        <>
+                            <strong className="secretary-office-title">{props.identity.official_job_title}</strong>
+                            <span className="secretary-office-name">{props.identity.office_name}</span>
+                        </>
+                    }
+                    actions={
+                        <>
+                            {props.can_manage_schedule && (
+                                <button type="button" className="btn btn-ghost" onClick={() => setScheduleOpen(true)}>
+                                    <CalendarDays aria-hidden="true" /> Add meeting or reminder
+                                </button>
+                            )}
+                            {props.can_create_assignment && (
+                                <button type="button" className="btn btn-primary" onClick={() => router.get(route('tasks.index'))}>
+                                    <Plus aria-hidden="true" /> New assignment
+                                </button>
+                            )}
+                            {props.can_manage_mail && (
+                                <button type="button" className="btn btn-primary" onClick={() => router.get(route('mail.incoming.index'))}>
+                                    <Mail aria-hidden="true" /> Manage correspondence
+                                </button>
+                            )}
+                        </>
+                    }
+                />
 
                 <section className="secretary-overview" aria-labelledby="secretary-overview-title">
                     <div className="secretary-section-heading">

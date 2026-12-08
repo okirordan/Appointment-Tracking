@@ -1,6 +1,7 @@
 import AppShell from '@/components/ats/app-shell';
 import { OverdueTag, StatusBadge } from '@/components/ats/badges';
 import EmptyState from '@/components/ats/empty-state';
+import PageHero from '@/components/ats/page-hero';
 import ProgressBar from '@/components/ats/progress-bar';
 import { StatCard, StatGrid } from '@/components/ats/stat-card';
 import { ArrowRight, Plus } from '@/components/icons';
@@ -19,17 +20,19 @@ export default function ExecutiveDashboard({ stats, stale, department_performanc
     return (
         <AppShell title="Executive Dashboard" appearance="flat">
             <div className="flat-dashboard executive-dashboard">
-                <div className="page-hd flat-dashboard-heading">
-                    <div>
-                        <h1>Executive Dashboard</h1>
-                    </div>
-                    {canCreate && (
-                        <button type="button" className="btn btn-primary" onClick={() => router.get(route('tasks.index'))}>
-                            <Plus aria-hidden="true" />
-                            New Assignment
-                        </button>
-                    )}
-                </div>
+                <PageHero
+                    illustration="mail-routes"
+                    title="Executive Dashboard"
+                    subtitle="Assignments across the Ministry and how each department is performing"
+                    actions={
+                        canCreate && (
+                            <button type="button" className="btn btn-primary" onClick={() => router.get(route('tasks.index'))}>
+                                <Plus aria-hidden="true" />
+                                New Assignment
+                            </button>
+                        )
+                    }
+                />
                 <StatGrid>
                     <StatCard label="Total Assignments" value={stats.total} />
                     <StatCard label="Completed" value={stats.completed} />

@@ -1,3 +1,4 @@
+import MailModeMenu from '@/components/ats/mail-mode-menu';
 import ThemeSelector from '@/components/ats/theme-selector';
 import { Check, KeyRound, LogOut, Settings, ShieldCheck } from '@/components/icons';
 import type { InterfaceKey, SharedData } from '@/types';
@@ -110,6 +111,13 @@ export default function BasicProfileMenu() {
                                 ))}
                         </div>
                     )}
+
+                    <MailModeMenu
+                        className="basic-profile-section"
+                        labelClassName="basic-profile-section-label"
+                        itemClassName="basic-profile-role"
+                        onSwitch={close}
+                    />
 
                     <div className="basic-profile-section" role="group" aria-labelledby="basic-profile-account">
                         <span className="basic-profile-section-label" id="basic-profile-account">

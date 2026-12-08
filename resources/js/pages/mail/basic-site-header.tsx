@@ -1,6 +1,6 @@
-import NotificationBell from '@/components/ats/notification-bell';
 import AppIcon from '@/components/ats/app-icon';
-import { Archive, BriefcaseBusiness, FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, X } from '@/components/icons';
+import NotificationBell from '@/components/ats/notification-bell';
+import { Archive, BriefcaseBusiness, FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Send, X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -8,12 +8,18 @@ import { useEffect, useRef, useState } from 'react';
 import NavDropdown, { type NavDropdownItem } from './basic-nav-dropdown';
 import BasicProfileMenu from './basic-profile-menu';
 import { useMailUrl } from './mode';
-import { allowModeSwitch, modeTarget, rememberModeSwitch, useModePreferences } from './mode-preferences-api';
-import type { MailMode } from './navigation';
 
-export type BasicActivePage = 'home' | 'incoming' | 'outgoing' | 'ememo-create' | 'ememo-dashboard' | 'officer-dashboard' | 'tasks' | 'correspondence';
+export type BasicActivePage =
+    | 'home'
+    | 'incoming'
+    | 'outgoing'
+    | 'ememo-create'
+    | 'ememo-dashboard'
+    | 'officer-dashboard'
+    | 'tasks'
+    | 'correspondence';
 
-type MenuId = 'mails' | 'mode' | 'ememo' | 'work';
+type MenuId = 'mails' | 'ememo' | 'work';
 
 function useMediaQuery(query: string): boolean {
     const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
@@ -30,9 +36,7 @@ function useMediaQuery(query: string): boolean {
 
 export default function BasicSiteHeader({ active }: { active?: BasicActivePage }) {
     const url = useMailUrl();
-    const { url: current, props } = usePage<SharedData>();
-    const preferences = useModePreferences();
-    const mailMode = ((props.mailMode as MailMode | undefined) ?? 'basic') as MailMode;
+    const { props } = usePage<SharedData>();
     const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
     const [mobileOpen, setMobileOpen] = useState(false);
     const compact = useMediaQuery('(max-width: 720px)');
@@ -105,18 +109,6 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
             .filter((item) => item.key === 'filed')
             .map((item) => ({ key: item.key, label: item.label, icon: <Archive aria-hidden="true" />, href: item.href, current: item.active })),
     ];
-    const modes: NavDropdownItem[] = (['basic', 'full'] as const).map((mode) => ({
-        key: mode,
-        label: mode === 'basic' ? 'Basic' : 'Full',
-        hint: mode === 'basic' ? 'Default' : 'Legacy',
-        icon: mode === 'basic' ? <Rows3 aria-hidden="true" /> : <LayoutDashboard aria-hidden="true" />,
-        href: modeTarget(current, mode),
-        checked: mailMode === mode,
-        onClick: (event) => {
-            if (!allowModeSwitch()) event.preventDefault();
-            else if (mailMode !== mode) rememberModeSwitch(preferences?.user_id, mode);
-        },
-    }));
     // Every other destination the person's role offers (the links the Full
     // sidebar shows), so the Basic header reaches the whole interface. Home,
     // Mails and Filed already have their own entries above.
@@ -164,12 +156,6 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
                     className={cn('basic-nav', compact && 'is-compact', mobileOpen && 'is-open')}
                     hidden={compact && !mobileOpen}
                 >
-                    {/* Secondary, low-emphasis: sits at the far left beside the brand. */}
-                    {Boolean(props.canSwitchMailMode) && (
-                        <div className="basic-nav-secondary">
-                            <NavDropdown {...menuProps('mode')} label="Mail Mode" icon={<Settings2 aria-hidden="true" />} subtle items={modes} />
-                        </div>
-                    )}
                     <div className="basic-nav-primary">
                         <Link
                             className="nav-item"

@@ -1,4 +1,5 @@
 import { StatusBadge } from '@/components/ats/badges';
+import PageHero from '@/components/ats/page-hero';
 import { CountValue } from '@/components/ats/stat-card';
 import BasicSettingsShell from '@/pages/mail/basic-settings-shell';
 import type { SharedData, TaskRow } from '@/types';
@@ -38,7 +39,14 @@ export default function OfficerDashboard({ stats, upcoming, assignments = [] }: 
         { key: 'total', label: 'Assigned to Me', value: stats.total, pct: stats.total > 0 ? 100 : 0, note: 'All assignments' },
         { key: 'active', label: 'Active', value: stats.active, pct: share(stats.active, stats.total), note: 'of assigned' },
         { key: 'completed', label: 'Completed', value: stats.completed, pct: share(stats.completed, stats.total), note: 'of assigned' },
-        { key: 'overdue', label: 'Overdue', value: stats.overdue, pct: share(stats.overdue, stats.total), note: 'of assigned', warn: stats.overdue > 0 },
+        {
+            key: 'overdue',
+            label: 'Overdue',
+            value: stats.overdue,
+            pct: share(stats.overdue, stats.total),
+            note: 'of assigned',
+            warn: stats.overdue > 0,
+        },
     ];
     const counts: Record<Filter, number> = {
         all: assignments.length,
@@ -51,17 +59,16 @@ export default function OfficerDashboard({ stats, upcoming, assignments = [] }: 
     return (
         <BasicSettingsShell title="My Dashboard" active="officer-dashboard">
             <div className="officer-basic-dashboard">
-                <div className="head">
-                    <div>
-                        <h1>My Dashboard</h1>
-                        <p className="sub">
-                            {user.title ?? user.role_label} · {user.department?.name ?? 'Central / Office of the PS'}
-                        </p>
-                    </div>
-                    <Link className="btn" href={route('tasks.index')}>
-                        View all my tasks
-                    </Link>
-                </div>
+                <PageHero
+                    illustration="envelope-checklist"
+                    title="My Dashboard"
+                    subtitle={`${user.title ?? user.role_label} · ${user.department?.name ?? 'Central / Office of the PS'}`}
+                    actions={
+                        <Link className="btn" href={route('tasks.index')}>
+                            View all my tasks
+                        </Link>
+                    }
+                />
 
                 <section className="metric-grid officer-metrics" aria-label="My assignment summary">
                     {metrics.map((metric) => (
@@ -80,9 +87,7 @@ export default function OfficerDashboard({ stats, upcoming, assignments = [] }: 
                             >
                                 <i style={{ width: `${metric.pct}%` }} />
                             </div>
-                            <small className="metric-note">
-                                {metric.key === 'total' ? metric.note : `${metric.pct}% ${metric.note}`}
-                            </small>
+                            <small className="metric-note">{metric.key === 'total' ? metric.note : `${metric.pct}% ${metric.note}`}</small>
                         </div>
                     ))}
                 </section>

@@ -53,7 +53,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Basic mode navigation', () => {
-    it('groups the items into Mails, Mail Mode and eMemo menus that open on click', () => {
+    it('groups the items into Mails and eMemo menus that open on click', () => {
         stubMedia([]);
         render(<BasicSiteHeader active="incoming" />);
 
@@ -77,16 +77,11 @@ describe('Basic mode navigation', () => {
         expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Create Memo', 'Memo Dashboard']);
     });
 
-    it('marks the active mail mode', () => {
+    it('keeps the mail mode chooser out of the header nav (it lives in the profile menu)', () => {
         stubMedia([]);
         render(<BasicSiteHeader active="home" />);
-        fireEvent.click(screen.getByRole('button', { name: 'Mail Mode' }));
-        const basic = screen.getByRole('menuitemradio', { name: /Basic/ });
-        const full = screen.getByRole('menuitemradio', { name: /Full/ });
-        expect(basic).toHaveAttribute('aria-checked', 'true');
-        expect(full).toHaveAttribute('aria-checked', 'false');
-        expect(basic.getAttribute('href')).toContain('mode=basic');
-        expect(full.getAttribute('href')).toContain('mode=full');
+        expect(screen.queryByRole('button', { name: 'Mail Mode' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('menuitemradio')).not.toBeInTheDocument();
     });
 
     it('supports keyboard opening, arrow navigation and Esc', () => {
@@ -158,7 +153,7 @@ describe('Basic mode navigation', () => {
         fireEvent.click(toggle);
         expect(toggle).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
-        for (const name of ['Mails', 'Mail Mode', 'eMemo']) {
+        for (const name of ['Mails', 'eMemo']) {
             expect(screen.getByRole('button', { name })).toBeInTheDocument();
         }
         // Hover is disabled on touch/mobile; tapping opens the menu.

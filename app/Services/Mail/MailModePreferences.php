@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\MailRecord;
 use App\Models\User;
 use App\Services\ImpersonationService;
+use App\Services\WorkInterfaceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -39,9 +40,10 @@ class MailModePreferences
                 'login' => $locked->mail_login_count,
                 'chosen' => false,
                 'ask' => $locked->mail_default_mode === 'ask',
-                // Basic is the default interface. Full is legacy and is only
-                // used once the person explicitly opens it with ?mode=full.
-                'mode' => 'basic',
+                // Each login opens in the mode the person last chose from the
+                // profile menu (or saved in Settings). Without a saved choice,
+                // Basic is the default interface.
+                'mode' => in_array($locked->mail_default_mode, ['basic', 'full'], true) ? $locked->mail_default_mode : 'basic',
             ];
         });
     }
@@ -133,6 +135,24 @@ class MailModePreferences
         }
         // Preference requests must not reapply a stale mode from a referring URL.
         $request->query->remove('mode');
+    }
+
+    /**
+     * Profile menu → Mail mode: switch now and keep the choice on the
+     * person's profile, so the next login on any device opens in it.
+     * Returns the dashboard for the chosen mode.
+     */
+    public function switchTo(Request $request, string $mode): string
+    {
+        $this->choose($request, $mode, true);
+
+        if ($mode === 'basic') {
+            return route('home', ['type' => 'all', 'mode' => 'basic'], absolute: false);
+        }
+
+        $landing = app(WorkInterfaceService::class)->landingRoute($request, $request->user());
+
+        return route($landing, ['mode' => 'full'], absolute: false);
     }
 
     public function save(Request $request, array $data): void

@@ -60,7 +60,6 @@ import type { PendingVisit } from '@inertiajs/core';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import BasicMail, { type BasicWorkflowAction } from './basic';
-import MailModeSwitch from './mode';
 import MailStatusForm from './status-form';
 
 function todayForDateInput(): string {
@@ -2092,7 +2091,6 @@ function MailDetailPanel({ mail, props, onClose }: { mail: MailDetail; props: Pr
                         ))}
                     </div>
                     <div className="mail-action-utilities">
-                        <MailModeSwitch />
                         <a
                             className="btn btn-ghost mail-action-icon"
                             href={route('mail.print', mail.id)}

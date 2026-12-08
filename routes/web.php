@@ -78,6 +78,7 @@ Route::middleware('auth')->group(function () {
     Route::get('mode-preferences', [MailModePreferenceController::class, 'show'])->name('mode-preferences.show');
     Route::put('mode-preferences', [MailModePreferenceController::class, 'update'])->name('mode-preferences.update')->block();
     Route::post('mode-preferences/choose', [MailModePreferenceController::class, 'choose'])->name('mode-preferences.choose')->block();
+    Route::post('mode-preferences/switch', [MailModePreferenceController::class, 'switch'])->name('mode-preferences.switch')->block();
     Route::post('mode-preferences/tip', [MailModePreferenceController::class, 'claimTip'])->name('mode-preferences.tip')->block();
     // eMemo: "Coming soon" placeholders linked from the Basic-mode navigation.
     Route::get('ememo/create', [EMemoController::class, 'create'])->name('ememo.create');

@@ -1391,12 +1391,6 @@
 .mail-basic .topbar {
     flex-wrap: wrap;
 }
-.mail-basic .mail-mode-switch {
-    margin-left: auto;
-}
-.mail-basic .mail-mode-switch a {
-    padding: 6px 12px;
-}
 .mail-basic .basic-extras {
     margin-top: 22px;
 }
@@ -1448,7 +1442,6 @@
     margin-top: 20px;
 }
 @media print {
-    .mail-basic .mail-mode-switch,
     .mail-basic .tabs,
     .mail-basic .basic-workflow {
         display: none !important;
@@ -1496,9 +1489,6 @@
 .mail-basic .site-header nav {
     margin-left: auto;
 }
-.mail-basic .site-header .mail-mode-switch {
-    margin-left: 0;
-}
 .mail-basic .dashboard > h2 {
     font-size: var(--text-lg);
 }
@@ -1506,9 +1496,6 @@
     font-size: var(--text-2xs);
 }
 @media (max-width: 720px) {
-    .mail-basic .site-header .mail-mode-switch {
-        margin-top: 10px;
-    }
     .mail-basic .site-header nav {
         margin-left: 0;
     }
@@ -3082,6 +3069,53 @@
 }
 .mail-basic .site-header .basic-profile-role .basic-profile-check {
     color: var(--green);
+}
+/* Mail mode heading: looks like the other section labels, but opens the options. */
+.mail-basic .site-header .basic-profile-section > .mail-mode-toggle {
+    min-height: 0;
+    margin: 0;
+    padding: 8px 16px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+.mail-basic .site-header .basic-profile-section > .mail-mode-toggle:hover {
+    background: var(--bg);
+}
+.mail-basic .site-header .basic-profile-section > .mail-mode-toggle .mail-mode-current {
+    color: var(--pri);
+    font-size: 13px;
+}
+.mail-basic .site-header .basic-profile-section > .mail-mode-toggle svg {
+    color: var(--muted);
+}
+/* Profile menu → Mail mode: label and hint, with the active mode checked. */
+.mail-basic .site-header .mail-mode-option .mail-mode-option-text {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    gap: 1px;
+}
+.mail-basic .site-header .mail-mode-option strong {
+    font-weight: inherit;
+}
+.mail-basic .site-header .mail-mode-option small {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+}
+.mail-basic .site-header .mail-mode-option.is-active {
+    background: color-mix(in srgb, var(--pri) 7%, transparent);
+}
+.mail-basic .site-header .basic-profile-section > .mail-mode-option.is-active svg {
+    color: var(--pri);
+}
+.mail-basic .site-header .mail-mode-option:disabled {
+    cursor: progress;
+    opacity: 0.6;
 }
 .mail-basic .site-header .basic-profile-appearance {
     display: flex;

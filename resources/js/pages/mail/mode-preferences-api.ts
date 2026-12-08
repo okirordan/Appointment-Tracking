@@ -1,6 +1,7 @@
 import { csrfHeaders } from '@/lib/csrf';
+import { pushToast } from '@/lib/toast';
 import type { SharedData } from '@/types';
-import { usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { mailContextUrl, type MailMode } from './navigation';
 
@@ -45,7 +46,7 @@ export function useModePreferences() {
     return preferences;
 }
 
-export async function modeRequest(action: 'update' | 'choose' | 'tip' | 'show', data: Record<string, unknown> = {}) {
+export async function modeRequest(action: 'update' | 'choose' | 'switch' | 'tip' | 'show', data: Record<string, unknown> = {}) {
     const response = await fetch(route(`mode-preferences.${action}`), {
         method: action === 'show' ? 'GET' : action === 'update' ? 'PUT' : 'POST',
         credentials: 'same-origin',
@@ -55,7 +56,7 @@ export async function modeRequest(action: 'update' | 'choose' | 'tip' | 'show', 
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
         throw new Error('Your mode preference could not be saved. Please try again.');
     }
-    const result = (await response.json()) as { preferences?: ModePreferences; show?: boolean };
+    const result = (await response.json()) as { preferences?: ModePreferences; show?: boolean; redirect?: string };
     if (result.preferences) publishPreferences(result.preferences, action !== 'show');
     return result;
 }
@@ -67,6 +68,29 @@ export function modeTarget(url: string, mode: MailMode) {
     return mailContextUrl(target, inMail ? url : target, mode, { view: null });
 }
 
+/**
+ * Profile menu → Mail mode. Saves the choice on the person's profile, opens
+ * the matching dashboard without a full reload, and confirms with a toast.
+ * Sessions that borrow someone else's account (impersonation, acting for)
+ * cannot save that person's preferences, so they switch for this session
+ * only. Returns false when nothing changed (cancelled or failed).
+ */
+export async function switchMailMode(mode: MailMode, currentUrl: string, preferences: ModePreferences | null): Promise<boolean> {
+    if (!allowModeSwitch()) return false;
+    const label = mode === 'basic' ? 'Basic' : 'Full';
+    let target = modeTarget(currentUrl, mode);
+    if (preferences) {
+        try {
+            const result = await modeRequest('switch', { mode });
+            if (result.redirect) target = result.redirect;
+        } catch (failure) {
+            pushToast('error', (failure as Error).message);
+            return false;
+        }
+    }
+    router.visit(target, { onSuccess: () => pushToast('success', `Switched to ${label} mode`) });
+    return true;
+}
 /** Only successful navigation clears this marker; failed saves retain protection. */
 export function trackModeUnsavedWork() {
     const dirty = (event: Event) => {

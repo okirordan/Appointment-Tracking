@@ -145,4 +145,56 @@ class MailModePreferencesTest extends TestCase
         $this->assertSame(1, $user->fresh()->mail_login_count);
         $this->get('/home')->assertOk()->assertInertia(fn ($page) => $page->component('mail/index')->where('mailMode', 'basic'));
     }
+
+    public function test_profile_menu_switch_saves_the_mode_for_the_next_login_on_any_device(): void
+    {
+        $user = User::factory()->role(Role::Secretary)->create();
+        $this->login($user);
+
+        $this->postJson('/mode-preferences/switch', ['mode' => 'full'])
+            ->assertOk()
+            ->assertJsonPath('preferences.active_mode', 'full')
+            ->assertJsonPath('preferences.default_mode', 'full')
+            ->assertJsonPath('redirect', '/secretary-office/dashboard?mode=full');
+        $this->assertSame('full', $user->fresh()->mail_default_mode);
+
+        // A new login (another device starts a fresh session too) opens in Full.
+        $this->login($user);
+        $this->assertSame('full', $this->preferences()['active_mode']);
+
+        $this->postJson('/mode-preferences/switch', ['mode' => 'basic'])
+            ->assertOk()
+            ->assertJsonPath('preferences.active_mode', 'basic')
+            ->assertJsonPath('redirect', '/home?type=all&mode=basic');
+        $this->login($user);
+        $this->get('/home')->assertOk()->assertInertia(fn ($page) => $page->where('mailMode', 'basic'));
+    }
+
+    public function test_new_users_start_in_basic_and_switching_rejects_unknown_modes(): void
+    {
+        $user = User::factory()->role(Role::Ps)->create();
+        $this->login($user);
+        $this->assertSame('basic', $this->preferences()['active_mode']);
+        $this->assertNull($user->fresh()->mail_default_mode);
+
+        $this->postJson('/mode-preferences/switch', ['mode' => 'later'])->assertUnprocessable();
+        $this->postJson('/mode-preferences/switch', [])->assertUnprocessable();
+        $this->assertNull($user->fresh()->mail_default_mode);
+    }
+
+    public function test_full_switch_sends_people_to_their_role_dashboard(): void
+    {
+        $commissioner = User::factory()->role(Role::Commissioner)->create();
+        $this->login($commissioner);
+        $this->postJson('/mode-preferences/switch', ['mode' => 'full'])
+            ->assertOk()->assertJsonPath('redirect', '/department/dashboard?mode=full');
+    }
+
+    public function test_people_without_mail_access_and_guests_cannot_switch(): void
+    {
+        $this->postJson('/mode-preferences/switch', ['mode' => 'full'])->assertUnauthorized();
+        $officer = User::factory()->role(Role::Officer)->create();
+        $this->actingAs($officer)->postJson('/mode-preferences/switch', ['mode' => 'full'])->assertForbidden();
+        $this->assertNull($officer->fresh()->mail_default_mode);
+    }
 }
