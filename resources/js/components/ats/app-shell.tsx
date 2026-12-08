@@ -3,9 +3,10 @@ import ImpersonationBanner from '@/components/ats/impersonation-banner';
 import Sidebar from '@/components/ats/sidebar';
 import TempCredentialModal from '@/components/ats/temp-credential-modal';
 import Topbar from '@/components/ats/topbar';
+import BasicSettingsShell from '@/pages/mail/basic-settings-shell';
 import ModeExperience from '@/pages/mail/mode-experience';
 import { getSidebarCollapsed, setSidebarCollapsed } from '@/lib/sidebar';
-import { Head } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
 interface AppShellProps {
@@ -14,7 +15,27 @@ interface AppShellProps {
     appearance?: 'default' | 'flat';
 }
 
-export default function AppShell({ title, children, appearance = 'default' }: AppShellProps) {
+/**
+ * Page frame for every role's interface. In Basic mode (the default) pages
+ * share the Basic layout: the horizontal Basic header, whose menus carry the
+ * role's navigation, plus Basic colours and footer. In Full mode they keep the
+ * sidebar layout.
+ */
+export default function AppShell(props: AppShellProps) {
+    const basic = usePage().props.mailMode === 'basic';
+
+    if (basic) {
+        return (
+            <BasicSettingsShell title={props.title ?? 'Assignment Tracking System'}>
+                <div className="workspace-basic">{props.children}</div>
+            </BasicSettingsShell>
+        );
+    }
+
+    return <FullShell {...props} />;
+}
+
+function FullShell({ title, children, appearance = 'default' }: AppShellProps) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(getSidebarCollapsed);
 

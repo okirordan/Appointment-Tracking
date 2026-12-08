@@ -1,10 +1,11 @@
 import InterfaceSwitcher from '@/components/ats/interface-switcher';
 import NotificationBell from '@/components/ats/notification-bell';
-import { BriefcaseBusiness, ClipboardList, FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, UserCircle, X } from '@/components/icons';
+import AppIcon from '@/components/ats/app-icon';
+import { Archive, BriefcaseBusiness, FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import NavDropdown, { type NavDropdownItem } from './basic-nav-dropdown';
 import BasicProfileMenu from './basic-profile-menu';
 import { useMailUrl } from './mode';
@@ -101,6 +102,9 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
             href: url(route('mail.outgoing.index'), clean),
             current: active === 'outgoing',
         },
+        ...(props.nav ?? [])
+            .filter((item) => item.key === 'filed')
+            .map((item) => ({ key: item.key, label: item.label, icon: <Archive aria-hidden="true" />, href: item.href, current: item.active })),
     ];
     const modes: NavDropdownItem[] = (['basic', 'full'] as const).map((mode) => ({
         key: mode,
@@ -114,25 +118,20 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
             else if (mailMode !== mode) rememberModeSwitch(preferences?.user_id, mode);
         },
     }));
-    // Officer Workspace links, offered to people whose navigation includes a
-    // personal dashboard (officers, and System Administrators working as one).
+    // Every other destination the person's role offers (the links the Full
+    // sidebar shows), so the Basic header reaches the whole interface. Home,
+    // Mails and Filed already have their own entries above.
     const nav = props.nav ?? [];
-    const workIcons: Record<string, ReactNode> = {
-        officer: <UserCircle aria-hidden="true" />,
-        tasks: <ClipboardList aria-hidden="true" />,
-        correspondence: <Mail aria-hidden="true" />,
-    };
-    const work: NavDropdownItem[] = nav.some((item) => item.key === 'officer')
-        ? nav
-              .filter((item) => item.key in workIcons)
-              .map((item) => ({
-                  key: item.key,
-                  label: item.label,
-                  icon: workIcons[item.key],
-                  href: item.href,
-                  current: item.key === 'officer' ? active === 'officer-dashboard' : item.active,
-              }))
-        : [];
+    const work: NavDropdownItem[] = nav
+        .filter((item) => !['search', 'mail', 'filed'].includes(item.key))
+        .map((item) => ({
+            key: item.key,
+            label: item.label,
+            icon: <AppIcon name={item.icon} />,
+            href: item.href,
+            current: item.active,
+        }));
+    const workLabel = props.auth?.user?.can_switch_work_mode && props.auth.user.work_mode === 'administration' ? 'Administration' : 'My Work';
     const ememo: NavDropdownItem[] = [
         {
             key: 'create',
@@ -190,14 +189,14 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
                                 {...menuProps('mails')}
                                 label="Mails"
                                 icon={<Mail aria-hidden="true" />}
-                                active={active === 'incoming' || active === 'outgoing'}
+                                active={mails.some((item) => item.current)}
                                 items={mails}
                             />
                         )}
                         {work.length > 0 && (
                             <NavDropdown
                                 {...menuProps('work')}
-                                label="My Work"
+                                label={workLabel}
                                 icon={<BriefcaseBusiness aria-hidden="true" />}
                                 active={work.some((item) => item.current)}
                                 items={work}

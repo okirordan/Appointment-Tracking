@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ mailMode: 'basic', canSwitchMailMode: true, mail: true }));
+const state = vi.hoisted(() => ({
+    mailMode: 'basic',
+    canSwitchMailMode: true,
+    mail: true,
+    nav: [] as Array<{ key: string; label: string; icon: string; href: string; active: boolean }>,
+    user: null as null | { can_switch_work_mode: boolean; work_mode: string },
+}));
 
 vi.mock('@/components/ats/theme-selector', () => ({ default: () => null }));
 vi.mock('@/pages/mail/basic-profile-menu', () => ({ default: () => null }));
@@ -16,6 +22,8 @@ vi.mock('@inertiajs/react', () => ({
             canSwitchMailMode: state.canSwitchMailMode,
             modePreferences: null,
             basicFeatures: { mail: state.mail, ememo: true },
+            nav: state.nav,
+            auth: { user: state.user },
         },
     }),
     router: { post: vi.fn(), on: () => () => undefined },
@@ -39,6 +47,8 @@ beforeEach(() => {
     state.mailMode = 'basic';
     state.canSwitchMailMode = true;
     state.mail = true;
+    state.nav = [];
+    state.user = null;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -178,5 +188,43 @@ describe('Basic mode navigation', () => {
         expect(screen.queryByRole('button', { name: 'Mails' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'eMemo' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    });
+
+    it('offers the role destinations under My Work, leaving Home and mail to their own menus', () => {
+        stubMedia([]);
+        state.nav = [
+            { key: 'search', label: 'Search Mail', icon: 'search', href: '/home', active: false },
+            { key: 'mail', label: 'Mails', icon: 'mail', href: '/incoming-mail', active: false },
+            { key: 'tasks', label: 'All Assignments', icon: 'clipboard-list', href: '/tasks', active: true },
+            { key: 'reports', label: 'Reports', icon: 'bar-chart-3', href: '/reports', active: false },
+            { key: 'filed', label: 'Filed Correspondence', icon: 'archive', href: '/filed-mail', active: false },
+        ];
+        render(<BasicSiteHeader />);
+
+        const work = screen.getByRole('button', { name: 'My Work' });
+        expect(work).toHaveClass('is-active');
+        fireEvent.click(work);
+        expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['All Assignments', 'Reports']);
+        expect(screen.getByRole('menuitem', { name: 'All Assignments' })).toHaveAttribute('aria-current', 'page');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Mails' }));
+        expect(screen.getByRole('menuitem', { name: 'Filed Correspondence' })).toHaveAttribute('href', '/filed-mail');
+    });
+
+    it('labels the menu Administration while a System Administrator works in the admin interface', () => {
+        stubMedia([]);
+        state.nav = [{ key: 'admin', label: 'Admin Dashboard', icon: 'layout-dashboard', href: '/admin/dashboard', active: false }];
+        state.user = { can_switch_work_mode: true, work_mode: 'administration' };
+        render(<BasicSiteHeader />);
+
+        expect(screen.getByRole('button', { name: 'Administration' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'My Work' })).not.toBeInTheDocument();
+    });
+
+    it('shows no My Work menu when the role has nothing beyond Home and mail', () => {
+        stubMedia([]);
+        render(<BasicSiteHeader />);
+
+        expect(screen.queryByRole('button', { name: 'My Work' })).not.toBeInTheDocument();
     });
 });

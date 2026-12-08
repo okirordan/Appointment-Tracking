@@ -48,12 +48,12 @@
     font-size: var(--text-xs);
     font-weight: 600;
 }
-.mail-basic nav {
+.mail-basic nav:where(:not(.workspace-basic *)) {
     display: flex;
     gap: 4px;
     margin-right: auto;
 }
-.mail-basic nav a {
+.mail-basic nav:where(:not(.workspace-basic *)) a {
     padding: 7px 12px;
     border-radius: 8px;
     color: var(--mute);
@@ -61,11 +61,11 @@
     font-weight: 500;
     transition: 0.15s;
 }
-.mail-basic nav a:hover {
+.mail-basic nav:where(:not(.workspace-basic *)) a:hover {
     background: var(--bg);
     color: var(--ink);
 }
-.mail-basic nav a.on {
+.mail-basic nav:where(:not(.workspace-basic *)) a.on {
     background: var(--acc-s);
     color: var(--acc);
 }
@@ -145,9 +145,9 @@
     box-shadow: none;
     color: var(--mute);
 }
-.mail-basic input,
-.mail-basic select,
-.mail-basic textarea {
+.mail-basic input:where(:not(.workspace-basic *)),
+.mail-basic select:where(:not(.workspace-basic *)),
+.mail-basic textarea:where(:not(.workspace-basic *)) {
     font: inherit;
     color: var(--ink);
     background: var(--card);
@@ -157,18 +157,18 @@
     width: 100%;
     transition: 0.15s;
 }
-.mail-basic input:focus,
-.mail-basic select:focus,
-.mail-basic textarea:focus {
+.mail-basic input:focus:where(:not(.workspace-basic *)),
+.mail-basic select:focus:where(:not(.workspace-basic *)),
+.mail-basic textarea:focus:where(:not(.workspace-basic *)) {
     outline: 0;
     border-color: var(--acc);
     box-shadow: 0 0 0 3px var(--acc-s);
 }
-.mail-basic textarea {
+.mail-basic textarea:where(:not(.workspace-basic *)) {
     min-height: 110px;
     resize: vertical;
 }
-.mail-basic label {
+.mail-basic label:where(:not(.workspace-basic *)) {
     display: block;
     font-size: var(--text-sm);
     font-weight: 500;
@@ -346,7 +346,7 @@
     text-decoration: none;
     color: var(--ink);
 }
-.mail-basic nav a {
+.mail-basic nav:where(:not(.workspace-basic *)) a {
     text-decoration: none;
 }
 .mail-basic .tabs a {
@@ -392,10 +392,10 @@
 .mail-basic .brand {
     flex-shrink: 0;
 }
-.mail-basic nav {
+.mail-basic nav:where(:not(.workspace-basic *)) {
     margin: 0;
 }
-.mail-basic nav a[aria-current='page'] {
+.mail-basic nav:where(:not(.workspace-basic *)) a[aria-current='page'] {
     background: var(--acc-s);
     color: var(--acc);
 }
@@ -1017,17 +1017,17 @@
     font-size: var(--text-3xl);
     font-weight: 700;
 }
-.mail-basic input,
-.mail-basic select,
-.mail-basic textarea {
+.mail-basic input:where(:not(.workspace-basic *)),
+.mail-basic select:where(:not(.workspace-basic *)),
+.mail-basic textarea:where(:not(.workspace-basic *)) {
     border-color: rgba(30, 58, 138, 0.14);
     border-radius: 9px;
     background: #fff;
     font-size: var(--text-sm);
 }
-.mail-basic input:focus,
-.mail-basic select:focus,
-.mail-basic textarea:focus {
+.mail-basic input:focus:where(:not(.workspace-basic *)),
+.mail-basic select:focus:where(:not(.workspace-basic *)),
+.mail-basic textarea:focus:where(:not(.workspace-basic *)) {
     outline: 2px solid #4c86ff;
     outline-offset: -1px;
     box-shadow: none;
@@ -1406,7 +1406,7 @@
 .mail-basic .basic-extras .grid {
     margin-top: 16px;
 }
-.mail-basic input[type='checkbox'] {
+.mail-basic input[type='checkbox']:where(:not(.workspace-basic *)) {
     width: auto;
 }
 .mail-basic .field-error {
@@ -1613,17 +1613,17 @@
     background: var(--card);
     border-color: var(--border);
 }
-.mail-basic input,
-.mail-basic select,
-.mail-basic textarea {
+.mail-basic input:where(:not(.workspace-basic *)),
+.mail-basic select:where(:not(.workspace-basic *)),
+.mail-basic textarea:where(:not(.workspace-basic *)) {
     background: var(--control-surface);
     color: var(--body);
     border-color: var(--border);
     font-family: var(--font-sans);
 }
-.mail-basic input:focus,
-.mail-basic select:focus,
-.mail-basic textarea:focus {
+.mail-basic input:focus:where(:not(.workspace-basic *)),
+.mail-basic select:focus:where(:not(.workspace-basic *)),
+.mail-basic textarea:focus:where(:not(.workspace-basic *)) {
     outline-color: var(--basic-brass);
 }
 .mail-basic .btn.p,
@@ -2586,14 +2586,11 @@
     }
 }
 
-/* Officer Workspace pages (My Tasks, Correspondence) inside the Basic layout:
-   keep their inline filter rows instead of Basic's full-width form fields. */
-.mail-basic .workspace-basic .filters-bar .input,
-.mail-basic .workspace-basic .filters-bar .select {
-    width: auto;
-    flex: 0 1 190px;
-    min-width: 150px;
-}
-.mail-basic .workspace-basic .filters-bar .input {
-    flex: 1 1 240px;
+/* Role pages (admin, executive, department, secretary, tasks, reports...)
+   rendered in the Basic layout through AppShell. Basic's generic form-field
+   rules skip these pages (see :not(.workspace-basic *) above) so their own
+   field styles keep checkboxes, inline filters and compact controls intact.
+   Wide registers get extra room. */
+.mail-basic main:has(> .workspace-basic) {
+    max-width: 1360px;
 }
