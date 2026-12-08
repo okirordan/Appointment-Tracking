@@ -13,6 +13,10 @@
  * (design-reference/design_tokens.css). Do not approximate these values.
  */
 :root {
+    /* Header accent: a slim ministry red-to-gold line under (or over) the
+       header, in place of a flag stripe. Same in light and dark themes. */
+    --header-accent: linear-gradient(90deg, #7d1414 0%, #a61b1b 38%, #c99a2e 82%, #d9b65a 100%);
+    --header-accent-height: 3px;
     --pri: #a61b1b;
     --pri600: #861515;
     --pri400: #c4453b;
@@ -634,8 +638,10 @@
         position: absolute;
         left: 0;
         right: 0;
-        height: 6px;
-        background: linear-gradient(to bottom, #000 0 33.333%, #ff0 33.333% 66.666%, #f00 66.666% 100%);
+        height: var(--header-accent-height);
+        background: var(--header-accent);
+        /* Anchored to the viewport, so side-by-side pieces form one line. */
+        background-attachment: fixed;
         pointer-events: none;
     }
     .brand::after {
@@ -9126,8 +9132,10 @@ select option {
     border-color: var(--sidebar-rule);
 }
 .sidebar .brand::after {
-    height: 3px;
-    background: linear-gradient(to right, #111111 0 33.333%, #fcdc04 33.333% 66.666%, #d90000 66.666% 100%);
+    height: var(--header-accent-height);
+    background: var(--header-accent);
+    /* Anchored to the viewport, so side-by-side pieces form one line. */
+    background-attachment: fixed;
 }
 .sidebar .brand-t,
 .sidebar .nav-item {

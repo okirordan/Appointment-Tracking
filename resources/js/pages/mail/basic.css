@@ -831,8 +831,10 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 6px;
-    background: linear-gradient(to bottom, #050505 0 33.333%, #fcdc04 33.333% 66.666%, #d90000 66.666% 100%);
+    height: var(--header-accent-height);
+    background: var(--header-accent);
+    /* Anchored to the viewport, so side-by-side pieces form one line. */
+    background-attachment: fixed;
 }
 .mail-basic .ats-brand img {
     width: 37px;
@@ -2121,8 +2123,8 @@
     }
 }
 
-/* Uganda flag stripe spans the full page width: draw it on the full-width
-   header rather than the centred, max-width topbar. */
+/* The header accent line spans the full page width: draw it on the
+   full-width header rather than the centred, max-width topbar. */
 .mail-basic .site-header .topbar::after {
     display: none;
 }
@@ -2132,13 +2134,15 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 6px;
-    background: linear-gradient(to bottom, #050505 0 33.333%, #fcdc04 33.333% 66.666%, #d90000 66.666% 100%);
+    height: var(--header-accent-height);
+    background: var(--header-accent);
+    /* Anchored to the viewport, so side-by-side pieces form one line. */
+    background-attachment: fixed;
     pointer-events: none;
     z-index: 1;
 }
 /* The header already paints the background; a transparent topbar lets the
-   stripe show while dropdown menus (inside the topbar) still sit above it. */
+   accent line show while dropdown menus (inside the topbar) still sit above it. */
 .mail-basic .site-header .topbar {
     background: transparent;
 }
