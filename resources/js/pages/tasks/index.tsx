@@ -10,26 +10,20 @@ import RecordedBy from '@/components/ats/recorded-by';
 
 import Slideover from '@/components/ats/slideover';
 import StaffOfficerPicker, { type StaffOfficer } from '@/components/ats/staff-officer-picker';
-import { Timeline, TimelineItem } from '@/components/ats/timeline';
 import {
-    Activity,
     Archive,
     ArrowRight,
-    Building2,
     CalendarDays,
     Check,
-    ClipboardList,
     Download,
     ExternalLink,
     Eye,
     FileText,
-    FolderKanban,
     Forward,
     Image as ImageIcon,
     Link2,
     Mail,
     MessageSquarePlus,
-    MessageSquareText,
     Network,
     Paperclip,
     Plus,
@@ -38,7 +32,6 @@ import {
     UserCheck,
     UserMinus,
     UserRound,
-    UsersRound,
     Video,
 } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -238,256 +231,350 @@ function FiltersBar(props: Props & { onApply: (changes: Partial<Filters>) => voi
     );
 }
 
-function TaskSlideover({ task, updateStatusOptions, onClose }: { task: TaskDetail; updateStatusOptions: UpdateStatusOption[]; onClose: () => void }) {
-    const [activeTab, setActiveTab] = useState<'overview' | 'workflow' | 'evidence' | 'activity'>('overview');
+type DrawerAction = 'progress' | 'delegate' | 'submit' | 'review' | 'reassign' | 'unassign';
+
+/**
+ * Assignment drawer, read top to bottom in one pass:
+ *   header (what it is and where it stands) → your next step → what is
+ *   required → people → how it has moved → evidence → history.
+ * Every fact appears once; empty sections are left out.
+ */
+export function TaskSlideover({ task, updateStatusOptions, onClose }: { task: TaskDetail; updateStatusOptions: UpdateStatusOption[]; onClose: () => void }) {
     const [preview, setPreview] = useState<TaskEvidence | null>(null);
+    const [action, setAction] = useState<DrawerAction | null>(null);
+    const closeAction = () => setAction(null);
 
     return (
         <Slideover
             size="wide"
-            className="assignment-detail-drawer correspondence-drawer government-flat"
+            className="assignment-detail-drawer task-drawer government-flat"
+            dialogLabel={`Assignment ${task.reference}`}
             onClose={onClose}
-            header={
-                <div className="task-view-heading">
-                    <div className="task-view-eyebrow">
-                        <span>Assignment details</span>
-                        <span>{task.reference}</span>
-                    </div>
-                    <h2>{task.title}</h2>
-                    <div className="task-view-badges">
-                        <StatusBadge label={task.status} badgeClass={task.status_class} />
-                        <PriorityBadge label={task.priority} badgeClass={task.priority_class} />
-                        <span className="task-view-due">
-                            <CalendarDays aria-hidden="true" /> Due <span className="due">{task.due_label}</span>
-                        </span>
-                        {task.overdue && <OverdueTag>{task.days_overdue_label} overdue</OverdueTag>}
-                    </div>
-                </div>
-            }
+            header={<TaskDrawerHeader task={task} />}
         >
-            <nav className="task-view-tabs correspondence-reveal correspondence-reveal-toolbar" aria-label="Task detail sections">
-                <button type="button" className={activeTab === 'overview' ? 'active' : ''} onClick={() => setActiveTab('overview')}>
-                    <ClipboardList aria-hidden="true" />
-                    Overview
-                </button>
-                <button type="button" className={activeTab === 'evidence' ? 'active' : ''} onClick={() => setActiveTab('evidence')}>
-                    <Paperclip aria-hidden="true" />
-                    Evidence
-                    <span>{task.evidence.length}</span>
-                </button>
-                <button type="button" className={activeTab === 'workflow' ? 'active' : ''} onClick={() => setActiveTab('workflow')}>
-                    <Network aria-hidden="true" />
-                    Workflow
-                    <span>{task.workflow_route.length}</span>
-                </button>
-                <button type="button" className={activeTab === 'activity' ? 'active' : ''} onClick={() => setActiveTab('activity')}>
-                    <Activity aria-hidden="true" />
-                    Activity
-                    <span>{task.history.length + task.annotations.length}</span>
-                </button>
-            </nav>
-
-            {activeTab === 'overview' && (
-                <div className="task-view-panel correspondence-reveal correspondence-reveal-details">
-                    {task.department_support && (
-                        <section className="department-support-notice" aria-label="Department Secretary access">
-                            <span className="department-support-icon" aria-hidden="true">
-                                <ShieldCheck />
-                            </span>
-                            <div>
-                                <span>Department coordination access</span>
-                                <strong>Supporting {task.department_support.department_name}</strong>
-                                <p>
-                                    You can view the full forwarding trail, record progress, and delegate to departmental officers. Every action
-                                    remains attributed to {task.department_support.secretary_name}.
-                                </p>
-                            </div>
-                            <span className="department-support-officer">On behalf of {task.department_support.current_officer_name}</span>
-                        </section>
-                    )}
-                    <div className="task-overview-layout">
-                        <div className="task-overview-main">
-                            <section className="task-progress-card">
-                                <div className="task-progress-copy">
-                                    <div>
-                                        <span>Current progress</span>
-                                        <strong>{task.progress}%</strong>
-                                    </div>
-                                    <StatusBadge label={task.status} badgeClass={task.status_class} />
-                                </div>
-                                <ProgressBar percent={task.progress} variant={task.progress_class} />
-                                <div className="task-progress-foot">
-                                    <span>0%</span>
-                                    <span>Completion</span>
-                                    <span>100%</span>
-                                </div>
-                            </section>
-
-                            <section className="card task-description-card">
-                                <div className="task-card-heading">
-                                    <span className="task-card-icon">
-                                        <ClipboardList aria-hidden="true" />
-                                    </span>
-                                    <div>
-                                        <div className="section-title">Assignment brief</div>
-                                        <span>What needs to be delivered</span>
-                                    </div>
-                                </div>
-                                <p>{task.description}</p>
-                                {task.initial_instruction && (
-                                    <div className="task-instruction">
-                                        <strong>Initial instruction</strong>
-                                        <span>{task.initial_instruction}</span>
-                                    </div>
-                                )}
-                            </section>
-
-                            {task.mail_origin && (
-                                <section className="card task-mail-origin-card">
-                                    <div className="task-card-heading">
-                                        <span className="task-card-icon">
-                                            <Mail aria-hidden="true" />
-                                        </span>
-                                        <div>
-                                            <div className="section-title">Incoming mail source</div>
-                                            <span>
-                                                {task.mail_origin.register_number} · received {task.mail_origin.received_date_label}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div className="task-mail-origin-copy">
-                                        <div>
-                                            <span>From</span>
-                                            <strong>{task.mail_origin.sender_name}</strong>
-                                        </div>
-                                        <div>
-                                            <span>To</span>
-                                            <strong>{task.mail_origin.recipient_name}</strong>
-                                        </div>
-                                        <div>
-                                            <span>Sender reference</span>
-                                            <strong>{task.mail_origin.correspondence_reference ?? 'Not provided'}</strong>
-                                        </div>
-                                        <div>
-                                            <span>Source files</span>
-                                            <strong>{task.mail_origin.attachment_count}</strong>
-                                        </div>
-                                    </div>
-                                    <MailProvenance provenance={task.mail_origin.provenance} events={task.mail_origin.movement_timeline} />
-                                    {task.mail_origin.attachments.length > 0 && (
-                                        <div className="task-mail-source-files" aria-label="Original correspondence documents">
-                                            <span className="result-eyebrow">Original documents</span>
-                                            {task.mail_origin.attachments.map((attachment) => (
-                                                <a key={attachment.id} href={attachment.download_url} className="task-mail-source-file">
-                                                    <Paperclip aria-hidden="true" />
-                                                    <span>
-                                                        <strong>{attachment.filename}</strong>
-                                                        <small>{attachment.size_label}</small>
-                                                    </span>
-                                                    <Download aria-hidden="true" />
-                                                </a>
-                                            ))}
-                                        </div>
-                                    )}
-                                    {task.mail_origin.mail_url && (
-                                        <a className="btn btn-ghost task-mail-origin-link" href={task.mail_origin.mail_url}>
-                                            Open original correspondence <ExternalLink aria-hidden="true" />
-                                        </a>
-                                    )}
-                                    {task.mail_origin.forwarding_record_url && (
-                                        <a className="btn btn-ghost task-mail-origin-link" href={task.mail_origin.forwarding_record_url}>
-                                            Open outgoing routing record {task.mail_origin.forwarding_record_number}{' '}
-                                            <ExternalLink aria-hidden="true" />
-                                        </a>
-                                    )}
-                                </section>
-                            )}
-                        </div>
-
-                        <aside className="task-details-card" aria-label="Assignment information">
-                            <div className="task-details-heading">
-                                <span className="result-eyebrow">Assignment information</span>
-                                <h3>Key details</h3>
-                            </div>
-                            <div className="task-details-list">
-                                <TaskDetailItem icon={<UserRound />} label="Assigned to" value={task.assigned_to_name} emphasized />
-                                <TaskDetailItem
-                                    icon={<Building2 />}
-                                    label="Assignment type"
-                                    value={`${task.assignment_target_type.replace('_', ' ')} · ${task.assignment_target_label}`}
-                                />
-                                <TaskDetailItem
-                                    icon={<Eye />}
-                                    label="Viewing status"
-                                    value={
-                                        task.first_viewed_at
-                                            ? `${task.viewing_status} · ${task.first_viewed_by ?? 'Recipient'} · ${task.first_viewed_at}`
-                                            : task.viewing_status
-                                    }
-                                    emphasized={task.viewing_status === 'Not Viewed' || task.viewing_status === 'Overdue'}
-                                />
-                                <TaskDetailItem icon={<UserCheck />} label="Assigned by" value={task.assigned_by_name} />
-                                <TaskDetailItem icon={<CalendarDays />} label="Due date" value={task.due_label} emphasized={task.overdue} />
-                                <TaskDetailItem icon={<Building2 />} label="Department" value={task.department_name} />
-                                <TaskDetailItem
-                                    icon={<Network />}
-                                    label="Division"
-                                    value={task.division_name ?? 'Not specified'}
-                                    muted={!task.division_name}
-                                />
-                                <TaskDetailItem
-                                    icon={<FolderKanban />}
-                                    label="Project, programme or subject"
-                                    value={task.workstream_name ?? 'Not specified'}
-                                    muted={!task.workstream_name}
-                                />
-                            </div>
-                        </aside>
-                    </div>
-
-                    {task.can_update_progress && <ProgressForm task={task} updateStatusOptions={updateStatusOptions} />}
-                </div>
-            )}
-
-            {activeTab === 'evidence' && <EvidenceSection task={task} onPreview={setPreview} />}
-
-            {activeTab === 'workflow' && <WorkflowSection task={task} />}
-
-            {activeTab === 'activity' && (
-                <div className="task-activity-stack correspondence-reveal correspondence-reveal-details">
-                    <AnnotationsSection task={task} />
-                    <TaskProgressHistory task={task} />
-                </div>
-            )}
+            <TaskNextStep task={task} action={action} onAction={setAction} updateStatusOptions={updateStatusOptions} />
+            <TaskBrief task={task} />
+            <TaskPeople task={task} />
+            <TaskRoute task={task} />
+            <TaskEvidenceList task={task} onPreview={setPreview} />
+            <TaskHistory task={task} />
 
             {preview !== null && <EvidenceViewer evidence={preview} onClose={() => setPreview(null)} />}
+            {action === 'delegate' && <DelegateModal task={task} onClose={closeAction} />}
+            {action === 'submit' && <SubmitModal task={task} onClose={closeAction} />}
+            {action === 'review' && task.pending_submission && (
+                <ReviewModal task={task} submissionId={task.pending_submission.id} onClose={closeAction} />
+            )}
+            {action === 'reassign' && <ReassignModal task={task} onClose={closeAction} />}
+            {action === 'unassign' && <UnassignModal task={task} onClose={closeAction} />}
         </Slideover>
     );
 }
 
-function TaskDetailItem({
-    icon,
-    label,
-    value,
-    emphasized = false,
-    muted = false,
-}: {
-    icon: ReactNode;
-    label: string;
-    value: string;
-    emphasized?: boolean;
-    muted?: boolean;
-}) {
+function TaskDrawerHeader({ task }: { task: TaskDetail }) {
     return (
-        <div className={cn('task-detail-item', emphasized && 'emphasized', muted && 'muted')}>
-            <span className="task-detail-icon" aria-hidden="true">
-                {icon}
-            </span>
-            <div>
-                <span>{label}</span>
-                <strong>{value}</strong>
+        <div className="task-drawer-head">
+            <span className="task-drawer-ref">{task.reference}</span>
+            <h2>{task.title}</h2>
+            <div className="task-drawer-status">
+                <StatusBadge label={task.status} badgeClass={task.status_class} />
+                <PriorityBadge label={task.priority} badgeClass={task.priority_class} />
+                <span className={cn('task-drawer-due', task.overdue && 'is-overdue')}>
+                    <CalendarDays aria-hidden="true" />
+                    Due {task.due_label}
+                    {task.overdue && ` · ${task.days_overdue_label} overdue`}
+                </span>
+            </div>
+            <div className="task-drawer-progress">
+                <ProgressBar percent={task.progress} variant={task.progress_class} />
+                <span>{task.progress}% complete</span>
             </div>
         </div>
+    );
+}
+
+function DrawerSection({
+    id,
+    title,
+    count,
+    children,
+    className,
+}: {
+    id: string;
+    title: string;
+    count?: number;
+    children: ReactNode;
+    className?: string;
+}) {
+    return (
+        <section className={cn('task-drawer-section', className)} aria-labelledby={id}>
+            <h3 id={id}>
+                {title}
+                {count !== undefined && <span className="task-drawer-count">{count}</span>}
+            </h3>
+            {children}
+        </section>
+    );
+}
+
+/** What the viewer can do now. Hidden when there is nothing to do. */
+function TaskNextStep({
+    task,
+    action,
+    onAction,
+    updateStatusOptions,
+}: {
+    task: TaskDetail;
+    action: DrawerAction | null;
+    onAction: (action: DrawerAction | null) => void;
+    updateStatusOptions: UpdateStatusOption[];
+}) {
+    const canReview = task.can_review && task.pending_submission !== null;
+    const actions: { key: DrawerAction; label: string; icon: ReactNode; show: boolean; danger?: boolean }[] = [
+        { key: 'review', label: 'Review submission', icon: <UserCheck />, show: canReview },
+        { key: 'progress', label: 'Record progress', icon: <Check />, show: task.can_update_progress },
+        { key: 'submit', label: 'Submit work upward', icon: <Forward />, show: task.can_submit },
+        { key: 'delegate', label: 'Delegate onward', icon: <Network />, show: task.can_delegate },
+        { key: 'reassign', label: 'Reassign', icon: <UserRound />, show: task.can_reassign },
+        { key: 'unassign', label: 'Unassign', icon: <UserMinus />, show: task.can_unassign, danger: true },
+    ];
+    const available = actions.filter((item) => item.show);
+
+    if (available.length === 0 && task.pending_submission === null) {
+        return null;
+    }
+
+    return (
+        <DrawerSection id="task-next" title="Your next step" className="task-next">
+            {task.department_support && (
+                <p className="task-next-note">
+                    <ShieldCheck aria-hidden="true" />
+                    You are supporting {task.department_support.department_name} for {task.department_support.current_officer_name}. Actions are
+                    recorded under your name.
+                </p>
+            )}
+            {task.pending_submission && (
+                <div className="task-next-pending">
+                    <strong>Waiting for review</strong>
+                    <span>
+                        Submitted by {task.pending_submission.submitted_by}
+                        {task.pending_submission.submitted_by_title ? `, ${task.pending_submission.submitted_by_title}` : ''} on{' '}
+                        {task.pending_submission.submitted_at}
+                    </span>
+                </div>
+            )}
+            {available.length > 0 && (
+                <div className="task-next-actions">
+                    {available.map((item, index) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            aria-expanded={item.key === 'progress' ? action === 'progress' : undefined}
+                            className={cn('btn', index === 0 ? 'btn-primary p' : 'btn-ghost', item.danger && 'danger-button')}
+                            onClick={() => onAction(item.key === 'progress' && action === 'progress' ? null : item.key)}
+                        >
+                            <span aria-hidden="true">{item.icon}</span>
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {action === 'progress' && task.can_update_progress && <ProgressForm task={task} updateStatusOptions={updateStatusOptions} />}
+        </DrawerSection>
+    );
+}
+
+/** The brief, the opening instruction and the letter it came from. */
+function TaskBrief({ task }: { task: TaskDetail }) {
+    const instruction = task.initial_instruction?.trim();
+    const mail = task.mail_origin;
+    // A description that only repeats the title (or is the placeholder) adds nothing.
+    const description = task.description.trim();
+    const showDescription = description !== '' && description !== task.title.trim() && description !== 'No description provided.';
+
+    return (
+        <DrawerSection id="task-brief" title="What is required">
+            {showDescription && <p className="task-brief-text">{description}</p>}
+            {instruction && instruction !== description && (
+                <div className="task-brief-instruction">
+                    <span>Instruction</span>
+                    <p>{instruction}</p>
+                </div>
+            )}
+            {mail && (
+                <div className="task-source">
+                    <div className="task-source-head">
+                        <Mail aria-hidden="true" />
+                        <span>
+                            Source letter <strong>{mail.register_number}</strong> · received {mail.received_date_label}
+                        </span>
+                    </div>
+                    <dl className="task-facts">
+                        <TaskFact label="From" value={mail.sender_name} />
+                        <TaskFact label="To" value={mail.recipient_name} />
+                        {mail.correspondence_reference && <TaskFact label="Their reference" value={mail.correspondence_reference} />}
+                    </dl>
+                    {mail.attachments.length > 0 && (
+                        <ul className="task-file-list" aria-label="Original documents">
+                            {mail.attachments.map((attachment) => (
+                                <li key={attachment.id}>
+                                    <a href={attachment.download_url}>
+                                        <Paperclip aria-hidden="true" />
+                                        <span>{attachment.filename}</span>
+                                        <small>{attachment.size_label}</small>
+                                        <Download aria-hidden="true" />
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    {(mail.mail_url || mail.forwarding_record_url) && (
+                        <div className="task-source-links">
+                            {mail.mail_url && (
+                                <a href={mail.mail_url}>
+                                    Open the letter <ExternalLink aria-hidden="true" />
+                                </a>
+                            )}
+                            {mail.forwarding_record_url && (
+                                <a href={mail.forwarding_record_url}>
+                                    Routing record {mail.forwarding_record_number} <ExternalLink aria-hidden="true" />
+                                </a>
+                            )}
+                        </div>
+                    )}
+                    {(mail.provenance || (mail.movement_timeline?.length ?? 0) > 0) && (
+                        <details className="task-source-movement">
+                            <summary>How the letter moved</summary>
+                            <MailProvenance provenance={mail.provenance} events={mail.movement_timeline} />
+                        </details>
+                    )}
+                </div>
+            )}
+        </DrawerSection>
+    );
+}
+
+function TaskFact({ label, value, emphasized = false }: { label: string; value: ReactNode; emphasized?: boolean }) {
+    return (
+        <div className={cn('task-fact', emphasized && 'is-emphasized')}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+        </div>
+    );
+}
+
+/** Who gave it, who holds it now, and where it sits. Names are not repeated. */
+function TaskPeople({ task }: { task: TaskDetail }) {
+    const holders = task.active_assignees.map((assignee) => assignee.name);
+    const nowWith = holders.length > 0 ? holders.join(', ') : task.ownership.current_assignee;
+    const assignedTo =
+        task.assignment_target_type === 'office' || task.assignment_target_type === 'department'
+            ? `${task.assignment_target_label} (${task.assignment_target_type})`
+            : task.assigned_to_name;
+    const shown = new Set([task.assigned_by_name, assignedTo, nowWith]);
+    const reviewer = task.ownership.current_reviewer;
+    const approver = task.ownership.final_approver;
+    const responsible = task.ownership.responsible_officer;
+    const opened =
+        task.first_viewed_at !== null
+            ? `${task.first_viewed_by ?? 'Recipient'} · ${task.first_viewed_at}`
+            : task.viewing_status === 'Not Viewed'
+              ? 'Not opened yet'
+              : null;
+
+    return (
+        <DrawerSection id="task-people" title="People">
+            <dl className="task-facts">
+                <TaskFact label="Assigned by" value={task.assigned_by_name} />
+                <TaskFact label="Assigned to" value={assignedTo} />
+                {nowWith !== assignedTo && <TaskFact label="Now with" value={nowWith} emphasized />}
+                {!shown.has(responsible) && <TaskFact label="Responsible officer" value={responsible} />}
+                {reviewer && <TaskFact label="Reviewer" value={reviewer} />}
+                {approver && approver !== task.assigned_by_name && approver !== reviewer && <TaskFact label="Final approver" value={approver} />}
+                <TaskFact label="Department" value={task.department_name} />
+                {task.division_name && <TaskFact label="Division" value={task.division_name} />}
+                {task.workstream_name && <TaskFact label="Project or subject" value={task.workstream_name} />}
+                {opened && <TaskFact label="First opened" value={opened} emphasized={task.viewing_status === 'Not Viewed'} />}
+            </dl>
+        </DrawerSection>
+    );
+}
+
+/** The delegation route as numbered steps, oldest first. */
+function TaskRoute({ task }: { task: TaskDetail }) {
+    if (task.workflow_route.length === 0) {
+        return null;
+    }
+
+    // Execution and review mirror the main status and the steps below;
+    // approval is shown only once it has moved past Pending.
+    const stages = task.approval_status !== 'Pending' ? [`Approval: ${task.approval_status}`] : [];
+    const instruction = task.initial_instruction?.trim();
+
+    return (
+        <DrawerSection id="task-route" title="How it has moved" count={task.workflow_route.length}>
+            {stages.length > 0 && (
+                <p className="task-route-stages">
+                    {stages.map((stage) => (
+                        <span key={stage}>{stage}</span>
+                    ))}
+                </p>
+            )}
+            <ol className="task-route">
+                {task.workflow_route.map((step) => {
+                    const role = [step.position_name ?? step.role_name, step.office_name].filter(Boolean).join(' · ');
+                    return (
+                        <li
+                            key={step.id}
+                            className={cn(
+                                'task-route-step',
+                                step.is_current && 'is-current',
+                                step.status_value === 'returned' && 'is-returned',
+                                step.status_value === 'approved' && 'is-done',
+                                step.is_skipped && 'is-skipped',
+                            )}
+                            aria-current={step.is_current ? 'step' : undefined}
+                        >
+                            <span className="task-route-num" aria-hidden="true">
+                                {step.sequence}
+                            </span>
+                            <div className="task-route-body">
+                                <div className="task-route-line">
+                                    <span>
+                                        {step.sender_name} <ArrowRight aria-label="to" /> <strong>{step.recipient_name}</strong>
+                                    </span>
+                                    <span
+                                        className={cn(
+                                            'badge',
+                                            step.is_current ? 'st-inprogress' : step.status_value === 'approved' ? 'st-completed' : 'muted',
+                                        )}
+                                    >
+                                        {step.is_current ? 'Current' : step.status}
+                                        {step.is_current && step.progress !== undefined ? ` · ${step.progress}%` : ''}
+                                    </span>
+                                </div>
+                                <div className="task-route-meta">
+                                    {role && <span>{role}</span>}
+                                    <span>Assigned {step.assigned_at}</span>
+                                    <span>Due {step.due_at.replace(/ 00:00$/, '')}</span>
+                                    {step.is_direct && <span>Direct route</span>}
+                                    {step.recipient_inactive && <span className="is-warn">Former / inactive officer</span>}
+                                </div>
+                                {step.instructions && !(step.sequence === 1 && step.instructions.trim() === instruction) && (
+                                    <p className="task-route-note">{step.instructions}</p>
+                                )}
+                                {step.review_decision && (
+                                    <p className="task-route-review">
+                                        <strong>{step.review_decision}</strong>
+                                        {step.reviewer_comments ? `: ${step.reviewer_comments}` : ''}
+                                    </p>
+                                )}
+                            </div>
+                        </li>
+                    );
+                })}
+            </ol>
+        </DrawerSection>
     );
 }
 
@@ -499,39 +586,25 @@ function EvidenceIcon({ kind }: { kind: TaskEvidence['preview_kind'] }) {
     return <FileText aria-hidden="true" />;
 }
 
-function EvidenceSection({ task, onPreview }: { task: TaskDetail; onPreview: (evidence: TaskEvidence) => void }) {
+function TaskEvidenceList({ task, onPreview }: { task: TaskDetail; onPreview: (evidence: TaskEvidence) => void }) {
     return (
-        <section className="task-view-panel correspondence-reveal correspondence-reveal-details">
-            <div className="task-section-heading">
-                <div>
-                    <span className="result-eyebrow">Supporting material</span>
-                    <h3>Evidence library</h3>
-                    <p>Preview documents and media securely without leaving the assignment.</p>
-                </div>
-                <span className="badge">
-                    {task.evidence.length} item{task.evidence.length === 1 ? '' : 's'}
-                </span>
-            </div>
-
+        <DrawerSection id="task-evidence" title="Evidence" count={task.evidence.length}>
             {task.evidence.length === 0 ? (
-                <div className="card">
-                    <EmptyState>No evidence has been attached yet.</EmptyState>
-                </div>
+                <p className="task-drawer-empty">No evidence attached yet.</p>
             ) : (
-                <div className="task-evidence-grid">
+                <ul className="task-evidence-list">
                     {task.evidence.map((item) => (
-                        <article className="task-evidence-card" key={item.id}>
-                            <div className={`task-evidence-icon kind-${item.preview_kind}`}>
+                        <li key={item.id}>
+                            <span className={`task-evidence-kind kind-${item.preview_kind}`}>
                                 <EvidenceIcon kind={item.preview_kind} />
-                            </div>
-                            <div className="task-evidence-copy">
+                            </span>
+                            <span className="task-evidence-name">
                                 <strong>{item.filename}</strong>
-                                <span>
-                                    {item.size_label} · {item.uploaded_by}
-                                </span>
-                                <small>{item.when_label}</small>
-                            </div>
-                            <div className="task-evidence-actions">
+                                <small>
+                                    {item.size_label} · {item.uploaded_by} · {item.when_label}
+                                </small>
+                            </span>
+                            <span className="task-evidence-buttons">
                                 {item.preview_url !== null && (
                                     <button type="button" className="btn btn-ghost" onClick={() => onPreview(item)}>
                                         <Eye aria-hidden="true" />
@@ -547,12 +620,204 @@ function EvidenceSection({ task, onPreview }: { task: TaskDetail; onPreview: (ev
                                     {item.source_type === 'link' ? <ExternalLink aria-hidden="true" /> : <Download aria-hidden="true" />}
                                     {item.source_type === 'link' ? 'Open link' : 'Download'}
                                 </a>
-                            </div>
-                        </article>
+                            </span>
+                        </li>
                     ))}
-                </div>
+                </ul>
             )}
-        </section>
+        </DrawerSection>
+    );
+}
+
+interface HistoryEntry {
+    key: string;
+    at: string | null;
+    order: number;
+    kind: 'Update' | 'Note' | 'Withdrawn';
+    title: string;
+    who: string;
+    when: string;
+    text: string | null;
+    from: string | null;
+    to: string | null;
+    recordedBy?: string | null;
+}
+
+/**
+ * One timeline, newest first: progress updates, reviews, reassignments,
+ * notes and withdrawals. Delegations are left to "How it has moved", views
+ * to "People", and the opening instruction to "What is required".
+ */
+export function taskHistoryEntries(task: TaskDetail): HistoryEntry[] {
+    const instruction = task.initial_instruction?.trim();
+    const withdrawals = task.withdrawal_history.length > 0;
+    let order = 0;
+
+    const entries: HistoryEntry[] = [
+        ...task.history
+            .filter((entry) => !['Delegated', 'Direct Assignment', 'Viewed'].includes(entry.action_type))
+            .filter((entry) => !(withdrawals && entry.action_type === 'Unassigned'))
+            .map((entry) => ({
+                key: `h-${entry.id}`,
+                at: entry.at ?? null,
+                order: order++,
+                kind: 'Update' as const,
+                title: entry.action_type === 'Progress Updated' && entry.status ? `Progress update · ${entry.status}` : entry.action_type,
+                who: entry.on_behalf_of
+                    ? `${entry.by}, on behalf of ${entry.on_behalf_of}${entry.on_behalf_of_title ? ` (${entry.on_behalf_of_title})` : ''}`
+                    : entry.by,
+                when: entry.when_label,
+                // The opening instruction is already under "What is required".
+                text: instruction && entry.note?.trim() === instruction ? null : entry.note,
+                from: entry.origin_title,
+                to: entry.recipient_title,
+                recordedBy: entry.recorded_by,
+            })),
+        ...task.annotations
+            .filter((annotation) => !(instruction && annotation.text?.trim() === instruction))
+            .map((annotation) => ({
+                key: `a-${annotation.id}`,
+                at: annotation.at ?? null,
+                order: order++,
+                kind: 'Note' as const,
+                title: 'Note',
+                who: annotation.author_role ? `${annotation.author}, ${annotation.author_role}` : annotation.author,
+                when: annotation.when_label,
+                text: annotation.text,
+                from: annotation.origin_title,
+                to: annotation.recipient_title,
+                recordedBy: annotation.recorded_by,
+            })),
+        ...task.withdrawal_history.map((record) => ({
+            key: `w-${record.id}`,
+            at: record.at ?? null,
+            order: order++,
+            kind: 'Withdrawn' as const,
+            title: `Withdrawn from ${record.previous_assignee}${record.resolution ? ` · ${record.resolution}` : ''}`,
+            who: record.withdrawn_by,
+            when: record.withdrawn_at,
+            text: [record.reason, record.new_assignee ? `Now responsible: ${record.new_assignee}.` : null, record.resolution_note, record.comments]
+                .filter(Boolean)
+                .join(' '),
+            from: null,
+            to: null,
+        })),
+    ];
+
+    return entries.sort((a, b) => {
+        if (a.at && b.at && a.at !== b.at) return a.at < b.at ? 1 : -1;
+        return b.order - a.order;
+    });
+}
+
+function TaskHistory({ task }: { task: TaskDetail }) {
+    const entries = taskHistoryEntries(task);
+    const [composing, setComposing] = useState(false);
+
+    return (
+        <DrawerSection id="task-history" title="History" count={entries.length} className="task-history">
+            {task.can_annotate &&
+                (composing ? (
+                    <NoteComposer task={task} onDone={() => setComposing(false)} />
+                ) : (
+                    <button type="button" className="btn btn-ghost task-history-add" onClick={() => setComposing(true)}>
+                        <MessageSquarePlus aria-hidden="true" />
+                        Add a note or instruction
+                    </button>
+                ))}
+            {entries.length === 0 ? (
+                <p className="task-drawer-empty">Nothing recorded yet.</p>
+            ) : (
+                <ol className="task-history-list" aria-label="History, newest first">
+                    {entries.map((entry) => (
+                        <li key={entry.key} className={`task-history-item kind-${entry.kind.toLowerCase()}`}>
+                            <div className="task-history-top">
+                                <strong>{entry.title}</strong>
+                                <time>{entry.when}</time>
+                            </div>
+                            <span className="task-history-who">{entry.who}</span>
+                            {entry.text && <p>{entry.text}</p>}
+                            {(entry.from || entry.to) && (
+                                <span className="task-history-route">
+                                    {entry.from ?? 'Unspecified'} <ArrowRight aria-label="to" /> {entry.to ?? 'Unspecified'}
+                                </span>
+                            )}
+                            <RecordedBy label={entry.recordedBy} />
+                        </li>
+                    ))}
+                </ol>
+            )}
+        </DrawerSection>
+    );
+}
+
+function NoteComposer({ task, onDone }: { task: TaskDetail; onDone: () => void }) {
+    const [originOfficer, setOriginOfficer] = useState<StaffOfficer | null>(null);
+    const [recipientOfficers, setRecipientOfficers] = useState<StaffOfficer[]>([]);
+    const { data, setData, post, processing, errors } = useForm({
+        text: '',
+        origin_user_id: '' as number | '',
+        recipient_user_ids: [] as number[],
+    });
+
+    const submit = () => {
+        post(route('tasks.annotations.store', task.id), { preserveScroll: true, onSuccess: onDone });
+    };
+
+    return (
+        <div className="task-note-composer">
+            <label htmlFor="task-note-text">Note or instruction</label>
+            <textarea
+                id="task-note-text"
+                aria-label="Add an annotation"
+                placeholder="Write the note or instruction…"
+                value={data.text}
+                onChange={(event) => setData('text', event.target.value)}
+            />
+            {errors.text && <div className="field-error">{errors.text}</div>}
+            <details className="task-note-routing">
+                <summary>Address it to named officers (optional)</summary>
+                <div className="annotation-title-grid">
+                    <StaffOfficerPicker
+                        label="From — Officer Name"
+                        value={originOfficer}
+                        searchRoute={route('tasks.assignee-search', { task_id: task.id })}
+                        purpose="origin"
+                        onSelect={(officer) => {
+                            setOriginOfficer(officer);
+                            setData('origin_user_id', officer?.id ?? '');
+                        }}
+                        hint="The officer issuing the instruction."
+                        error={errors.origin_user_id}
+                    />
+                    <StaffOfficerPicker
+                        label="To — Officer Name"
+                        value={null}
+                        onSelect={() => undefined}
+                        selectedOfficers={recipientOfficers}
+                        searchRoute={route('tasks.assignee-search', { task_id: task.id })}
+                        onSelectionChange={(officers) => {
+                            setRecipientOfficers(officers);
+                            setData(
+                                'recipient_user_ids',
+                                officers.map((officer) => officer.id),
+                            );
+                        }}
+                        hint="Each officer who should receive it."
+                        error={errors.recipient_user_ids}
+                    />
+                </div>
+            </details>
+            <div className="task-note-actions">
+                <button type="button" className="btn btn-primary p" disabled={processing || data.text.trim() === ''} onClick={submit}>
+                    <MessageSquarePlus aria-hidden="true" />
+                    {processing ? 'Saving…' : 'Add note'}
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={onDone}>
+                    Cancel
+                </button>
+            </div>
+        </div>
     );
 }
 
@@ -751,420 +1016,6 @@ function ProgressForm({ task, updateStatusOptions }: { task: TaskDetail; updateS
     );
 }
 
-function TaskSectionHeading({ icon, title, sub, aside }: { icon: ReactNode; title: string; sub?: string; aside?: ReactNode }) {
-    return (
-        <header className="mail-section-heading">
-            <span className="mail-section-icon" aria-hidden="true">
-                {icon}
-            </span>
-            <div>
-                <h3>{title}</h3>
-                {sub && <p>{sub}</p>}
-            </div>
-            {aside && <div className="mail-section-aside">{aside}</div>}
-        </header>
-    );
-}
-
-function AnnotationsSection({ task }: { task: TaskDetail }) {
-    const [originOfficer, setOriginOfficer] = useState<StaffOfficer | null>(null);
-    const [recipientOfficers, setRecipientOfficers] = useState<StaffOfficer[]>([]);
-    const { data, setData, post, processing, errors, reset } = useForm({
-        text: '',
-        origin_user_id: '' as number | '',
-        recipient_user_ids: [] as number[],
-    });
-
-    const submit = () => {
-        post(route('tasks.annotations.store', task.id), {
-            preserveScroll: true,
-            onSuccess: () => {
-                reset();
-                setOriginOfficer(null);
-                setRecipientOfficers([]);
-            },
-        });
-    };
-
-    return (
-        <section className="card mail-section mail-history-card task-annotation-card">
-            <TaskSectionHeading
-                icon={<MessageSquareText />}
-                title="Notes and instructions history"
-                sub="Annotations follow the same officer-to-officer route used by correspondence."
-                aside={<span className="forwarded-destination-count">{task.annotations.length} total</span>}
-            />
-
-            {task.annotations.length === 0 ? (
-                <EmptyState>No task annotations have been recorded yet.</EmptyState>
-            ) : (
-                <div className="mail-history-list" role="list" aria-label="Task annotations in chronological order">
-                    {task.annotations.map((annotation) => (
-                        <article key={annotation.id} role="listitem">
-                            <span className="mail-history-node" aria-hidden="true">
-                                <MessageSquareText />
-                            </span>
-                            <div className="mail-history-entry-card">
-                                <div className="mail-history-meta">
-                                    <div>
-                                        <strong>{annotation.author}</strong>
-                                        <span className="mail-history-kind">Task annotation</span>
-                                        <div className="mail-history-author-context">
-                                            {annotation.author_role && <span>{annotation.author_role}</span>}
-                                            <time>{annotation.when_label}</time>
-                                        </div>
-                                        <RecordedBy label={annotation.recorded_by} />
-                                    </div>
-                                </div>
-                                <p className="mail-history-message annotation-text">{annotation.text ?? '—'}</p>
-                                {(annotation.origin_title || annotation.recipient_title) && (
-                                    <div className="annotation-routing">
-                                        {annotation.origin_title && (
-                                            <span>
-                                                <strong>From:</strong> {annotation.origin_title}
-                                            </span>
-                                        )}
-                                        {annotation.recipient_title && (
-                                            <span>
-                                                <ArrowRight aria-hidden="true" /> <strong>To:</strong> {annotation.recipient_title}
-                                            </span>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
-                        </article>
-                    ))}
-                </div>
-            )}
-
-            {task.can_annotate && (
-                <div className="field task-annotation-compose">
-                    <div className="task-annotation-compose-heading">
-                        <span>Add an instruction</span>
-                        <small>Optionally address this instruction to named officers already involved in the assignment.</small>
-                    </div>
-                    <div className="annotation-title-grid">
-                        <StaffOfficerPicker
-                            label="From — Officer Name"
-                            value={originOfficer}
-                            searchRoute={route('tasks.assignee-search', { task_id: task.id })}
-                            purpose="origin"
-                            onSelect={(officer) => {
-                                setOriginOfficer(officer);
-                                setData('origin_user_id', officer?.id ?? '');
-                            }}
-                            hint="Search by name, position or shorthand and select the officer issuing the instruction."
-                            error={errors.origin_user_id}
-                        />
-                        <StaffOfficerPicker
-                            label="To — Officer Name"
-                            value={null}
-                            onSelect={() => undefined}
-                            selectedOfficers={recipientOfficers}
-                            searchRoute={route('tasks.assignee-search', { task_id: task.id })}
-                            onSelectionChange={(officers) => {
-                                setRecipientOfficers(officers);
-                                setData(
-                                    'recipient_user_ids',
-                                    officers.map((officer) => officer.id),
-                                );
-                            }}
-                            hint="Search by name, position or shorthand and select each receiving officer."
-                            error={errors.recipient_user_ids}
-                        />
-                    </div>
-                    <textarea
-                        aria-label="Add an annotation"
-                        placeholder="Add an instruction or comment…"
-                        value={data.text}
-                        onChange={(event) => setData('text', event.target.value)}
-                    />
-                    {errors.text && <div className="field-error">{errors.text}</div>}
-                    <button
-                        type="button"
-                        className="btn btn-ghost"
-                        style={{ marginTop: 8 }}
-                        disabled={processing || data.text.trim() === ''}
-                        onClick={submit}
-                    >
-                        <MessageSquarePlus aria-hidden="true" />
-                        {processing ? 'Saving annotation…' : 'Add Annotation'}
-                    </button>
-                </div>
-            )}
-        </section>
-    );
-}
-
-function TaskProgressHistory({ task }: { task: TaskDetail }) {
-    return (
-        <section className="card mail-section task-progress-history-card">
-            <TaskSectionHeading
-                icon={<Activity />}
-                title="Progress history"
-                sub="A permanent record of status changes and routed task activity."
-                aside={<span className="forwarded-destination-count">{task.history.length} events</span>}
-            />
-            {task.history.length === 0 ? (
-                <EmptyState>No progress history yet.</EmptyState>
-            ) : (
-                <Timeline>
-                    {task.history.map((entry) => (
-                        <TimelineItem
-                            key={entry.id}
-                            text={
-                                <>
-                                    <strong>{entry.status ?? entry.action_type}</strong>
-                                    {entry.note ? ` — ${entry.note}` : ''}
-                                    {(entry.origin_title || entry.recipient_title) && (
-                                        <span className="annotation-routing">
-                                            {entry.origin_title && (
-                                                <span>
-                                                    <strong>From:</strong> {entry.origin_title}
-                                                </span>
-                                            )}
-                                            {entry.recipient_title && (
-                                                <span>
-                                                    <ArrowRight aria-hidden="true" /> <strong>To:</strong> {entry.recipient_title}
-                                                </span>
-                                            )}
-                                        </span>
-                                    )}
-                                </>
-                            }
-                            meta={
-                                <>
-                                    {`${entry.by}${entry.on_behalf_of ? ` · on behalf of ${entry.on_behalf_of}${entry.on_behalf_of_title ? `, ${entry.on_behalf_of_title}` : ''}` : ''} · ${entry.when_label}`}
-                                    <RecordedBy label={entry.recorded_by} />
-                                </>
-                            }
-                        />
-                    ))}
-                </Timeline>
-            )}
-        </section>
-    );
-}
-
-function WorkflowSection({ task }: { task: TaskDetail }) {
-    const [action, setAction] = useState<'delegate' | 'submit' | 'review' | 'reassign' | 'unassign' | null>(null);
-
-    return (
-        <div className="task-view-panel correspondence-reveal correspondence-reveal-details">
-            <section className="card workflow-status-strip">
-                <div>
-                    <span>Execution</span>
-                    <strong>{task.execution_status}</strong>
-                </div>
-                <div>
-                    <span>Review</span>
-                    <strong>{task.review_status}</strong>
-                </div>
-                <div>
-                    <span>Approval</span>
-                    <strong>{task.approval_status}</strong>
-                </div>
-            </section>
-
-            <section className="card mail-section task-people-hierarchy-card">
-                <TaskSectionHeading
-                    icon={<UsersRound />}
-                    title="People and assignment hierarchy"
-                    sub="Each level shows who forwarded the task and the officer responsible for receiving it."
-                    aside={<span className="forwarded-destination-count">{task.workflow_route.length} levels</span>}
-                />
-
-                <dl className="task-person-summary-grid" aria-label="Assignment ownership summary">
-                    {[
-                        ['Creator', task.ownership.creator],
-                        ['Task owner', task.ownership.owner],
-                        ['Current holder', task.ownership.current_assignee],
-                        ['Responsible officer', task.ownership.responsible_officer],
-                        ['Current reviewer', task.ownership.current_reviewer ?? 'Not awaiting review'],
-                        ['Final approver', task.ownership.final_approver ?? 'Defined by actual route'],
-                    ].map(([label, value]) => (
-                        <div key={label}>
-                            <dt>{label}</dt>
-                            <dd>{value}</dd>
-                        </div>
-                    ))}
-                </dl>
-
-                {task.workflow_route.length === 0 ? (
-                    <EmptyState>No delegation route has been recorded for this task.</EmptyState>
-                ) : (
-                    <div className="correspondence-movement-timeline task-assignment-hierarchy" role="list" aria-label="Task delegation route">
-                        {task.workflow_route.map((step) => (
-                            <article
-                                key={step.id}
-                                role="listitem"
-                                className={cn(
-                                    'movement-node',
-                                    step.is_current && 'current',
-                                    step.status_value === 'returned' && 'returned',
-                                    step.status_value === 'approved' && 'completed',
-                                    step.is_skipped && 'skipped',
-                                )}
-                            >
-                                <span className="movement-node-icon" aria-hidden="true">
-                                    {step.is_current ? <UserCheck /> : <Forward />}
-                                </span>
-                                <div className="movement-card">
-                                    <div className="movement-card-heading">
-                                        <span>
-                                            <span className="movement-label">Level {step.sequence} · Forwarded by</span>
-                                            <strong>{step.sender_name}</strong>
-                                        </span>
-                                        <span className="task-hierarchy-badges">
-                                            <span
-                                                className={`badge ${step.is_current ? 'st-inprogress' : step.status_value === 'approved' ? 'st-completed' : 'st-received'}`}
-                                            >
-                                                {step.status}
-                                                {step.progress !== undefined && ` · ${step.progress}%`}
-                                            </span>
-                                            {step.is_direct && <span className="badge pr-high">Direct route</span>}
-                                            {step.recipient_inactive && <span className="badge pr-urgent">Former / inactive</span>}
-                                        </span>
-                                    </div>
-
-                                    <div className="task-hierarchy-recipient">
-                                        <ArrowRight aria-hidden="true" />
-                                        <span>
-                                            <small>To / receiving officer</small>
-                                            <strong>{step.recipient_name}</strong>
-                                            <em>{step.position_name ?? step.role_name ?? 'Position not recorded'}</em>
-                                            {step.office_name && <small>{step.office_name}</small>}
-                                        </span>
-                                    </div>
-
-                                    <time className="movement-time">
-                                        <CalendarDays aria-hidden="true" /> Assigned {step.assigned_at} · Due {step.due_at}
-                                    </time>
-                                    {step.instructions && <p className="mail-history-message task-route-instructions">{step.instructions}</p>}
-                                    {step.review_decision && (
-                                        <div className="assignment-route-review">
-                                            <strong>{step.review_decision}</strong>
-                                            {step.reviewer_comments ? ` — ${step.reviewer_comments}` : ''}
-                                        </div>
-                                    )}
-                                </div>
-                            </article>
-                        ))}
-                    </div>
-                )}
-            </section>
-
-            {task.withdrawal_history.length > 0 && (
-                <section className="card withdrawal-history-card">
-                    <div className="task-card-heading">
-                        <span className="task-card-icon withdrawal-history-icon">
-                            <UserMinus aria-hidden="true" />
-                        </span>
-                        <div>
-                            <h3>Withdrawal and resolution history</h3>
-                            <p>Previous responsibility, resolution, and remarks remain permanently visible.</p>
-                        </div>
-                    </div>
-                    <ol className="withdrawal-history-list">
-                        {task.withdrawal_history.map((entry) => (
-                            <li key={entry.id}>
-                                <div className="withdrawal-history-heading">
-                                    <strong>{entry.previous_assignee}</strong>
-                                    <span>{entry.resolution ?? 'Awaiting resolution'}</span>
-                                </div>
-                                <p>{entry.reason}</p>
-                                {entry.new_assignee && (
-                                    <div className="withdrawal-history-destination">
-                                        <Forward aria-hidden="true" /> New responsible officer: <strong>{entry.new_assignee}</strong>
-                                    </div>
-                                )}
-                                {entry.resolution_note && <small>Remarks: {entry.resolution_note}</small>}
-                                {entry.comments && <small>Additional context: {entry.comments}</small>}
-                                <time>
-                                    Withdrawn by {entry.withdrawn_by} · {entry.withdrawn_at}
-                                </time>
-                            </li>
-                        ))}
-                    </ol>
-                </section>
-            )}
-
-            {task.pending_submission && (
-                <section className="card pending-review-card">
-                    <div>
-                        <span>Pending review</span>
-                        <strong>
-                            {task.pending_submission.submitted_by}
-                            {task.pending_submission.submitted_by_title ? `, ${task.pending_submission.submitted_by_title}` : ''} ·{' '}
-                            {task.pending_submission.submitted_at}
-                        </strong>
-                        <p>{task.pending_submission.note}</p>
-                    </div>
-                    {task.can_review && (
-                        <button type="button" className="btn btn-primary" onClick={() => setAction('review')}>
-                            <UserCheck aria-hidden="true" /> Review submission
-                        </button>
-                    )}
-                </section>
-            )}
-
-            <div className="workflow-actions">
-                {task.can_delegate && (
-                    <button type="button" className="btn btn-primary" onClick={() => setAction('delegate')}>
-                        <Network aria-hidden="true" /> Delegate onward
-                    </button>
-                )}
-                {task.can_submit && (
-                    <button type="button" className="btn btn-primary" onClick={() => setAction('submit')}>
-                        <Check aria-hidden="true" /> Submit work upward
-                    </button>
-                )}
-                {task.can_reassign && (
-                    <button type="button" className="btn btn-ghost" onClick={() => setAction('reassign')}>
-                        <UserRound aria-hidden="true" /> Reassign current step
-                    </button>
-                )}
-                {task.can_unassign && (
-                    <button type="button" className="btn btn-ghost danger-button" onClick={() => setAction('unassign')}>
-                        <UserMinus aria-hidden="true" /> Unassign task
-                    </button>
-                )}
-            </div>
-
-            {task.review_history.length > 0 && (
-                <section className="card" style={{ padding: 18 }}>
-                    <div className="section-title">Review and approval history</div>
-                    <Timeline>
-                        {task.review_history.map((review) => (
-                            <TimelineItem
-                                key={review.id}
-                                text={
-                                    <>
-                                        <strong>
-                                            {review.decision} — {review.reviewer}
-                                            {review.reviewer_title ? `, ${review.reviewer_title}` : ''}
-                                        </strong>
-                                        <div>{review.comments}</div>
-                                    </>
-                                }
-                                meta={review.when_label}
-                            />
-                        ))}
-                    </Timeline>
-                </section>
-            )}
-
-            {action === 'delegate' && <DelegateModal task={task} onClose={() => setAction(null)} />}
-            {action === 'submit' && <SubmitModal task={task} onClose={() => setAction(null)} />}
-            {action === 'review' && task.pending_submission && (
-                <ReviewModal task={task} submissionId={task.pending_submission.id} onClose={() => setAction(null)} />
-            )}
-            {action === 'reassign' && <ReassignModal task={task} onClose={() => setAction(null)} />}
-            {action === 'unassign' && <UnassignModal task={task} onClose={() => setAction(null)} />}
-        </div>
-    );
-}
-
 function DelegateModal({ task, onClose }: { task: TaskDetail; onClose: () => void }) {
     const [officers, setOfficers] = useState<StaffOfficer[]>([]);
     const form = useForm({ recipient_user_ids: [] as number[], instructions: '', due_at: '', is_direct: false as boolean });
@@ -1287,6 +1138,15 @@ function ReviewModal({ task, submissionId, onClose }: { task: TaskDetail; submis
             }
         >
             <FormErrorSummary errors={form.errors} />
+            {task.pending_submission && (
+                <div className="task-next-pending">
+                    <strong>What was submitted</strong>
+                    <span>
+                        {task.pending_submission.submitted_by} · {task.pending_submission.submitted_at}
+                    </span>
+                    {task.pending_submission.note && <p>{task.pending_submission.note}</p>}
+                </div>
+            )}
             <div className="field">
                 <label htmlFor="review-decision">Decision *</label>
                 <select id="review-decision" value={form.data.decision} onChange={(e) => form.setData('decision', e.target.value)}>

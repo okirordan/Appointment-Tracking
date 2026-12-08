@@ -149,6 +149,8 @@ export interface TaskHistoryItem {
     on_behalf_of_title: string | null;
     recorded_by?: string | null;
     when_label: string;
+    /** ISO time: orders the merged history timeline. */
+    at?: string | null;
 }
 
 export interface TaskAnnotation {
@@ -160,6 +162,7 @@ export interface TaskAnnotation {
     recipient_title: string | null;
     recorded_by?: string | null;
     when_label: string;
+    at?: string | null;
 }
 
 export interface TaskEvidence {
@@ -251,6 +254,7 @@ export interface TaskDetail extends TaskRow {
         resolution: string | null;
         new_assignee: string | null;
         resolution_note: string | null;
+        at?: string | null;
     }>;
     pending_submission: {
         id: number;
@@ -259,7 +263,15 @@ export interface TaskDetail extends TaskRow {
         submitted_by_title: string | null;
         submitted_at: string;
     } | null;
-    review_history: Array<{ id: number; decision: string; comments: string; reviewer: string; reviewer_title: string | null; when_label: string }>;
+    review_history: Array<{
+        id: number;
+        decision: string;
+        comments: string;
+        reviewer: string;
+        reviewer_title: string | null;
+        when_label: string;
+        at?: string | null;
+    }>;
     initial_instruction: string | null;
     division_name: string | null;
     workstream_name: string | null;

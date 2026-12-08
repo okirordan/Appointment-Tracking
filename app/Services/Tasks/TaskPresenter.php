@@ -181,6 +181,7 @@ class TaskPresenter
                 'previous_assignee' => $record->assigned_user_name_snapshot,
                 'withdrawn_by' => $record->unassigned_by_name_snapshot,
                 'withdrawn_at' => $this->dateTime($record->unassigned_at),
+                'at' => $record->unassigned_at?->toIso8601String(),
                 'reason' => $record->reason,
                 'comments' => $record->comments,
                 'resolution' => $record->resolution === null ? null : str($record->resolution)->replace('_', ' ')->title()->toString(),
@@ -201,6 +202,7 @@ class TaskPresenter
                 'reviewer' => $review->reviewer?->full_name ?? 'Former / unavailable user',
                 'reviewer_title' => $review->reviewer_title_snapshot ?? $review->reviewer?->title,
                 'when_label' => $this->dateTime($review->reviewed_at),
+                'at' => $review->reviewed_at?->toIso8601String(),
             ]))->sortByDesc('id')->values()->all(),
             'initial_instruction' => $task->initial_instruction,
             'division_name' => $task->division?->name,
@@ -246,6 +248,7 @@ class TaskPresenter
                     'on_behalf_of_title' => $h->on_behalf_of_title_snapshot,
                     'recorded_by' => $this->recordedBy($h),
                     'when_label' => $this->dateTime($h->created_at),
+                    'at' => $h->created_at?->toIso8601String(),
                 ])->values()->all(),
             // Oldest first (chronological), with the author's role captured
             // at the moment the annotation was written (CORR-003).
@@ -261,6 +264,7 @@ class TaskPresenter
                     'recipient_title' => $h->annotation_recipient_snapshot,
                     'recorded_by' => $this->recordedBy($h),
                     'when_label' => $this->dateTime($h->created_at),
+                    'at' => $h->created_at?->toIso8601String(),
                 ])->values()->all(),
             'evidence' => $task->evidence->map(fn ($e) => [
                 'id' => $e->id,
