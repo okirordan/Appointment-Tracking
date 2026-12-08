@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Mail\CrossDepartmentInteractionVisibility;
 use App\Services\Mail\MailAccessScope;
 use App\Services\Mail\MailboxScope;
+use App\Services\Performance\PerformanceAccess;
 use App\Services\Tasks\TaskScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -26,6 +27,7 @@ class ReportService
         private MailAccessScope $mailAccess,
         private MailboxScope $mailboxes,
         private CrossDepartmentInteractionVisibility $interactionVisibility,
+        private PerformanceAccess $access,
     ) {}
 
     /**
@@ -37,6 +39,11 @@ class ReportService
     public function query(User $viewer, array $filters = []): Builder
     {
         $query = $this->scope->query($viewer)->with(['department', 'assignedTo:id,full_name,title', 'workflowSteps.sender:id,full_name', 'workflowSteps.recipient:id,full_name']);
+
+        // Without oversight, a report covers only the viewer's own assignments.
+        if (! $this->access->canViewStaff($viewer)) {
+            $query->where('tasks.assigned_to_user_id', $viewer->id);
+        }
 
         if (($filters['from'] ?? '') !== '') {
             $query->whereDate('tasks.created_at', '>=', Carbon::parse($filters['from']));

@@ -29,6 +29,7 @@ use App\Services\DiagnosticRecorder;
 use App\Services\ImpersonationService;
 use App\Services\Mail\MailModePreferences;
 use App\Services\MailSearchReindexDispatcher;
+use App\Services\Performance\PerformanceAccess;
 use App\Services\SearchCache;
 use App\Services\WorkInterfaceService;
 use Illuminate\Auth\Events\Failed;
@@ -84,6 +85,12 @@ class AppServiceProvider extends ServiceProvider
                 ]);
             });
         }
+
+        // Reports: every signed-in person sees at least their own performance.
+        // Staff performance (Performance Monitor, the staff table and its
+        // export) is for oversight roles only; see PerformanceAccess.
+        Gate::define('reports.view', fn (User $user) => true);
+        Gate::define('performance.view-staff', fn (User $user) => app(PerformanceAccess::class)->canViewStaff($user));
 
         Gate::define('viewPulse', fn (User $user) => $user->role === Role::Sysadmin
             && $user->mayAuthenticate()

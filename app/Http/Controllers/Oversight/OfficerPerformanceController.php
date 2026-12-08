@@ -9,7 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Department;
 use App\Models\Division;
 use App\Models\User;
+use App\Services\Performance\PerformanceAccess;
 use App\Services\PerformanceService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -17,7 +19,10 @@ use Inertia\Response;
 
 class OfficerPerformanceController extends Controller
 {
-    public function __construct(private PerformanceService $performance) {}
+    public function __construct(
+        private PerformanceService $performance,
+        private PerformanceAccess $access,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -25,7 +30,10 @@ class OfficerPerformanceController extends Controller
         $term = $filters['q'];
         $searchApplied = mb_strlen($term) >= (int) config('ats.search.min_chars');
 
-        $query = $this->performance->visibleOfficers($request->user())
+        // Current staff inside the viewer's reporting scope (PerformanceAccess).
+        $query = $this->access->staff($request->user())
+            ->with(['department:id,name', 'division:id,name,department_id'])
+            ->where('active', true)
             ->whereIn('role', [Role::Officer->value, Role::Secretary->value, Role::Commissioner->value, Role::Clerk->value])
             ->when($filters['department'] !== '', fn ($query) => $query->where('department_id', (int) $filters['department']))
             ->when($filters['division'] !== '', fn ($query) => $query->where('division_id', (int) $filters['division']));
@@ -45,10 +53,7 @@ class OfficerPerformanceController extends Controller
             $filters,
         );
 
-        $rows = $query->orderBy('full_name')
-            ->limit(50)
-            ->get()
-            ->map(fn (User $officer) => $this->performance->metricsFor($officer, $filters))
+        $rows = collect($this->performance->metricsForMany($query->orderBy('full_name')->limit(50)->get(), $filters))
             ->filter(fn (array $metrics) => $searchApplied || $metrics['assigned'] > 0)
             ->values()
             ->all();
@@ -62,11 +67,15 @@ class OfficerPerformanceController extends Controller
         ]);
     }
 
-    public function show(Request $request, User $user): Response
+    public function show(Request $request, User $user): Response|RedirectResponse
     {
-        // View-only access, department-scoped; deactivated officers remain
-        // viewable so their historical record stays available (PERF-005).
-        abort_unless($this->performance->canViewOfficer($request->user(), $user), 403);
+        // View-only access within the viewer's reporting scope; deactivated
+        // officers remain viewable so their history stays available (PERF-005).
+        if (! $this->access->canViewOfficer($request->user(), $user)) {
+            return redirect()->route('performance.index')
+                ->with('error', 'That member of staff is outside your reporting scope.');
+        }
+        $user->loadMissing(['department:id,name', 'division:id,name,department_id']);
 
         $filters = $this->filters($request);
 
@@ -88,7 +97,7 @@ class OfficerPerformanceController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
-            'department' => ['nullable', 'integer', Rule::exists('departments', 'id')],
+            'department' => ['nullable', 'integer', Rule::exists('departments', 'id'), ...$this->withinScope($request->user())],
             'division' => [
                 'nullable',
                 'integer',
@@ -113,24 +122,32 @@ class OfficerPerformanceController extends Controller
         ];
     }
 
+    /**
+     * A department outside the viewer's scope is refused, so changing the URL
+     * can never widen what a Commissioner sees.
+     *
+     * @return list<mixed>
+     */
+    private function withinScope(User $viewer): array
+    {
+        $departments = $this->access->departmentIds($viewer);
+
+        return $departments === null ? [] : [Rule::in($departments)];
+    }
+
     /** @return array<string, mixed> */
     private function filterOptions(User $viewer): array
     {
+        $scope = $this->access->departmentIds($viewer);
         $departmentOptions = Department::query()
-            ->when(
-                in_array($viewer->role, [Role::Commissioner, Role::Secretary], true),
-                fn ($query) => $query->whereKey($viewer->department_id),
-            )
+            ->when($scope !== null, fn ($query) => $query->whereKey($scope))
             ->orderBy('name')
             ->get(['id', 'name', 'active']);
 
         return [
             'departmentOptions' => $departmentOptions,
             'divisionOptions' => Division::query()
-                ->when(
-                    in_array($viewer->role, [Role::Commissioner, Role::Secretary], true),
-                    fn ($query) => $query->where('department_id', $viewer->department_id),
-                )
+                ->when($scope !== null, fn ($query) => $query->whereIn('department_id', $scope))
                 ->with('department:id,name')
                 ->orderBy('name')
                 ->get(['id', 'department_id', 'name', 'active'])

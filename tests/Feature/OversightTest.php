@@ -131,13 +131,16 @@ class OversightTest extends TestCase
                 ->where('officers.0.full_name', 'Brenda Inside'));
     }
 
-    public function test_officer_cannot_access_lookup_or_reports()
+    public function test_officer_cannot_access_lookup_and_reports_cover_only_their_own_work()
     {
         $officer = User::factory()->role(Role::Officer)->create();
 
         $this->actingAs($officer)->get('/officer-lookup')->assertForbidden();
-        $this->actingAs($officer)->get('/reports')->assertForbidden();
-        $this->actingAs($officer)->get('/reports/export')->assertForbidden();
+        // Reports is their own My Performance page; the staff export is not offered.
+        $this->actingAs($officer)->get('/reports')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('performance.can_view_staff', false));
+        $this->actingAs($officer)->get('/reports/export')->assertOk();
+        $this->actingAs($officer)->get('/reports/staff-export?format=xlsx')->assertRedirect();
     }
 
     public function test_csv_export_escapes_formula_injection_and_is_audited()

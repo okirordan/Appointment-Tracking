@@ -7,8 +7,10 @@ use App\Models\MailRecord;
 use App\Models\NotificationPreference;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\DelegatedRecordingService;
 use App\Services\ImpersonationService;
 use App\Services\Mail\MailAccessScope;
+use App\Services\Mail\MailModePreferences;
 use App\Services\Mail\MailViewContext;
 use App\Services\NavigationService;
 use App\Services\WorkInterfaceService;
@@ -60,7 +62,7 @@ class HandleInertiaRequests extends Middleware
                 'helpdesk_url' => config('ats.support.helpdesk_url'),
             ],
             'mailMode' => Inertia::always(fn () => MailViewContext::mode($request)),
-            'modePreferences' => Inertia::always(fn () => app(\App\Services\Mail\MailModePreferences::class)->state($request)),
+            'modePreferences' => Inertia::always(fn () => app(MailModePreferences::class)->state($request)),
             // Basic-mode features this person can use; the header and home
             // page only offer these. eMemo is available to everyone.
             'basicFeatures' => fn () => $user === null ? null : [
@@ -68,12 +70,18 @@ class HandleInertiaRequests extends Middleware
                 'ememo' => true,
                 ...$this->registryShortcuts($user),
             ],
+            // Page abilities the frontend renders links, cards and buttons
+            // from; the routes enforce the same gates.
+            'can' => fn () => $user === null ? null : [
+                'viewReports' => $user->can('reports.view'),
+                'viewPerformance' => $user->can('performance.view-staff'),
+            ],
             'canSwitchMailMode' => fn () => $user !== null && (in_array($user->role, [Role::Secretary, Role::Ps], true) || $user->can('viewAny', MailRecord::class)),
             'impersonation' => Inertia::always(fn () => app(ImpersonationService::class)->banner($request)),
             // Delegated recording: who the delegate is acting for, and which
             // principals the signed-in officer may switch to.
-            'acting' => Inertia::always(fn () => $user === null ? null : app(\App\Services\DelegatedRecordingService::class)->banner($request)),
-            'actingPrincipals' => fn () => $user === null ? [] : app(\App\Services\DelegatedRecordingService::class)->principalOptions($request),
+            'acting' => Inertia::always(fn () => $user === null ? null : app(DelegatedRecordingService::class)->banner($request)),
+            'actingPrincipals' => fn () => $user === null ? [] : app(DelegatedRecordingService::class)->principalOptions($request),
             // Every user-derived prop is a closure so Inertia partial reloads
             // (searching, filtering, paginating) skip these queries outright.
             // The client already holds this data and never re-requests it, so
@@ -82,7 +90,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user === null ? null : $this->userPayload($user),
             ],
             'nav' => fn () => $user === null ? [] : $this->navigation->forUser($this->withRoles($user), $request),
-            'notifications' => function () use ($user, $request) {
+            'notifications' => function () use ($user) {
                 if ($user === null) {
                     return null;
                 }

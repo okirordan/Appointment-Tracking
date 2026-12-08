@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Http\Middleware\RedirectUnlessAllowed;
+use App\Models\Department;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -60,8 +62,8 @@ class ErrorHandlingTest extends TestCase
     {
         // Department scope is still enforced for Commissioners/Secretaries:
         // an out-of-department officer's detail is not returned.
-        $deptA = \App\Models\Department::factory()->create();
-        $deptB = \App\Models\Department::factory()->create();
+        $deptA = Department::factory()->create();
+        $deptB = Department::factory()->create();
         $commissioner = User::factory()->role(Role::Commissioner)->create(['department_id' => $deptA->id]);
         $outside = User::factory()->role(Role::Officer)->create(['department_id' => $deptB->id, 'full_name' => 'Outside Officer']);
 
@@ -81,12 +83,22 @@ class ErrorHandlingTest extends TestCase
         $officer = User::factory()->role(Role::Officer)->create();
         $target = User::factory()->role(Role::Officer)->create();
 
+        // A hidden page reached by URL sends the person back to their own
+        // landing page with a polite note, not an error screen.
         $response = $this->actingAs($officer)->get("/officer-performance/{$target->id}");
 
+        $response->assertRedirect(route('home'));
+        $response->assertSessionHas('error', RedirectUnlessAllowed::MESSAGE);
+
+        // Any other role check still renders the friendly in-app page, and
+        // never Spatie's "User does not have the right roles." wording.
+        $response = $this->actingAs($officer)->get('/executive/dashboard');
         $response->assertForbidden();
         $response->assertInertia(fn (Assert $page) => $page
             ->component('errors/error')
-            ->where('status', 403));
+            ->where('status', 403)
+            ->where('message', 'This page is not available for your account.'));
+        $response->assertDontSee('does not have the right roles');
     }
 
     public function test_missing_page_renders_friendly_404_page()

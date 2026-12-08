@@ -82,7 +82,9 @@ class IntegratedExtensionTest extends TestCase
                 ->count('departmentOptions', 1)
                 ->where('departmentOptions.0.id', $own->id));
 
-        $this->actingAs($commissioner)->get(route('performance.show', $otherOfficer))->assertForbidden();
+        $this->actingAs($commissioner)->get(route('performance.show', $otherOfficer))
+            ->assertRedirect(route('performance.index'))
+            ->assertSessionHas('error');
     }
 
     public function test_metrics_and_explanations_handle_minimum_sample_and_on_time_rate(): void

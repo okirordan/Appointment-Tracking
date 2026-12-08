@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\MailRecord;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class NavigationService
 {
@@ -55,6 +56,7 @@ class NavigationService
             Role::Clerk => [
                 ['key' => 'search', 'label' => 'Search Mail', 'icon' => 'search', 'route' => 'home', 'parameters' => ['type' => 'mail']],
                 ['key' => 'tasks', 'label' => 'Registry Tasks', 'icon' => 'clipboard-list', 'route' => 'tasks.index'],
+                ['key' => 'reports', 'label' => 'Reports', 'icon' => 'bar-chart-3', 'route' => 'reports.index'],
                 ['key' => 'mail', 'label' => 'Mails', 'icon' => 'mail', 'route' => 'mail.incoming.index'],
                 ['key' => 'filed', 'label' => 'Filed Correspondence', 'icon' => 'archive', 'route' => 'mail.filed.index'],
                 ['key' => 'correspondence', 'label' => 'Correspondence', 'icon' => 'mail', 'route' => 'correspondence.index'],
@@ -85,9 +87,25 @@ class NavigationService
                 ['key' => 'search', 'label' => 'Search Mail', 'icon' => 'search', 'route' => 'home', 'parameters' => ['type' => 'mail']],
                 ['key' => 'officer', 'label' => 'My Dashboard', 'icon' => 'user-circle', 'route' => 'officer.dashboard'],
                 ['key' => 'tasks', 'label' => 'My Tasks', 'icon' => 'clipboard-list', 'route' => 'tasks.index'],
+                ['key' => 'reports', 'label' => 'Reports', 'icon' => 'bar-chart-3', 'route' => 'reports.index'],
                 ['key' => 'correspondence', 'label' => 'Correspondence', 'icon' => 'mail', 'route' => 'correspondence.index'],
             ],
         };
+
+        // Reports and Performance Monitor follow the same gates as their
+        // routes, so the menu never offers a page that would turn the person
+        // away. Without oversight, Reports shows only their own record.
+        $gate = Gate::forUser($user);
+        $items = array_values(array_filter($items, fn (array $item) => match ($item['key']) {
+            'reports' => $gate->allows('reports.view'),
+            'performance' => $gate->allows('performance.view-staff'),
+            default => true,
+        }));
+        if (! $gate->allows('performance.view-staff')) {
+            $items = array_map(fn (array $item) => $item['key'] === 'reports'
+                ? [...$item, 'label' => 'My Performance']
+                : $item, $items);
+        }
 
         if ($user->can('admin.access') && $user->role !== Role::Sysadmin) {
             array_splice($items, 1, 0, [

@@ -8,12 +8,14 @@ use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\ImportController;
 use App\Http\Controllers\Admin\OrganizationStructureController;
 use App\Http\Controllers\Admin\PasswordManagementController;
+use App\Http\Controllers\Admin\PrincipalDelegateController;
 use App\Http\Controllers\Admin\RecipientAliasController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SharedTitleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AnnotationTitleController;
+use App\Http\Controllers\Auth\ActingForController;
 use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\SecurityController;
 use App\Http\Controllers\Auth\WorkModeController;
@@ -22,16 +24,19 @@ use App\Http\Controllers\Dashboards\DepartmentDashboardController;
 use App\Http\Controllers\Dashboards\ExecutiveDashboardController;
 use App\Http\Controllers\Dashboards\OfficerDashboardController;
 use App\Http\Controllers\Dashboards\SecretaryOfficeDashboardController;
+use App\Http\Controllers\EMemoController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LoginPhotoController;
 use App\Http\Controllers\Mail\CorrespondenceAttachmentController;
-use App\Http\Controllers\Mail\CorrespondenceOfficeController;
 use App\Http\Controllers\Mail\CorrespondenceFilingController;
+use App\Http\Controllers\Mail\CorrespondenceOfficeController;
 use App\Http\Controllers\Mail\CorrespondencePrintController;
 use App\Http\Controllers\Mail\CorrespondenceRecipientController;
 use App\Http\Controllers\Mail\CorrespondenceUpdateController;
 use App\Http\Controllers\Mail\MailAssignmentController;
 use App\Http\Controllers\Mail\MailAttachmentController;
 use App\Http\Controllers\Mail\MailDuplicateSearchController;
+use App\Http\Controllers\Mail\MailModePreferenceController;
 use App\Http\Controllers\Mail\MailNamedOfficerController;
 use App\Http\Controllers\Mail\MailRecipientSearchController;
 use App\Http\Controllers\Mail\MailRecordController;
@@ -58,24 +63,24 @@ Route::redirect('/', '/home');
 // credentials when installing the app. Served from config/pwa.php.
 Route::get('manifest.webmanifest', PwaManifestController::class)->name('pwa.manifest');
 // Public: the sign-in page shows it before anyone is signed in.
-Route::get('branding/login-photo', \App\Http\Controllers\LoginPhotoController::class)->name('branding.login-photo');
+Route::get('branding/login-photo', LoginPhotoController::class)->name('branding.login-photo');
 
 Route::middleware('auth')->group(function () {
     Route::post('impersonation/return', [ImpersonationController::class, 'destroy'])->name('impersonation.stop')->block();
     Route::post('admin/users/{user}/impersonate', [ImpersonationController::class, 'store'])->name('admin.users.impersonate')->block();
     Route::get('home', HomeController::class)->name('home');
     // Delegated recording: a delegate switches to acting for a principal.
-    Route::post('acting-for/stop', [\App\Http\Controllers\Auth\ActingForController::class, 'destroy'])->name('acting-for.stop')->block();
-    Route::post('acting-for/{principal}', [\App\Http\Controllers\Auth\ActingForController::class, 'store'])->name('acting-for.start')->block();
+    Route::post('acting-for/stop', [ActingForController::class, 'destroy'])->name('acting-for.stop')->block();
+    Route::post('acting-for/{principal}', [ActingForController::class, 'store'])->name('acting-for.start')->block();
     Route::post('work-mode', WorkModeController::class)->name('work-mode.update');
-    Route::get('mode-preferences', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'show'])->name('mode-preferences.show');
-    Route::put('mode-preferences', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'update'])->name('mode-preferences.update')->block();
-    Route::post('mode-preferences/choose', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'choose'])->name('mode-preferences.choose')->block();
-    Route::post('mode-preferences/tip', [\App\Http\Controllers\Mail\MailModePreferenceController::class, 'claimTip'])->name('mode-preferences.tip')->block();
+    Route::get('mode-preferences', [MailModePreferenceController::class, 'show'])->name('mode-preferences.show');
+    Route::put('mode-preferences', [MailModePreferenceController::class, 'update'])->name('mode-preferences.update')->block();
+    Route::post('mode-preferences/choose', [MailModePreferenceController::class, 'choose'])->name('mode-preferences.choose')->block();
+    Route::post('mode-preferences/tip', [MailModePreferenceController::class, 'claimTip'])->name('mode-preferences.tip')->block();
     // eMemo: "Coming soon" placeholders linked from the Basic-mode navigation.
-    Route::get('ememo/create', [\App\Http\Controllers\EMemoController::class, 'create'])->name('ememo.create');
-    Route::get('ememo/dashboard', [\App\Http\Controllers\EMemoController::class, 'dashboard'])->name('ememo.dashboard');
-    Route::get('ememo/inbox', [\App\Http\Controllers\EMemoController::class, 'inbox'])->name('ememo.inbox');
+    Route::get('ememo/create', [EMemoController::class, 'create'])->name('ememo.create');
+    Route::get('ememo/dashboard', [EMemoController::class, 'dashboard'])->name('ememo.dashboard');
+    Route::get('ememo/inbox', [EMemoController::class, 'inbox'])->name('ememo.inbox');
     Route::get('annotation-titles', [AnnotationTitleController::class, 'index'])->name('annotation-titles.index');
     Route::post('annotation-titles', [AnnotationTitleController::class, 'store'])->name('annotation-titles.store');
 
@@ -174,9 +179,9 @@ Route::middleware('auth')->group(function () {
         Route::post('users/{user}/reset-password', [PasswordManagementController::class, 'reset'])->name('users.reset-password');
         Route::post('users/{user}/toggle-lock', [PasswordManagementController::class, 'toggleLock'])->name('users.toggle-lock');
         Route::post('users/{user}/force-change', [PasswordManagementController::class, 'forceChange'])->name('users.force-change');
-        Route::post('users/{user}/delegates', [\App\Http\Controllers\Admin\PrincipalDelegateController::class, 'store'])->name('users.delegates.store');
-        Route::post('principal-delegates/{delegate}/deactivate', [\App\Http\Controllers\Admin\PrincipalDelegateController::class, 'deactivate'])->name('principal-delegates.deactivate');
-        Route::post('principal-delegates/{delegate}/reactivate', [\App\Http\Controllers\Admin\PrincipalDelegateController::class, 'reactivate'])->name('principal-delegates.reactivate');
+        Route::post('users/{user}/delegates', [PrincipalDelegateController::class, 'store'])->name('users.delegates.store');
+        Route::post('principal-delegates/{delegate}/deactivate', [PrincipalDelegateController::class, 'deactivate'])->name('principal-delegates.deactivate');
+        Route::post('principal-delegates/{delegate}/reactivate', [PrincipalDelegateController::class, 'reactivate'])->name('principal-delegates.reactivate');
 
         Route::get('roles', [RoleController::class, 'index'])->name('roles.index');
         Route::post('roles', [RoleController::class, 'store'])->name('roles.store');
@@ -250,7 +255,9 @@ Route::middleware('auth')->group(function () {
         Route::get('officer-lookup', OfficerLookupController::class)->name('lookup.index');
     });
 
-    Route::middleware('role:sysadmin|ps|commissioner|secretary')->group(function () {
+    // Staff performance: oversight roles only (PerformanceAccess). Anyone
+    // else reaching the URL is sent back to their dashboard, not an error.
+    Route::middleware('allowed:performance.view-staff')->group(function () {
         Route::get('officer-performance', [OfficerPerformanceController::class, 'index'])->name('performance.index');
         Route::get('officer-performance/{user}', [OfficerPerformanceController::class, 'show'])->name('performance.show');
     });
@@ -259,9 +266,14 @@ Route::middleware('auth')->group(function () {
     // controller derives its task IDs exclusively through TaskScope.
     Route::get('correspondence', CorrespondenceController::class)->middleware('interface:officer')->name('correspondence.index');
 
-    Route::middleware('role:sysadmin|ps|commissioner|secretary')->group(function () {
+    // Reports: everyone sees their own performance; the data inside is
+    // scoped per viewer by PerformanceAccess and TaskScope.
+    Route::middleware('allowed:reports.view')->group(function () {
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
         Route::get('reports/export', [ReportController::class, 'export'])->name('reports.export');
+    });
+    Route::middleware('allowed:performance.view-staff')->group(function () {
+        Route::get('reports/staff-export', [ReportController::class, 'staffExport'])->name('reports.staff-export');
     });
 });
 

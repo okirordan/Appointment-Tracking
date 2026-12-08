@@ -177,6 +177,7 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
     const url = useMailUrl();
     const { url: currentUrl, props: shared } = usePage<SharedData>();
     const canViewMail = shared.basicFeatures?.mail !== false;
+    const canViewPerformance = shared.can?.viewPerformance ?? false;
     const firstName = shared.auth?.user?.first_name || shared.auth?.user?.full_name;
     const [today] = useState(() => new Date());
     const greeting = greetingFor(today);
@@ -491,13 +492,27 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
                             </Link>
                         ))}
                         {results.officers?.map((officer) => (
-                            <Link key={officer.id} href={route('performance.show', officer.id)}>
+                            <Link
+                                key={officer.id}
+                                href={
+                                    canViewPerformance
+                                        ? route('performance.show', officer.id)
+                                        : route('lookup.index', { q: officer.full_name, officer: officer.id })
+                                }
+                            >
                                 <strong>{officer.full_name}</strong>
                                 <span>Officer · {officer.title}</span>
                             </Link>
                         ))}
                         {results.divisions?.map((division) => (
-                            <Link key={division.id} href={route('performance.index', { department: division.department_id, division: division.id })}>
+                            <Link
+                                key={division.id}
+                                href={
+                                    canViewPerformance
+                                        ? route('performance.index', { department: division.department_id, division: division.id })
+                                        : route('tasks.index', { department: division.department_id })
+                                }
+                            >
                                 <strong>{division.name}</strong>
                                 <span>Division</span>
                             </Link>

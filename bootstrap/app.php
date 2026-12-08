@@ -5,10 +5,11 @@ use App\Http\Middleware\GuardDelegatedRecording;
 use App\Http\Middleware\GuardImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordRequestActivity;
+use App\Http\Middleware\RedirectUnlessAllowed;
 use App\Http\Middleware\RequireCapability;
 use App\Http\Middleware\RequirePasswordChange;
-use App\Http\Middleware\SelectWorkInterface;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SelectWorkInterface;
 use App\Services\DiagnosticRecorder;
 use App\Services\ImpersonationService;
 use Illuminate\Foundation\Application;
@@ -17,6 +18,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'capability' => RequireCapability::class,
             'password.change' => RequirePasswordChange::class,
             'interface' => SelectWorkInterface::class,
+            'allowed' => RedirectUnlessAllowed::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
@@ -75,9 +78,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 // end users and may be shown. Anything else — 404s carry
                 // internal model names, 500s carry traces — falls back to the
                 // generic copy so internals are never exposed.
-                $message = $exception instanceof HttpExceptionInterface && $status === 403
-                    ? $exception->getMessage()
-                    : null;
+                // Spatie's role/permission messages ("User does not have the
+                // right roles.") are developer wording, never shown as such.
+                $message = match (true) {
+                    $exception instanceof UnauthorizedException => 'This page is not available for your account.',
+                    $exception instanceof HttpExceptionInterface && $status === 403 => $exception->getMessage(),
+                    default => null,
+                };
 
                 return Inertia::render('errors/error', [
                     'status' => $status,

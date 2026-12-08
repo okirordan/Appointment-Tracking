@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Enums\TaskStatus;
 use App\Models\CorrespondenceAccessGrant;
+use App\Models\Department;
 use App\Models\MailRecord;
 use App\Models\SecretaryOfficeAttachment;
 use App\Models\Task;
@@ -64,8 +65,9 @@ class HomeTest extends TestCase
             ->get('/home?mode=full')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->count('nav', 5)
-                ->where('nav.4.label', 'Filed Correspondence'));
+                ->count('nav', 6)
+                ->where('nav.2.label', 'My Performance')
+                ->where('nav.5.label', 'Filed Correspondence'));
     }
 
     public function test_officer_navigation_is_limited_to_officer_pages()
@@ -77,15 +79,17 @@ class HomeTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('home')
-                ->count('nav', 4)
+                ->count('nav', 5)
                 ->where('nav.0.label', 'Search Mail')
                 ->where('nav.2.label', 'My Tasks')
-                ->where('nav.3.label', 'Correspondence'));
+                ->where('nav.3.label', 'My Performance')
+                ->where('nav.4.label', 'Correspondence'));
     }
 
     public function test_department_leadership_navigation_consolidates_correspondence_under_department_work(): void
     {
-        $user = User::factory()->role(Role::Commissioner)->create();
+        // A Commissioner with a department oversees it, so Performance Monitor shows.
+        $user = User::factory()->role(Role::Commissioner)->create(['department_id' => Department::factory()->create()->id]);
 
         $this->actingAs($user)
             ->get(route('correspondence.index'))
@@ -299,13 +303,14 @@ class HomeTest extends TestCase
 
         $this->actingAs($user)->get('/home?mode=full')->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->count('nav', 6)
+                // Secretaries see their own performance only: no Performance Monitor.
+                ->count('nav', 5)
                 ->where('nav.0.label', 'Department Work')
                 ->where('nav.1.label', 'Mails')
                 ->where('nav.2.label', 'Search Mail')
                 ->where('nav.2.href', route('home', ['type' => 'mail']))
-                ->where('nav.3.label', 'Reports')
-                ->where('nav.5.label', 'Filed Correspondence'));
+                ->where('nav.3.label', 'My Performance')
+                ->where('nav.4.label', 'Filed Correspondence'));
 
         $this->actingAs($user)
             ->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion(), 'X-Inertia-Partial-Component' => 'home', 'X-Inertia-Partial-Data' => 'mailStats'])

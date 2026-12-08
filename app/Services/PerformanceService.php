@@ -10,6 +10,7 @@ use App\Services\Tasks\TaskPresenter;
 use App\Services\Tasks\TaskScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 
 class PerformanceService
 {
@@ -27,32 +28,82 @@ class PerformanceService
     {
         $query = Task::where('assigned_to_user_id', $officer->id);
         $this->applyTaskFilters($query, $filters);
-        $tasks = $query->get();
 
+        return $this->metricsFromTasks($officer, $query->get(self::METRIC_COLUMNS));
+    }
+
+    /**
+     * {@see metricsFor()} for many people with a single task query.
+     *
+     * @param  SupportCollection<int, User>  $officers
+     * @return list<array<string, mixed>>
+     */
+    public function metricsForMany(SupportCollection $officers, array $filters = []): array
+    {
+        if ($officers->isEmpty()) {
+            return [];
+        }
+
+        $query = Task::query()->whereIn('assigned_to_user_id', $officers->map->getKey()->all());
+        $this->applyTaskFilters($query, $filters);
+        $tasks = $query->get(self::METRIC_COLUMNS)->groupBy('assigned_to_user_id');
+
+        return $officers
+            ->map(fn (User $officer) => $this->metricsFromTasks($officer, $tasks->get($officer->id, collect())))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Totals for a set of tasks (PRD §12.17). A completed task with no due
+     * date counts as on time: it cannot have been late.
+     *
+     * @param  SupportCollection<int, Task>  $tasks
+     * @return array{assigned: int, completed: int, completed_on_time: int, in_progress: int, overdue: int, average_progress: int, on_time_rate: int|null, average_days_to_complete: float|null}
+     */
+    public function aggregate(SupportCollection $tasks): array
+    {
         $assigned = $tasks->count();
-        $completed = $tasks->where('workflow_status', TaskStatus::Completed);
-        $active = $tasks->filter(fn (Task $task) => ! $task->workflow_status->isClosed());
-        $overdue = $tasks->filter(fn (Task $task) => $task->overdue);
-
+        $completed = $tasks->filter(fn (Task $task) => $task->workflow_status === TaskStatus::Completed);
         $onTime = $completed->filter(fn (Task $task) => $task->due_date === null
             || ($task->completed_at !== null && $task->completed_at->lte($task->due_date->endOfDay())));
+        $durations = $completed
+            ->filter(fn (Task $task) => $task->completed_at !== null && $task->created_at !== null)
+            ->map(fn (Task $task) => abs($task->completed_at->getTimestamp() - $task->created_at->getTimestamp()) / 86400);
 
+        return [
+            'assigned' => $assigned,
+            'completed' => $completed->count(),
+            'completed_on_time' => $onTime->count(),
+            'in_progress' => $tasks->filter(fn (Task $task) => ! $task->workflow_status->isClosed())->count(),
+            'overdue' => $tasks->filter(fn (Task $task) => $task->overdue)->count(),
+            'average_progress' => $assigned === 0 ? 0 : (int) round((float) $tasks->avg('progress_percent')),
+            'on_time_rate' => $completed->isEmpty() ? null : (int) round($onTime->count() / $completed->count() * 100),
+            'average_days_to_complete' => $durations->isEmpty() ? null : round((float) $durations->avg(), 1),
+        ];
+    }
+
+    /**
+     * @param  SupportCollection<int, Task>  $tasks
+     * @return array<string, mixed>
+     */
+    private function metricsFromTasks(User $officer, SupportCollection $tasks): array
+    {
         return [
             'id' => $officer->id,
             'full_name' => $officer->full_name,
             'title' => $officer->title,
+            'active' => (bool) $officer->active,
             'department_id' => $officer->department_id,
             'department_name' => $officer->department?->name ?? 'Central / Office of the PS',
             'division_id' => $officer->division_id,
             'division_name' => $officer->division?->name ?? 'No division assigned',
-            'assigned' => $assigned,
-            'completed' => $completed->count(),
-            'in_progress' => $active->count(),
-            'overdue' => $overdue->count(),
-            'average_progress' => $assigned === 0 ? 0 : (int) round($tasks->avg('progress_percent')),
-            'on_time_rate' => $completed->count() === 0 ? null : (int) round($onTime->count() / $completed->count() * 100),
+            ...$this->aggregate($tasks),
         ];
     }
+
+    /** Columns the metrics read: keeps ministry-wide queries narrow. */
+    public const METRIC_COLUMNS = ['id', 'assigned_to_user_id', 'workflow_status', 'due_date', 'completed_at', 'created_at', 'progress_percent', 'priority'];
 
     /**
      * Completion summaries for every officer in the current filtered scope.

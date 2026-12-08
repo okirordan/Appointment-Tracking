@@ -16164,3 +16164,82 @@ body :is(label, small, .field-help, .field-label, .caption, .eyebrow, .stat-labe
 .annotation-title-create button:hover {
     background: var(--button-primary-hover);
 }
+
+/* Reports: performance summary, My Performance and the staff table. */
+.perf-scope-label {
+    color: var(--label);
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.perf-me-card,
+.perf-staff-card {
+    margin-bottom: 24px;
+}
+
+.perf-me-card .report-stat-grid {
+    margin-bottom: 0;
+}
+
+.perf-staff-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.perf-idle-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--label);
+    font-size: 13px;
+}
+
+.perf-staff-table th.num,
+.perf-staff-table td.num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.perf-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+
+.perf-sort svg {
+    width: 14px;
+    height: 14px;
+}
+
+.perf-sort:focus-visible {
+    outline: 2px solid var(--pri);
+    outline-offset: 2px;
+}
+
+.perf-staff-title {
+    color: var(--label);
+    font-size: 12px;
+}
+
+.perf-inactive {
+    margin-left: 8px;
+}
+
+.perf-overdue {
+    color: var(--err);
+    font-weight: 600;
+}
+
+.perf-detail {
+    padding: 4px 10px;
+    font-size: 13px;
+}

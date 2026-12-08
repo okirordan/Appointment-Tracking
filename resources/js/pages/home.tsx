@@ -177,7 +177,10 @@ function Group({ title, icon, action, children }: { title: string; icon: ReactNo
 }
 
 export default function Home({ q, type, results }: Props) {
-    const { auth } = usePage<SharedData>().props;
+    const { can } = usePage<SharedData>().props;
+    // Performance Monitor links only for people who may open it; others go
+    // to the task list or Officer Lookup instead.
+    const canViewPerformance = can?.viewPerformance ?? false;
     const [term, setTerm] = useState(q);
     const [selectedType, setSelectedType] = useState<ResultType>(type);
     const [searching, setSearching] = useState(false);
@@ -476,9 +479,9 @@ export default function Home({ q, type, results }: Props) {
                                     className="search-result"
                                     key={item.id}
                                     href={
-                                        auth.user!.role === 'clerk'
-                                            ? route('tasks.index', { department: item.id })
-                                            : route('performance.index', { department: item.id })
+                                        canViewPerformance
+                                            ? route('performance.index', { department: item.id })
+                                            : route('tasks.index', { department: item.id })
                                     }
                                 >
                                     <div>
@@ -517,7 +520,11 @@ export default function Home({ q, type, results }: Props) {
                                 <Link
                                     className="search-result"
                                     key={item.id}
-                                    href={route('performance.index', { department: item.department_id, division: item.id })}
+                                    href={
+                                        canViewPerformance
+                                            ? route('performance.index', { department: item.department_id, division: item.id })
+                                            : route('tasks.index', { department: item.department_id })
+                                    }
                                 >
                                     <div>
                                         <span className="result-eyebrow">
@@ -557,9 +564,9 @@ export default function Home({ q, type, results }: Props) {
                                     className="search-result"
                                     key={item.id}
                                     href={
-                                        auth.user!.role === 'clerk'
-                                            ? route('lookup.index', { q: item.full_name, officer: item.id })
-                                            : route('performance.show', item.id)
+                                        canViewPerformance
+                                            ? route('performance.show', item.id)
+                                            : route('lookup.index', { q: item.full_name, officer: item.id })
                                     }
                                 >
                                     <div className="avatar">{item.initials}</div>

@@ -77,6 +77,13 @@ export interface SharedData {
         /** The "Log Incoming" button: only for people allowed to record mail. */
         logIncoming?: boolean;
     } | null;
+    /** Page abilities: links, cards and buttons render only when allowed. */
+    can?: {
+        /** Reports page (everyone: at least their own performance). */
+        viewReports: boolean;
+        /** Staff performance: Performance Monitor, staff table, drill-down (PS, Commissioners). */
+        viewPerformance: boolean;
+    } | null;
     /** Ministry branding from Settings, shown as the system name in headers. */
     branding?: {
         ministry_full_name: string;

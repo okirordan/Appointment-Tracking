@@ -133,7 +133,7 @@ class MultiRoleInterfaceTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('auth.user.can_switch_work_mode', false)
                 ->has('auth.user.interfaces', 0)
-                ->where('nav', fn ($nav) => collect($nav)->pluck('key')->values()->all() === ['search', 'officer', 'tasks', 'correspondence']));
+                ->where('nav', fn ($nav) => collect($nav)->pluck('key')->values()->all() === ['search', 'officer', 'tasks', 'reports', 'correspondence']));
         $this->assertNull($officer->refresh()->last_interface);
 
         $this->post('/logout');

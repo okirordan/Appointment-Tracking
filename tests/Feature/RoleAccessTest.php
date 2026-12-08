@@ -17,7 +17,6 @@ class RoleAccessTest extends TestCase
 
         $this->actingAs($officer)->get('/admin/dashboard')->assertForbidden();
         $this->actingAs($officer)->get('/admin/users')->assertForbidden();
-        $this->actingAs($officer)->get('/reports')->assertForbidden();
         $this->actingAs($officer)->get('/officer-lookup')->assertForbidden();
     }
 
@@ -29,12 +28,12 @@ class RoleAccessTest extends TestCase
         $this->actingAs($admin)->get('/admin/users')->assertOk();
     }
 
-    public function test_clerk_cannot_reach_reports_or_performance()
+    public function test_clerk_gets_only_their_own_report_and_no_performance_monitor()
     {
         $clerk = User::factory()->role(Role::Clerk)->create();
 
-        $this->actingAs($clerk)->get('/reports')->assertForbidden();
-        $this->actingAs($clerk)->get('/officer-performance')->assertForbidden();
+        $this->actingAs($clerk)->get('/reports')->assertOk();
+        $this->actingAs($clerk)->get('/officer-performance')->assertRedirect()->assertSessionHas('error');
         $this->actingAs($clerk)->get('/executive/dashboard')->assertForbidden();
     }
 
