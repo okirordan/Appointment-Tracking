@@ -71,7 +71,9 @@
     --radius-pill: 999px;
 
     /* Shared control colours and spacing, including accessible dark fills. */
-    --button-primary-bg: var(--pri);
+    /* Primary buttons use the ministry red in every theme (white text). */
+    --button-primary-bg: #a61b1b;
+    --button-primary-hover: #861515;
     --button-primary-fg: #ffffff;
     --button-danger-bg: var(--err);
     --button-danger-fg: #ffffff;
@@ -84,7 +86,7 @@
 }
 
 :root[data-theme='dark'] {
-    --button-primary-fg: #0f172a;
+    --button-primary-fg: #ffffff;
     --button-danger-fg: #0f172a;
     --pri: #6b96ff;
     --pri600: #4779e8;
@@ -119,7 +121,7 @@
 
 @media (prefers-color-scheme: dark) {
     :root[data-theme='system'] {
-        --button-primary-fg: #0f172a;
+        --button-primary-fg: #ffffff;
         --button-danger-fg: #0f172a;
         --pri: #6b96ff;
         --pri600: #4779e8;
@@ -16141,4 +16143,24 @@ body :is(label, small, .field-help, .field-label, .caption, .eyebrow, .stat-labe
 .login-wrap .login-form .btn-primary:focus-visible {
     outline: 2px solid var(--title);
     outline-offset: 2px;
+}
+
+/* Full mode: every primary button in the ministry red (was the base blue).
+   Components that painted buttons with --pri directly follow the same
+   token; badges, icons and switches keep their own colours. */
+.btn-primary:hover:not(:disabled) {
+    background: var(--button-primary-hover);
+}
+.google-search button,
+.pwa-btn-primary,
+.annotation-title-create button,
+.pagination-page.active {
+    border-color: var(--button-primary-bg);
+    background: var(--button-primary-bg);
+    color: var(--button-primary-fg);
+}
+.google-search button:hover,
+.pwa-btn-primary:hover,
+.annotation-title-create button:hover {
+    background: var(--button-primary-hover);
 }
