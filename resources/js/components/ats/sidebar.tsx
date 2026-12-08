@@ -1,4 +1,5 @@
 import AppIcon from '@/components/ats/app-icon';
+import InterfaceSwitcher from '@/components/ats/interface-switcher';
 import { LogOut } from '@/components/icons';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -49,6 +50,8 @@ export default function Sidebar({ open, collapsed, onClose }: SidebarProps) {
                     })}
                 </nav>
                 <div className="sidebar-foot">
+                    {/* Officer / Sys Admin switch, for people who hold both interfaces. */}
+                    <InterfaceSwitcher className="sidebar-interface-switcher" short onSwitch={onClose} />
                     <div className="who sidebar-profile-avatar" role="img" aria-label={`${user.full_name} profile`} title={user.full_name}>
                         <div className="avatar" aria-hidden="true">
                             {user.initials}

@@ -1,4 +1,3 @@
-import InterfaceSwitcher from '@/components/ats/interface-switcher';
 import NotificationBell from '@/components/ats/notification-bell';
 import ThemeSelector from '@/components/ats/theme-selector';
 import { BriefcaseBusiness, LockKeyhole, LogOut, Menu, Search, Settings2, ShieldCheck } from '@/components/icons';
@@ -95,7 +94,6 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                 />
             </div>
             <div className="tb-right">
-                <InterfaceSwitcher onSwitch={() => setUserMenuOpen(false)} />
                 <ThemeSelector compact />
                 <NotificationBell onOpen={() => setUserMenuOpen(false)} />
                 <div className="role-switch">

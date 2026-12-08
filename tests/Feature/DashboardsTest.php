@@ -188,6 +188,34 @@ class DashboardsTest extends TestCase
                 ->count('upcoming', 1));
     }
 
+    public function test_officer_dashboard_lists_own_assignments_tagged_for_the_filter_tabs()
+    {
+        $officer = User::factory()->role(Role::Officer)->create();
+        $supervisor = User::factory()->role(Role::Commissioner)->create();
+        $base = ['assigned_by_user_id' => $supervisor->id, 'assigned_to_user_id' => $officer->id];
+
+        $active = Task::factory()->create([...$base, 'due_date' => now()->addDays(5)->toDateString(), 'workflow_status' => TaskStatus::InProgress->value]);
+        $overdue = Task::factory()->create([...$base, 'due_date' => now()->subDays(2)->toDateString(), 'workflow_status' => TaskStatus::InProgress->value]);
+        $completed = Task::factory()->create([...$base, 'due_date' => now()->subDays(2)->toDateString(), 'workflow_status' => TaskStatus::Completed->value]);
+        Task::factory()->create([
+            'assigned_by_user_id' => $supervisor->id,
+            'assigned_to_user_id' => User::factory()->role(Role::Officer)->create()->id,
+        ]);
+
+        $this->actingAs($officer)->get('/my/dashboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('dashboards/officer')
+                ->count('assignments', 3)
+                ->where('assignments', function ($rows) use ($active, $overdue, $completed) {
+                    $states = collect($rows)->pluck('state', 'id');
+
+                    return $states[$active->id] === 'active'
+                        && $states[$overdue->id] === 'overdue'
+                        && $states[$completed->id] === 'completed';
+                }));
+    }
+
     public function test_admin_dashboard_reports_user_and_task_counts()
     {
         $admin = User::factory()->role(Role::Sysadmin)->create();

@@ -128,6 +128,22 @@ class DashboardService
                 ->get()
                 ->map(fn (Task $task) => $this->presenter->row($task))
                 ->all(),
+            // My assignments, most recently updated first, each tagged with
+            // the state the dashboard's filter tabs group by.
+            'assignments' => (clone $base)
+                ->with('department')
+                ->orderByDesc('updated_at')
+                ->limit(25)
+                ->get()
+                ->map(fn (Task $task) => [
+                    ...$this->presenter->row($task),
+                    'state' => match (true) {
+                        in_array($task->workflow_status, [TaskStatus::Completed, TaskStatus::Archived], true) => 'completed',
+                        $task->due_date !== null && $task->due_date->lt(today()) => 'overdue',
+                        default => 'active',
+                    },
+                ])
+                ->all(),
         ];
     }
 

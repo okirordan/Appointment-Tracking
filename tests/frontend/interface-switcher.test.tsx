@@ -42,3 +42,17 @@ describe('interface switcher', () => {
         expect(router.post).toHaveBeenCalledWith('/work-mode.update', { mode: 'administration' });
     });
 });
+
+describe('interface switcher short labels', () => {
+    it('shows Officer / Sys Admin while keeping the full names for assistive technology', () => {
+        page.props.auth.user.interfaces = [
+            { key: 'officer', label: 'Officer Workspace', href: '/my/dashboard', current: false },
+            { key: 'administration', label: 'System Admin Dashboard', href: '/admin/dashboard', current: true },
+        ];
+        render(<InterfaceSwitcher short />);
+
+        expect(screen.getByText('Officer')).toBeInTheDocument();
+        expect(screen.getByText('Sys Admin')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'System Admin Dashboard' })).toHaveAttribute('aria-current', 'true');
+    });
+});

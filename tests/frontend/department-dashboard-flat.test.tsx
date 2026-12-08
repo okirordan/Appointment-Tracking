@@ -80,7 +80,7 @@ describe('Role dashboard flat design', () => {
         expect(shell).toHaveAttribute('data-active', 'officer-dashboard');
         expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'My Dashboard' }).closest('.officer-basic-dashboard')).toBeInTheDocument();
-        expect(screen.getByText('Overdue').closest('.metric')).toHaveClass('is-warn');
+        expect(screen.getByRole('region', { name: 'My assignment summary' }).querySelector('[data-kpi="overdue"]')).toHaveClass('is-warn');
     });
 
     it('applies the flat register shell to the system administration dashboard', () => {

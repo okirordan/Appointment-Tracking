@@ -1,4 +1,5 @@
 import AppShell from '@/components/ats/app-shell';
+import TypeSpecimen from '@/components/ats/type-specimen';
 import FormErrorSummary from '@/components/ats/form-error-summary';
 import { AlertCircle, Check, MailCheck, Send, Server, Settings2, ShieldCheck } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
@@ -152,6 +153,7 @@ export default function Settings({ branding, emailConfiguration, purgeEnabled, m
                         <Check aria-hidden="true" />
                         Save Branding
                     </button>
+                    <TypeSpecimen systemTitle={brandingForm.data.system_title || 'Assignment Tracking System'} />
                 </form>
                 <form className="card email-configuration-card" onSubmit={saveEmail}>
                     <div className="email-configuration-heading">
