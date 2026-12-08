@@ -177,7 +177,7 @@ class SystemAdministratorMailIsolationTest extends TestCase
         $this->actingAs($ps)->get(route('admin.imports.template', ['entity' => 'incoming_mail']))->assertOk();
     }
 
-    public function test_system_administrator_switches_to_officer_mode_and_only_sees_assigned_correspondence(): void
+    public function test_system_administrator_switches_interface_and_only_sees_assigned_correspondence(): void
     {
         $admin = User::factory()->role(Role::Sysadmin)->create(['full_name' => 'Administrator Officer']);
         $ps = User::factory()->role(Role::Ps)->create();
@@ -190,7 +190,11 @@ class SystemAdministratorMailIsolationTest extends TestCase
                 ->where('auth.user.work_mode', 'administration')
                 ->where('nav', fn ($nav) => collect($nav)->pluck('key')->contains('admin')
                     && ! collect($nav)->pluck('key')->contains('tasks')));
-        $this->actingAs($admin)->get(route('correspondence.index'))->assertForbidden();
+        // Opening the correspondence feed is no longer blocked by the
+        // interface; it is scoped to the administrator's own assignments.
+        $this->actingAs($admin)->withSession(['work_mode' => 'administration'])->get(route('correspondence.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('auth.user.work_mode', 'officer')->has('items.data', 0));
 
         $this->actingAs($admin)->post(route('work-mode.update'), ['mode' => 'officer'])
             ->assertRedirect(route('officer.dashboard'));

@@ -7,7 +7,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RecordRequestActivity;
 use App\Http\Middleware\RequireCapability;
 use App\Http\Middleware\RequirePasswordChange;
-use App\Http\Middleware\RequireWorkMode;
+use App\Http\Middleware\SelectWorkInterface;
 use App\Http\Middleware\SecurityHeaders;
 use App\Services\DiagnosticRecorder;
 use App\Services\ImpersonationService;
@@ -45,7 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission' => PermissionMiddleware::class,
             'capability' => RequireCapability::class,
             'password.change' => RequirePasswordChange::class,
-            'work-mode' => RequireWorkMode::class,
+            'interface' => SelectWorkInterface::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

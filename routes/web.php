@@ -95,7 +95,7 @@ Route::middleware('auth')->group(function () {
     Route::post('notification-settings/permission-denied', [NotificationController::class, 'permissionDenied'])->name('notifications.permission-denied');
 
     // Tasks / assignments — server-side scoped per role.
-    Route::middleware('work-mode:officer')->group(function () {
+    Route::middleware('interface:officer')->group(function () {
         Route::get('tasks', [TaskController::class, 'index'])->name('tasks.index');
         Route::post('tasks', [TaskController::class, 'store'])->name('tasks.store');
         Route::post('workstreams', [WorkstreamController::class, 'store'])->name('workstreams.store');
@@ -114,7 +114,7 @@ Route::middleware('auth')->group(function () {
 
     // Direct correspondence, attachment, and update routes all enforce the
     // same office/department ownership policy in their controllers/requests.
-    Route::middleware('work-mode:officer')->group(function () {
+    Route::middleware('interface:officer')->group(function () {
         Route::get('mail/{mail}', [MailRecordController::class, 'show'])->name('mail.show');
         Route::get('mail/{mail}/print', CorrespondencePrintController::class)->name('mail.print');
         Route::get('mail-attachments/{attachment}/download', [MailAttachmentController::class, 'download'])->name('mail.attachments.download');
@@ -159,7 +159,7 @@ Route::middleware('auth')->group(function () {
         Route::post('mail/{mail}/reopen', [CorrespondenceFilingController::class, 'reopen'])->name('mail.reopen');
     });
 
-    Route::middleware(['capability:admin.access,sysadmin', 'work-mode:administration'])->prefix('admin')->name('admin.')->group(function () {
+    Route::middleware(['capability:admin.access,sysadmin', 'interface:administration'])->prefix('admin')->name('admin.')->group(function () {
         Route::get('dashboard', AdminDashboardController::class)->name('dashboard');
 
         Route::get('users', [UserController::class, 'index'])->name('users.index');
@@ -232,7 +232,7 @@ Route::middleware('auth')->group(function () {
         Route::get('dashboard', DepartmentDashboardController::class)->name('dashboard');
     });
 
-    Route::middleware(['role:officer|sysadmin', 'work-mode:officer'])->prefix('my')->name('officer.')->group(function () {
+    Route::middleware(['role:officer|sysadmin', 'interface:officer'])->prefix('my')->name('officer.')->group(function () {
         Route::get('dashboard', OfficerDashboardController::class)->name('dashboard');
     });
 
@@ -253,7 +253,7 @@ Route::middleware('auth')->group(function () {
 
     // Annotation feed is safe for every authenticated role because the
     // controller derives its task IDs exclusively through TaskScope.
-    Route::get('correspondence', CorrespondenceController::class)->middleware('work-mode:officer')->name('correspondence.index');
+    Route::get('correspondence', CorrespondenceController::class)->middleware('interface:officer')->name('correspondence.index');
 
     Route::middleware('role:sysadmin|ps|commissioner|secretary')->group(function () {
         Route::get('reports', [ReportController::class, 'index'])->name('reports.index');

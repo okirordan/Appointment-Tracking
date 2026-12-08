@@ -23,8 +23,20 @@ export interface AuthUser {
     } | null;
     force_password_change: boolean;
     two_factor_enabled: boolean;
-    work_mode: 'administration' | 'officer';
+    /** Current interface: navigation only, never an access check. */
+    work_mode: InterfaceKey;
     can_switch_work_mode: boolean;
+    /** Interfaces this user may switch between; empty for single-interface users. */
+    interfaces?: InterfaceOption[];
+}
+
+export type InterfaceKey = 'administration' | 'officer';
+
+export interface InterfaceOption {
+    key: InterfaceKey;
+    label: string;
+    href: string;
+    current: boolean;
 }
 
 export interface NavItemData {

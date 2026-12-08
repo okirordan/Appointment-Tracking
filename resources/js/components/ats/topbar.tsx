@@ -1,8 +1,9 @@
+import InterfaceSwitcher from '@/components/ats/interface-switcher';
 import NotificationBell from '@/components/ats/notification-bell';
 import ThemeSelector from '@/components/ats/theme-selector';
 import { BriefcaseBusiness, LockKeyhole, LogOut, Menu, Search, Settings2, ShieldCheck } from '@/components/icons';
 import MailModeSwitch from '@/pages/mail/mode';
-import type { SharedData } from '@/types';
+import type { InterfaceKey, SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -63,7 +64,8 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
         router.post(route('logout'));
     };
 
-    const switchWorkMode = (mode: 'administration' | 'officer') => {
+    const interfaces = user.interfaces ?? [];
+    const switchInterface = (mode: InterfaceKey) => {
         setUserMenuOpen(false);
         router.post(route('work-mode.update'), { mode });
     };
@@ -93,6 +95,7 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                 />
             </div>
             <div className="tb-right">
+                <InterfaceSwitcher onSwitch={() => setUserMenuOpen(false)} />
                 <ThemeSelector compact />
                 <NotificationBell onOpen={() => setUserMenuOpen(false)} />
                 <div className="role-switch">
@@ -121,24 +124,22 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                                     <span>{user.title ?? user.role_label}</span>
                                 </div>
                             </div>
-                            {user.can_switch_work_mode && (
+                            {interfaces.length > 1 && (
                                 <div className="profile-dropdown-section">
-                                    <span className="profile-section-label">Work mode</span>
-                                    <div className="work-mode-menu profile-work-mode" aria-label="Work mode">
-                                        <button
-                                            type="button"
-                                            className={user.work_mode === 'administration' ? 'active' : ''}
-                                            onClick={() => switchWorkMode('administration')}
-                                        >
-                                            <ShieldCheck aria-hidden="true" /> System Administration
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className={user.work_mode === 'officer' ? 'active' : ''}
-                                            onClick={() => switchWorkMode('officer')}
-                                        >
-                                            <BriefcaseBusiness aria-hidden="true" /> Officer Mode
-                                        </button>
+                                    <span className="profile-section-label">Interface</span>
+                                    <div className="work-mode-menu profile-work-mode" aria-label="Interface">
+                                        {interfaces.map((item) => (
+                                            <button
+                                                key={item.key}
+                                                type="button"
+                                                className={item.current ? 'active' : ''}
+                                                aria-current={item.current ? 'true' : undefined}
+                                                onClick={() => switchInterface(item.key)}
+                                            >
+                                                {item.key === 'administration' ? <ShieldCheck aria-hidden="true" /> : <BriefcaseBusiness aria-hidden="true" />}{' '}
+                                                {item.label}
+                                            </button>
+                                        ))}
                                     </div>
                                 </div>
                             )}

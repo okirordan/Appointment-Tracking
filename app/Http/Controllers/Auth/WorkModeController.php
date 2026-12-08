@@ -2,26 +2,30 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Services\WorkInterfaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
+/**
+ * One-click interface switcher for users with several interfaces (e.g. a
+ * System Administrator who also receives assignments). The session is kept;
+ * the choice is remembered for the next sign-in.
+ */
 class WorkModeController extends Controller
 {
-    public function __invoke(Request $request): RedirectResponse
+    public function __invoke(Request $request, WorkInterfaceService $interfaces): RedirectResponse
     {
-        abort_unless($request->user()?->role === Role::Sysadmin, 403);
+        $user = $request->user();
+        abort_unless($interfaces->hasMultiple($user), 403, 'You have only one interface available.');
 
         $validated = $request->validate([
-            'mode' => ['required', Rule::in(['administration', 'officer'])],
+            'mode' => ['required', Rule::in($interfaces->available($user))],
         ]);
 
-        $request->session()->put('work_mode', $validated['mode']);
+        $interfaces->select($request, $user, $validated['mode']);
 
-        return redirect()->route(
-            $validated['mode'] === 'administration' ? 'admin.dashboard' : 'officer.dashboard',
-        );
+        return redirect()->route($interfaces->dashboardRoute($validated['mode']));
     }
 }

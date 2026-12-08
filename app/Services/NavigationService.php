@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 
 class NavigationService
 {
+    public function __construct(private WorkInterfaceService $interfaces) {}
+
     /**
      * Role-driven sidebar navigation (PRD §9). Icons are lucide names the
      * frontend resolves; hrefs are generated from named routes so nav and
@@ -19,7 +21,7 @@ class NavigationService
     public function forUser(User $user, Request $request): array
     {
         $systemAdministratorOfficerMode = $user->role === Role::Sysadmin
-            && $request->session()->get('work_mode', 'administration') === 'officer';
+            && $this->interfaces->current($request, $user) === WorkInterfaceService::OFFICER;
 
         $items = match ($user->role) {
             Role::Sysadmin => $systemAdministratorOfficerMode ? [

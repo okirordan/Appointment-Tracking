@@ -10,6 +10,7 @@ use App\Services\ImpersonationService;
 use App\Services\Mail\MailAccessScope;
 use App\Services\Mail\MailViewContext;
 use App\Services\NavigationService;
+use App\Services\WorkInterfaceService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -85,14 +86,6 @@ class HandleInertiaRequests extends Middleware
                 $visibleNotifications->where(fn ($notification) => $notification
                     ->whereNull('related_mail_record_id')
                     ->orWhereIn('related_mail_record_id', $visibleMailIds));
-                if ($user->role === Role::Sysadmin
-                    && $request->session()->get('work_mode', 'administration') === 'administration') {
-                    $visibleNotifications
-                        ->whereNull('related_mail_record_id')
-                        ->where(fn ($query) => $query
-                            ->whereNull('related_task_id')
-                            ->orWhereDoesntHave('relatedTask.mailRecord'));
-                }
                 $items = (clone $visibleNotifications)->orderByDesc('created_at')->limit(20)->get();
 
                 return [
@@ -183,10 +176,11 @@ class HandleInertiaRequests extends Middleware
             'office_attachment' => $this->officeAttachment($user),
             'force_password_change' => $user->force_password_change,
             'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
-            'work_mode' => $user->role === Role::Sysadmin
-                ? request()->session()->get('work_mode', 'administration')
-                : 'officer',
-            'can_switch_work_mode' => $user->role === Role::Sysadmin,
+            // Current interface (navigation only, never an access check) and
+            // the interfaces this user may switch between in one click.
+            'work_mode' => app(WorkInterfaceService::class)->current(request(), $user),
+            'can_switch_work_mode' => app(WorkInterfaceService::class)->hasMultiple($user),
+            'interfaces' => app(WorkInterfaceService::class)->options(request(), $user),
         ];
     }
 

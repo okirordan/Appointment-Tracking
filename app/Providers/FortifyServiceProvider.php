@@ -24,6 +24,11 @@ class FortifyServiceProvider extends ServiceProvider
         // lifecycle routes. Register only the Fortify 2FA endpoints explicitly
         // in routes/auth.php so package route names cannot shadow them.
         Fortify::ignoreRoutes();
+
+        $this->app->singleton(
+            \Laravel\Fortify\Contracts\TwoFactorLoginResponse::class,
+            \App\Http\Responses\TwoFactorLoginResponse::class,
+        );
     }
 
     public function boot(): void

@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Auth;
 
-use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureAccountAccessIsCurrent;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Services\WorkInterfaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,13 +48,7 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerate();
         $request->session()->put(EnsureAccountAccessIsCurrent::SESSION_VERSION_KEY, $user->auth_session_version);
 
-        $landingRoute = \App\Services\Mail\MailViewContext::mode($request) === 'basic' ? 'home' : match ($user->role) {
-            Role::Commissioner => 'dept.dashboard',
-            Role::Secretary => 'secretary.dashboard',
-            default => 'home',
-        };
-
-        return redirect()->intended(route($landingRoute, absolute: false));
+        return redirect()->intended(route(app(WorkInterfaceService::class)->landingRoute($request, $user), absolute: false));
     }
 
     /**

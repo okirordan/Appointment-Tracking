@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\Role;
 use App\Models\MailRecord;
 use App\Models\NotificationPreference;
 use App\Models\PushSubscription;
@@ -181,13 +180,6 @@ class NotificationController extends Controller
             ->where(fn ($notification) => $notification
                 ->whereNull('related_mail_record_id')
                 ->orWhereIn('related_mail_record_id', $visibleMailIds));
-
-        if ($user->role === Role::Sysadmin && $request->session()->get('work_mode', 'administration') === 'administration') {
-            $query->whereNull('related_mail_record_id')
-                ->where(fn ($notification) => $notification
-                    ->whereNull('related_task_id')
-                    ->orWhereDoesntHave('relatedTask.mailRecord'));
-        }
 
         return $query;
     }

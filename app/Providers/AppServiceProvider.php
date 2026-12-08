@@ -30,6 +30,7 @@ use App\Services\ImpersonationService;
 use App\Services\Mail\MailModePreferences;
 use App\Services\MailSearchReindexDispatcher;
 use App\Services\SearchCache;
+use App\Services\WorkInterfaceService;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -87,8 +88,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('viewPulse', fn (User $user) => $user->role === Role::Sysadmin
             && $user->mayAuthenticate()
             && request()->hasSession()
-            && ! request()->session()->has(ImpersonationService::KEY)
-            && request()->session()->get('work_mode', 'administration') === 'administration');
+            && ! request()->session()->has(ImpersonationService::KEY));
 
         Pulse::user(fn ($user) => [
             'name' => 'User #'.$user->getAuthIdentifier(),
@@ -202,6 +202,7 @@ class AppServiceProvider extends ServiceProvider
                     'last_login_at' => now(),
                 ])->save();
                 app(MailModePreferences::class)->startLogin(request(), $event->user);
+                app(WorkInterfaceService::class)->restore(request(), $event->user);
             }
 
             app(AuditLogger::class)->log('login', 'Signed in', $event->user);

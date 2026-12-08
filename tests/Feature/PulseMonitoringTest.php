@@ -29,7 +29,7 @@ class PulseMonitoringTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_only_active_system_administrators_in_administration_mode_can_open_pulse(): void
+    public function test_only_active_system_administrators_can_open_pulse_in_either_interface(): void
     {
         $this->get('/pulse')->assertRedirect('/login');
 
@@ -40,7 +40,8 @@ class PulseMonitoringTest extends TestCase
 
         $admin = User::factory()->role(Role::Sysadmin)->create();
         $this->actingAs($admin)->get('/pulse')->assertOk()->assertSee('ats.assignment-operations');
-        $this->withSession(['work_mode' => 'officer'])->get('/pulse')->assertForbidden();
+        // The current interface is navigation only; it never removes access.
+        $this->withSession(['work_mode' => 'officer'])->get('/pulse')->assertOk();
         $this->withSession(['work_mode' => 'administration', ImpersonationService::KEY => 1])
             ->get('/pulse')->assertRedirect('/login');
     }
