@@ -2585,3 +2585,15 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* Officer Workspace pages (My Tasks, Correspondence) inside the Basic layout:
+   keep their inline filter rows instead of Basic's full-width form fields. */
+.mail-basic .workspace-basic .filters-bar .input,
+.mail-basic .workspace-basic .filters-bar .select {
+    width: auto;
+    flex: 0 1 190px;
+    min-width: 150px;
+}
+.mail-basic .workspace-basic .filters-bar .input {
+    flex: 1 1 240px;
+}

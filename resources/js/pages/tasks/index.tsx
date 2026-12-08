@@ -1,4 +1,4 @@
-import AppShell from '@/components/ats/app-shell';
+import WorkspaceShell from '@/components/ats/workspace-shell';
 import { OverdueTag, PriorityBadge, StatusBadge } from '@/components/ats/badges';
 import EmptyState from '@/components/ats/empty-state';
 import FormErrorSummary from '@/components/ats/form-error-summary';
@@ -91,7 +91,7 @@ export default function TasksIndex(props: Props) {
     };
 
     return (
-        <AppShell title={pageTitle} appearance="flat">
+        <WorkspaceShell title={pageTitle} active="tasks">
             <div className="government-flat task-flat-page">
                 <div className="page-hd">
                     <div>
@@ -166,7 +166,7 @@ export default function TasksIndex(props: Props) {
 
                 {showNewTask && <NewTaskModal label={newTaskLabel} priorityOptions={props.priorityOptions} onClose={() => setShowNewTask(false)} />}
             </div>
-        </AppShell>
+        </WorkspaceShell>
     );
 }
 

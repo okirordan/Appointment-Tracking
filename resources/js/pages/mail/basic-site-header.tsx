@@ -11,7 +11,7 @@ import { useMailUrl } from './mode';
 import { allowModeSwitch, modeTarget, rememberModeSwitch, useModePreferences } from './mode-preferences-api';
 import type { MailMode } from './navigation';
 
-export type BasicActivePage = 'home' | 'incoming' | 'outgoing' | 'ememo-create' | 'ememo-dashboard' | 'officer-dashboard';
+export type BasicActivePage = 'home' | 'incoming' | 'outgoing' | 'ememo-create' | 'ememo-dashboard' | 'officer-dashboard' | 'tasks' | 'correspondence';
 
 type MenuId = 'mails' | 'mode' | 'ememo' | 'work';
 

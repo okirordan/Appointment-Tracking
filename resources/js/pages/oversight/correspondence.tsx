@@ -1,4 +1,4 @@
-import AppShell from '@/components/ats/app-shell';
+import WorkspaceShell from '@/components/ats/workspace-shell';
 import EmptyState from '@/components/ats/empty-state';
 import { MailOriginCell, type MailProvenanceData } from '@/components/ats/mail-provenance';
 import Pagination, { type PaginationMeta } from '@/components/ats/pagination';
@@ -57,7 +57,7 @@ export default function Correspondence({ q, view, counts, items, mailFeatures }:
     };
 
     return (
-        <AppShell title="Correspondence" appearance="flat">
+        <WorkspaceShell title="Correspondence" active="correspondence">
             <div className="correspondence-page">
                 <div className="page-hd correspondence-inbox-heading">
                     <div>
@@ -181,6 +181,6 @@ export default function Correspondence({ q, view, counts, items, mailFeatures }:
                 )}
                 <Pagination meta={items.meta} only={['q', 'view', 'counts', 'items']} />
             </div>
-        </AppShell>
+        </WorkspaceShell>
     );
 }
