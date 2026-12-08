@@ -39,7 +39,7 @@ export default function AdminDashboard({ stats, roles = [], generated_at, recent
         <AppShell title="Admin Dashboard" appearance="flat">
             <div className="flat-dashboard admin-dashboard">
                 <PageHero
-                    illustration="org-tree"
+                    dashboard="admin"
                     title="Admin Dashboard"
                     subtitle={`System accounts, organizational structure and operational activity${generated_at ? ` · Figures as at ${generated_at}` : ''}`}
                 />

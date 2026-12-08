@@ -22,7 +22,7 @@ export default function DepartmentDashboard({ stats, overdue, recent, status_bre
         <AppShell title="Department Work" appearance="flat">
             <div className="flat-dashboard department-dashboard">
                 <PageHero
-                    illustration="filing-tray"
+                    dashboard="department"
                     title="Department Work"
                     subtitle={departmentName}
                     actions={

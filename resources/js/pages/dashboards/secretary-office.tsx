@@ -126,7 +126,7 @@ export default function SecretaryOfficeDashboard(props: Props) {
             <div className="secretary-flat-dashboard">
                 <PageHero
                     className="secretary-page-hero"
-                    illustration="office-exchange"
+                    dashboard="secretary-office"
                     kicker={
                         <>
                             <UserRoundCheck aria-hidden="true" />

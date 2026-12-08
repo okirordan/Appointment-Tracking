@@ -24,6 +24,12 @@ abstract class BrandingImage
     /** The named route that serves the image. */
     abstract protected function routeName(): string;
 
+    /** Extra route parameters, for images that come in several kinds. */
+    protected function routeParameters(): array
+    {
+        return [];
+    }
+
     public function path(): ?string
     {
         $path = Setting::value($this->settingKey());
@@ -36,7 +42,7 @@ abstract class BrandingImage
     {
         $path = $this->path();
 
-        return $path === null ? null : route($this->routeName(), ['v' => pathinfo($path, PATHINFO_FILENAME)]);
+        return $path === null ? null : route($this->routeName(), [...$this->routeParameters(), 'v' => pathinfo($path, PATHINFO_FILENAME)]);
     }
 
     /** Store a new image and delete the one it replaces. */

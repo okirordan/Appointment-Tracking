@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Services\AuditLogger;
+use App\Services\DashboardImage;
 use App\Services\EmailNotificationService;
 use App\Services\HeroImage;
 use App\Services\LoginPhoto;
@@ -36,6 +37,10 @@ class SettingsController extends Controller
             ],
             'loginPhotoUrl' => app(LoginPhoto::class)->url(),
             'heroImageUrl' => app(HeroImage::class)->url(),
+            'dashboardImages' => collect(DashboardImage::urls())
+                ->map(fn (?string $url, string $key) => ['key' => $key, 'label' => DashboardImage::DASHBOARDS[$key], 'url' => $url])
+                ->values()
+                ->all(),
             'purgeEnabled' => (bool) config('ats.allow_demo_purge'),
             'emailConfiguration' => $this->email->publicConfiguration(),
             'mailFeatures' => collect($this->mailFeatures->definitions())
@@ -99,6 +104,34 @@ class SettingsController extends Controller
         $this->audit->log('settings', 'Removed the home page hero image', $request->user(), 'Setting');
 
         return back()->with('success', 'Home page image removed.');
+    }
+
+    /** Upload or replace the picture in one dashboard's hero. */
+    public function updateDashboardImage(Request $request, string $dashboard): RedirectResponse
+    {
+        $image = DashboardImage::for($dashboard);
+        $request->validate([
+            // Raster formats only (no SVG); wide enough for the hero.
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=600,min_height=300'],
+        ], [
+            'image.dimensions' => 'The picture must be at least 600 × 300 pixels.',
+            'image.max' => 'The picture must be 5 MB or smaller.',
+        ]);
+
+        $path = $image->replace($request->file('image'));
+        $this->audit->log('settings', "Changed the {$image->label()} picture", $request->user(), 'Setting', null, ['dashboard' => $dashboard, 'path' => $path]);
+
+        return back()->with('success', "{$image->label()} picture updated.");
+    }
+
+    /** Remove a dashboard picture and return to the built-in drawing. */
+    public function destroyDashboardImage(Request $request, string $dashboard): RedirectResponse
+    {
+        $image = DashboardImage::for($dashboard);
+        $image->remove();
+        $this->audit->log('settings', "Removed the {$image->label()} picture", $request->user(), 'Setting', null, ['dashboard' => $dashboard]);
+
+        return back()->with('success', "{$image->label()} picture removed.");
     }
 
     public function updateMailFeatures(Request $request): RedirectResponse

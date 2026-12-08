@@ -60,7 +60,7 @@ export default function OfficerDashboard({ stats, upcoming, assignments = [] }: 
         <BasicSettingsShell title="My Dashboard" active="officer-dashboard">
             <div className="officer-basic-dashboard">
                 <PageHero
-                    illustration="envelope-checklist"
+                    dashboard="officer"
                     title="My Dashboard"
                     subtitle={`${user.title ?? user.role_label} · ${user.department?.name ?? 'Central / Office of the PS'}`}
                     actions={

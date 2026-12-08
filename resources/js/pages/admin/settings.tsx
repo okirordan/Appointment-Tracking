@@ -1,4 +1,5 @@
 import AppShell from '@/components/ats/app-shell';
+import DashboardImagesCard, { type DashboardImageSetting } from '@/components/ats/dashboard-images-card';
 import FormErrorSummary from '@/components/ats/form-error-summary';
 import HeroImageCard from '@/components/ats/hero-image-card';
 import LoginPhotoCard from '@/components/ats/login-photo-card';
@@ -29,10 +30,12 @@ interface Props {
     loginPhotoUrl: string | null;
     /** Current home page hero image, or null for the plain hero. */
     heroImageUrl: string | null;
+    /** Each dashboard hero's uploaded picture, or null for its built-in drawing. */
+    dashboardImages: DashboardImageSetting[];
     mailFeatures: Array<{ key: string; label: string; enabled: boolean }>;
 }
 
-export default function Settings({ branding, emailConfiguration, purgeEnabled, mailFeatures, loginPhotoUrl, heroImageUrl }: Props) {
+export default function Settings({ branding, emailConfiguration, purgeEnabled, mailFeatures, loginPhotoUrl, heroImageUrl, dashboardImages }: Props) {
     const brandingForm = useForm(branding);
     const emailForm = useForm({
         enabled: emailConfiguration.enabled,
@@ -163,6 +166,7 @@ export default function Settings({ branding, emailConfiguration, purgeEnabled, m
                 </form>
                 <LoginPhotoCard currentUrl={loginPhotoUrl} />
                 <HeroImageCard currentUrl={heroImageUrl} />
+                <DashboardImagesCard items={dashboardImages} />
                 <form className="card email-configuration-card" onSubmit={saveEmail}>
                     <div className="email-configuration-heading">
                         <span>

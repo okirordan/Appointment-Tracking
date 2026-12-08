@@ -19,6 +19,7 @@ use App\Http\Controllers\Auth\ActingForController;
 use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\SecurityController;
 use App\Http\Controllers\Auth\WorkModeController;
+use App\Http\Controllers\DashboardImageController;
 use App\Http\Controllers\Dashboards\AdminDashboardController;
 use App\Http\Controllers\Dashboards\DepartmentDashboardController;
 use App\Http\Controllers\Dashboards\ExecutiveDashboardController;
@@ -56,6 +57,7 @@ use App\Http\Controllers\Tasks\EvidenceController;
 use App\Http\Controllers\Tasks\ProgressController;
 use App\Http\Controllers\Tasks\TaskController;
 use App\Http\Controllers\Tasks\WorkstreamController;
+use App\Services\DashboardImage;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/home');
@@ -71,6 +73,9 @@ Route::middleware('auth')->group(function () {
     Route::post('admin/users/{user}/impersonate', [ImpersonationController::class, 'store'])->name('admin.users.impersonate')->block();
     Route::get('home', HomeController::class)->name('home');
     Route::get('branding/hero-image', HeroImageController::class)->name('branding.hero-image');
+    Route::get('branding/dashboard-image/{dashboard}', DashboardImageController::class)
+        ->whereIn('dashboard', array_keys(DashboardImage::DASHBOARDS))
+        ->name('branding.dashboard-image');
     // Delegated recording: a delegate switches to acting for a principal.
     Route::post('acting-for/stop', [ActingForController::class, 'destroy'])->name('acting-for.stop')->block();
     Route::post('acting-for/{principal}', [ActingForController::class, 'store'])->name('acting-for.start')->block();
@@ -232,6 +237,12 @@ Route::middleware('auth')->group(function () {
         Route::delete('settings/login-photo', [SettingsController::class, 'destroyLoginPhoto'])->name('settings.login-photo.destroy');
         Route::post('settings/hero-image', [SettingsController::class, 'updateHeroImage'])->name('settings.hero-image.update');
         Route::delete('settings/hero-image', [SettingsController::class, 'destroyHeroImage'])->name('settings.hero-image.destroy');
+        Route::post('settings/dashboard-images/{dashboard}', [SettingsController::class, 'updateDashboardImage'])
+            ->whereIn('dashboard', array_keys(DashboardImage::DASHBOARDS))
+            ->name('settings.dashboard-image.update');
+        Route::delete('settings/dashboard-images/{dashboard}', [SettingsController::class, 'destroyDashboardImage'])
+            ->whereIn('dashboard', array_keys(DashboardImage::DASHBOARDS))
+            ->name('settings.dashboard-image.destroy');
         Route::put('settings/email', [SettingsController::class, 'updateEmail'])->name('settings.email.update');
         Route::post('settings/email/test', [SettingsController::class, 'testEmail'])->name('settings.email.test');
         Route::post('settings/purge-demo-data', [SettingsController::class, 'purgeDemoData'])

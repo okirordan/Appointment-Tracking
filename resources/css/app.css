@@ -17046,3 +17046,101 @@ body :is(label, small, .field-help, .field-label, .caption, .eyebrow, .stat-labe
     color: var(--body);
     font-weight: 600;
 }
+
+/* An uploaded dashboard picture (Settings → Dashboard pictures) takes the
+   drawing's place: it fills the right side, cropped around its centre, and
+   fades into the tint so the text column stays plain and readable. */
+.page-hero.has-picture {
+    padding-right: calc(clamp(20px, 3vw, 32px) + 300px);
+}
+.page-hero-picture {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 340px;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 38%);
+    mask-image: linear-gradient(to right, transparent 0, #000 38%);
+    pointer-events: none;
+}
+@media (max-width: 1100px) {
+    .page-hero.has-picture {
+        padding-right: calc(clamp(20px, 3vw, 32px) + 200px);
+    }
+    .page-hero-picture {
+        width: 240px;
+    }
+}
+@media (max-width: 720px) {
+    .page-hero.has-picture {
+        padding-right: 18px;
+    }
+    .page-hero-picture {
+        display: none;
+    }
+}
+
+/* Settings → Dashboard pictures. */
+.dashboard-images-list {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.dashboard-image-row {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+.dashboard-image-preview {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 168px;
+    height: 84px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--pri) 14%, var(--border));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--pri) 5%, var(--card));
+}
+.dashboard-image-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.dashboard-image-preview .hero-art {
+    width: 140px;
+    height: 82px;
+}
+.dashboard-image-row strong {
+    color: var(--title);
+}
+.dashboard-image-row small {
+    display: block;
+    margin: 2px 0 8px;
+    color: var(--muted);
+    font-size: var(--text-xs);
+}
+.dashboard-image-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.dashboard-image-controls input[type='file'] {
+    max-width: 240px;
+    font-size: var(--text-xs);
+}
+@media (max-width: 560px) {
+    .dashboard-image-row {
+        grid-template-columns: 1fr;
+    }
+}

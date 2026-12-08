@@ -94,6 +94,8 @@ export interface SharedData {
         helpdesk_url?: string | null;
         /** Settings → Home page image behind the home hero; null keeps the plain hero. */
         hero_image_url?: string | null;
+        /** Settings → Dashboard pictures, by dashboard; null keeps the built-in drawing. */
+        dashboard_images?: Record<string, string | null> | null;
     };
     name: string;
     auth: {

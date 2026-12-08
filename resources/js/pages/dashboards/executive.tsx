@@ -21,7 +21,7 @@ export default function ExecutiveDashboard({ stats, stale, department_performanc
         <AppShell title="Executive Dashboard" appearance="flat">
             <div className="flat-dashboard executive-dashboard">
                 <PageHero
-                    illustration="mail-routes"
+                    dashboard="executive"
                     title="Executive Dashboard"
                     subtitle="Assignments across the Ministry and how each department is performing"
                     actions={
