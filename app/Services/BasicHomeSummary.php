@@ -10,6 +10,7 @@ use App\Services\Mail\MailAccessScope;
 use App\Services\Mail\MailboxScope;
 use App\Services\Tasks\TaskScope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -49,6 +50,10 @@ class BasicHomeSummary
         return [
             'mail' => $user->can('viewAny', MailRecord::class) ? $this->mail($user) : null,
             'assignments' => $this->assignments($user),
+            // TODO(eMemo): the eMemo module has no memo records yet (its pages
+            // are placeholders), so there is nothing to count. The home page
+            // shows "—" / "Available soon" while this is null.
+            'memos' => null,
         ];
     }
 
@@ -70,17 +75,32 @@ class BasicHomeSummary
         ];
     }
 
-    /** @return array{active: int, overdue: int, due_this_week: int} */
+    /**
+     * Open assignments sitting with this person, for the home summary tiles.
+     * "This week" runs Monday to Sunday. new_this_week counts open
+     * assignments created since Monday; next_due is the nearest due date from
+     * today on (Y-m-d); oldest_overdue_days is how late the oldest overdue
+     * one is. The last two are null when there is no such assignment.
+     *
+     * @return array{active: int, overdue: int, due_this_week: int, new_this_week: int, next_due: ?string, oldest_overdue_days: ?int}
+     */
     private function assignments(User $user): array
     {
         $open = $this->openTasksFor($user);
+        $today = today();
+        $dated = (clone $open)->whereNotNull('tasks.due_date');
+        $nextDue = (clone $dated)->whereDate('tasks.due_date', '>=', $today)->min('tasks.due_date');
+        $oldestOverdue = (clone $dated)->whereDate('tasks.due_date', '<', $today)->min('tasks.due_date');
 
         return [
             'active' => (clone $open)->count(),
-            'overdue' => (clone $open)->whereNotNull('tasks.due_date')->whereDate('tasks.due_date', '<', today())->count(),
-            'due_this_week' => (clone $open)->whereNotNull('tasks.due_date')
-                ->whereBetween('tasks.due_date', [today()->toDateString(), today()->endOfWeek()->toDateString()])
+            'overdue' => (clone $dated)->whereDate('tasks.due_date', '<', $today)->count(),
+            'due_this_week' => (clone $dated)
+                ->whereBetween('tasks.due_date', [$today->toDateString(), $today->copy()->endOfWeek()->toDateString()])
                 ->count(),
+            'new_this_week' => (clone $open)->where('tasks.created_at', '>=', $today->copy()->startOfWeek())->count(),
+            'next_due' => $nextDue === null ? null : Carbon::parse($nextDue)->toDateString(),
+            'oldest_overdue_days' => $oldestOverdue === null ? null : (int) Carbon::parse($oldestOverdue)->startOfDay()->diffInDays($today),
         ];
     }
 

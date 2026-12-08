@@ -55,6 +55,9 @@ class HandleInertiaRequests extends Middleware
             'branding' => fn () => [
                 'ministry_full_name' => Setting::value('ministry_full_name', config('ats.ministry_full_name')),
                 'system_title' => Setting::value('system_title', config('ats.system_title')),
+                'version' => config('app.version'),
+                'user_guide_url' => config('ats.support.user_guide_url'),
+                'helpdesk_url' => config('ats.support.helpdesk_url'),
             ],
             'mailMode' => Inertia::always(fn () => MailViewContext::mode($request)),
             'modePreferences' => Inertia::always(fn () => app(\App\Services\Mail\MailModePreferences::class)->state($request)),

@@ -2754,3 +2754,715 @@
         margin-bottom: 4px;
     }
 }
+
+/* =====================================================================
+   Homepage redesign (header, home, footer)
+   ---------------------------------------------------------------------
+   Colour tokens, each with one job:
+     --red        primary buttons, overdue figures, unread badge only
+     --gold       active-nav marker and flag stripe only
+     status       green / amber / blue pairs for chips and counts
+   Spacing uses the 8px scale only (8/16/24/32/48). One font family
+   (--font-sans, falling back to system-ui) at weights 400-700.
+   The tokens are scoped to the header, the home page and the footer so
+   the other Basic pages keep their own colours.
+   ===================================================================== */
+.mail-basic .site-header,
+.mail-basic .ats-home,
+.mail-basic .global-footer {
+    --red: #9b1c1f;
+    --red-dark: #7e1619;
+    --red-soft: #fbecec;
+    --red-text: var(--red);
+    --gold: #f2c230;
+    --gold-soft: #fdf5d9;
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --border: #e5e2dc;
+    --text: #1f1d1a;
+    --muted: #5f5a52;
+    --green: #1e7b4a;
+    --green-soft: #e7f4ec;
+    --amber: #8a5a00;
+    --amber-soft: #fff3d6;
+    --blue: #1d4f91;
+    --blue-soft: #e8f0fb;
+    --avatar: #e9e6e0;
+    --focus: #1f1d1a;
+    --home-font: var(--font-sans, system-ui), system-ui, sans-serif;
+    font-family: var(--home-font);
+}
+:root[data-theme='dark'] .mail-basic :is(.site-header, .ats-home, .global-footer) {
+    --red-soft: #3a1d1d;
+    --red-text: #ffb4ae;
+    --gold-soft: #393015;
+    --bg: var(--page);
+    --surface: var(--card);
+    --border: #514a3c;
+    --text: #f4efe2;
+    --muted: #c9c0ae;
+    --green: #8fd6ad;
+    --green-soft: #1d3326;
+    --amber: #f5c96a;
+    --amber-soft: #3a2e12;
+    --blue: #a9c8f2;
+    --blue-soft: #1c2a3d;
+    --avatar: #3b372f;
+    --focus: #f4efe2;
+}
+@media (prefers-color-scheme: dark) {
+    :root[data-theme='system'] .mail-basic :is(.site-header, .ats-home, .global-footer) {
+        --red-soft: #3a1d1d;
+        --red-text: #ffb4ae;
+        --gold-soft: #393015;
+        --bg: var(--page);
+        --surface: var(--card);
+        --border: #514a3c;
+        --text: #f4efe2;
+        --muted: #c9c0ae;
+        --green: #8fd6ad;
+        --green-soft: #1d3326;
+        --amber: #f5c96a;
+        --amber-soft: #3a2e12;
+        --blue: #a9c8f2;
+        --blue-soft: #1c2a3d;
+        --avatar: #3b372f;
+        --focus: #f4efe2;
+    }
+}
+/* One family on these surfaces: no heading or monospace faces. */
+.mail-basic :is(.site-header, .ats-home, .global-footer) :is(h1, h2, h3, h4, strong, small, span, p, a, button, input, select, time) {
+    font-family: var(--home-font) !important;
+    letter-spacing: normal !important;
+}
+.mail-basic :is(.site-header, .ats-home) :is(.home-action-count, .home-panel-badge, .notification-count) {
+    font-family: var(--home-font) !important;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Shared container: header, main and footer line up on the home page. */
+.mail-basic:has(.ats-home) {
+    background: #f7f6f3;
+}
+:root[data-theme='dark'] .mail-basic:has(.ats-home) {
+    background: var(--page);
+}
+.mail-basic:has(.ats-home) .site-header .topbar,
+.mail-basic:has(.ats-home) main,
+.mail-basic:has(.ats-home) .global-footer-inner {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding-inline: 24px;
+}
+.mail-basic:has(.ats-home) main {
+    padding-block: 32px 48px;
+}
+
+/* ---------------------------------------------------------------- Header */
+.mail-basic .site-header {
+    background: var(--surface);
+}
+.mail-basic .site-header .topbar {
+    min-height: 72px;
+    padding-block: 16px;
+    gap: 24px;
+}
+.mail-basic .site-header .ats-brand {
+    gap: 16px;
+    color: var(--text);
+}
+.mail-basic .site-header .ats-brand img {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    object-fit: contain;
+}
+.mail-basic .site-header .ats-brand span {
+    gap: 0;
+}
+.mail-basic .site-header .ats-brand strong {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 700 !important;
+    line-height: 1.3;
+}
+.mail-basic .site-header .ats-brand small {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+.mail-basic .site-header .ats-brand:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: 8px;
+}
+/* Nav items: one style for links and dropdown triggers; the active page
+   gets a 3px gold bar under the link, nothing else. */
+.mail-basic .site-header .basic-nav .nav-item {
+    position: relative;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 500;
+}
+.mail-basic .site-header .basic-nav .nav-item:hover,
+.mail-basic .site-header .basic-nav .basic-nav-dropdown.is-open > .nav-item {
+    background: var(--bg);
+    color: var(--text);
+}
+.mail-basic .site-header .basic-nav .nav-item[aria-current='page'],
+.mail-basic .site-header .basic-nav .nav-item.is-active {
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font-weight: 600;
+}
+.mail-basic .site-header .basic-nav .nav-item[aria-current='page']::after,
+.mail-basic .site-header .basic-nav .nav-item.is-active::after {
+    content: '';
+    position: absolute;
+    right: 16px;
+    bottom: 0;
+    left: 16px;
+    height: 3px;
+    border-radius: 3px 3px 0 0;
+    background: var(--gold);
+}
+.mail-basic .site-header .basic-nav .nav-item:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.mail-basic .site-header .basic-nav .basic-nav-icon {
+    color: var(--muted);
+}
+.mail-basic .site-header .basic-nav .nav-item[aria-current='page'] .basic-nav-icon,
+.mail-basic .site-header .basic-nav .nav-item.is-active .basic-nav-icon {
+    color: var(--text);
+}
+/* Dropdown items: every menu styled alike. */
+.mail-basic .site-header .basic-nav-menu {
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+.mail-basic .site-header .basic-nav-option {
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 500;
+}
+.mail-basic .site-header .basic-nav-option:hover {
+    background: var(--bg);
+}
+.mail-basic .site-header .basic-nav-option.is-current {
+    background: var(--bg);
+    color: var(--text);
+    font-weight: 600;
+}
+.mail-basic .site-header .basic-nav-option:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+/* Bell: red unread badge. */
+.mail-basic .site-header .notification-bell .notification-count {
+    border-color: var(--surface);
+    background: var(--red);
+    color: #ffffff;
+    font-weight: 700;
+}
+/* Avatar: neutral grey with dark initials. */
+.mail-basic .site-header .basic-profile-trigger {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    background: var(--avatar);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+}
+.mail-basic .site-header .basic-profile-trigger:hover {
+    box-shadow: 0 0 0 2px var(--border);
+}
+.mail-basic .site-header .basic-profile-trigger:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.mail-basic .site-header .basic-profile-dropdown {
+    width: 288px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+}
+.mail-basic .site-header .basic-profile-identity {
+    display: grid;
+    gap: 0;
+    padding: 8px 16px 16px;
+    border-bottom: 1px solid var(--border);
+}
+.mail-basic .site-header .basic-profile-identity strong {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600 !important;
+}
+.mail-basic .site-header .basic-profile-identity span {
+    color: var(--muted);
+    font-size: 13px;
+}
+.mail-basic .site-header .basic-profile-section {
+    display: grid;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+.mail-basic .site-header .basic-profile-section:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+}
+.mail-basic .site-header .basic-profile-section-label {
+    padding: 8px 16px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+.mail-basic .site-header .basic-profile-section > a,
+.mail-basic .site-header .basic-profile-section > button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.mail-basic .site-header .basic-profile-section > a svg,
+.mail-basic .site-header .basic-profile-section > button svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--muted);
+}
+.mail-basic .site-header .basic-profile-section > a:hover,
+.mail-basic .site-header .basic-profile-section > button:hover {
+    background: var(--bg);
+}
+.mail-basic .site-header .basic-profile-section > a:focus-visible,
+.mail-basic .site-header .basic-profile-section > button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+.mail-basic .site-header .basic-profile-role {
+    justify-content: space-between;
+}
+.mail-basic .site-header .basic-profile-role[aria-pressed='true'] {
+    font-weight: 600;
+}
+.mail-basic .site-header .basic-profile-role .basic-profile-check {
+    color: var(--green);
+}
+.mail-basic .site-header .basic-profile-appearance {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 16px;
+    color: var(--text);
+    font-size: 15px;
+}
+
+/* ------------------------------------------------------------ Home page */
+.mail-basic .ats-home {
+    display: grid;
+    gap: 24px;
+    color: var(--text);
+}
+.mail-basic .ats-home-greeting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+.mail-basic .ats-home-greeting h1 {
+    margin: 0;
+    color: var(--text);
+    font-size: 28px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+}
+.mail-basic .ats-home-attention {
+    margin: 8px 0 0;
+    color: var(--muted);
+    font-size: 16px;
+    line-height: 1.5;
+}
+.mail-basic .ats-home-attention strong {
+    color: var(--text);
+    font-weight: 600;
+}
+.mail-basic .ats-home-attention strong.is-overdue {
+    color: var(--red-text);
+    font-weight: 700;
+}
+.mail-basic .ats-home-date {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.mail-basic .ats-home-date svg {
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+}
+
+/* Summary tiles */
+.mail-basic .ats-home-tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+.mail-basic .ats-home-tile {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding: 24px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+}
+.mail-basic .ats-home-tile:hover {
+    border-color: var(--muted);
+}
+.mail-basic .ats-home-tile:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.mail-basic .ats-home-tile-label {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+}
+.mail-basic .ats-home-tile-value {
+    color: var(--text);
+    font-size: 32px;
+    font-weight: 700 !important;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+.mail-basic .ats-home-tile-footer {
+    color: var(--muted);
+    font-size: 13px;
+}
+.mail-basic .ats-home-tile.is-alert {
+    border-color: color-mix(in srgb, var(--red) 25%, var(--border));
+    background: var(--red-soft);
+}
+.mail-basic .ats-home-tile.is-alert .ats-home-tile-value {
+    color: var(--red-text);
+}
+
+/* Search */
+.mail-basic .ats-home-search {
+    margin: 0;
+}
+.mail-basic .ats-home-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+.mail-basic .ats-home-search-bar:focus-within {
+    border-color: var(--muted);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 14%, transparent);
+}
+.mail-basic .ats-home-search-scope {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    border-right: 1px solid var(--border);
+}
+.mail-basic .ats-home-search-scope select {
+    min-height: 40px;
+    padding: 8px 40px 8px 16px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 500;
+    appearance: none;
+    cursor: pointer;
+}
+.mail-basic .ats-home-search-scope select:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+.mail-basic .ats-home-search-chevron {
+    position: absolute;
+    top: 50%;
+    right: 16px;
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+    pointer-events: none;
+    transform: translateY(-50%);
+}
+.mail-basic .ats-home-search-field {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+}
+.mail-basic .ats-home-search-icon {
+    position: absolute;
+    left: 8px;
+    width: 18px;
+    height: 18px;
+    color: var(--muted);
+    pointer-events: none;
+}
+.mail-basic .ats-home-search-field input {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 8px 8px 40px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font-size: 16px;
+}
+.mail-basic .ats-home-search-field input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
+.mail-basic .ats-home-search-field input:focus {
+    outline: none;
+}
+.mail-basic .ats-home-search-button {
+    flex: none;
+    min-height: 40px;
+    padding: 8px 24px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--red);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mail-basic .ats-home-search-button:hover {
+    background: var(--red-dark);
+}
+.mail-basic .ats-home-search-button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+
+/* Quick-action columns: Assignments | eMemo */
+.mail-basic .ats-home-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+    margin-top: 8px;
+}
+.mail-basic .ats-home .home-panel {
+    border-color: var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: none;
+}
+.mail-basic .ats-home .home-panel-head {
+    padding: 24px;
+}
+.mail-basic .ats-home .home-panel-head h3 {
+    color: var(--text);
+    font-size: 18px;
+    font-weight: 600 !important;
+}
+.mail-basic .ats-home .home-panel-head p,
+.mail-basic .ats-home .home-action-description {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 400;
+}
+.mail-basic .ats-home .home-panel-icon,
+.mail-basic .ats-home .home-action-icon {
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+}
+.mail-basic .ats-home .home-panel-icon svg,
+.mail-basic .ats-home .home-action-icon svg {
+    width: 20px;
+    height: 20px;
+}
+.mail-basic .ats-home .home-action.is-primary .home-action-icon {
+    border-color: var(--red);
+    background: var(--red);
+    color: #ffffff;
+}
+.mail-basic .ats-home .home-panel-badge {
+    padding: 4px 8px;
+    background: var(--amber-soft);
+    color: var(--amber);
+    font-size: 12px;
+    font-weight: 600;
+}
+.mail-basic .ats-home .home-actions li {
+    border-color: var(--border);
+}
+.mail-basic .ats-home .home-action {
+    gap: 16px;
+    padding: 16px 24px;
+    color: var(--text);
+}
+.mail-basic .ats-home .home-action:hover {
+    background: var(--bg);
+}
+.mail-basic .ats-home .home-action:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+.mail-basic .ats-home .home-action-title strong {
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 600 !important;
+}
+.mail-basic .ats-home .home-action-count {
+    padding: 0 8px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 600;
+}
+.mail-basic .ats-home .home-action-chevron {
+    color: var(--muted);
+}
+
+@media (max-width: 960px) {
+    .mail-basic .ats-home-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .mail-basic .ats-home-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 720px) {
+    .mail-basic .ats-home-greeting {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+}
+@media (max-width: 560px) {
+    .mail-basic .ats-home-search-bar {
+        flex-wrap: wrap;
+    }
+    .mail-basic .ats-home-search-scope {
+        flex: 1 1 100%;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .mail-basic .ats-home-search-scope select {
+        width: 100%;
+    }
+    .mail-basic .ats-home-search-field {
+        flex: 1 1 100%;
+    }
+    .mail-basic .ats-home-search-button {
+        flex: 1 1 100%;
+    }
+}
+
+/* --------------------------------------------------------------- Footer */
+.mail-basic .global-footer {
+    display: block;
+    min-height: 0;
+    padding: 6px 0 0;
+    background: #1a1a1a;
+    color: rgba(255, 255, 255, 0.78);
+    text-align: left;
+}
+.mail-basic .global-footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+    max-width: 1380px;
+    margin-inline: auto;
+    padding: 16px 30px;
+    box-sizing: border-box;
+}
+.mail-basic .global-footer-credit {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.mail-basic .global-footer-credit strong {
+    color: #ffffff;
+    font-weight: 700;
+}
+.mail-basic .global-footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 24px;
+    font-size: 13px;
+}
+.mail-basic .global-footer-links a {
+    color: #ffffff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.mail-basic .global-footer-links a:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+.mail-basic .global-footer-version {
+    color: rgba(255, 255, 255, 0.78);
+}
+@media (max-width: 720px) {
+    .mail-basic .global-footer-inner {
+        padding-inline: 16px;
+    }
+}

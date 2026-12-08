@@ -153,11 +153,11 @@ describe('Basic mode navigation', () => {
         stubMedia(['(max-width: 720px)']);
         render(<BasicSiteHeader active="outgoing" />);
         const toggle = screen.getByRole('button', { name: 'Open navigation menu' });
-        expect(screen.queryByRole('navigation', { name: 'Mail navigation' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
 
         fireEvent.click(toggle);
         expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByRole('navigation', { name: 'Mail navigation' })).toBeVisible();
+        expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
         for (const name of ['Mails', 'Mail Mode', 'eMemo']) {
             expect(screen.getByRole('button', { name })).toBeInTheDocument();
         }

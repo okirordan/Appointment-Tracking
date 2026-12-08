@@ -71,7 +71,14 @@ export interface SharedData {
     /** Basic-mode features available to the signed-in person. */
     basicFeatures?: { mail: boolean; ememo: boolean } | null;
     /** Ministry branding from Settings, shown as the system name in headers. */
-    branding?: { ministry_full_name: string; system_title: string };
+    branding?: {
+        ministry_full_name: string;
+        system_title: string;
+        /** Release from config('app.version'); null while unset. */
+        version?: string | null;
+        user_guide_url?: string | null;
+        helpdesk_url?: string | null;
+    };
     name: string;
     auth: {
         user: AuthUser | null;

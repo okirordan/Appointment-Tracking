@@ -1,4 +1,4 @@
-import BasicHomePanel, { countLabel, greetingFor } from '@/pages/mail/basic-home-panel';
+import BasicHomePanel, { countLabel, greetingFor, longDate, shortDate } from '@/pages/mail/basic-home-panel';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,35 +30,90 @@ const results = {
 };
 
 beforeEach(() => {
-    vi.stubGlobal('route', (name: string, params?: unknown) => (params === undefined ? `/${name}` : `/${name}/${String(params)}`));
+    vi.stubGlobal('route', (name: string, params?: unknown) =>
+        params === undefined
+            ? `/${name}`
+            : typeof params === 'object'
+              ? `/${name}?${new URLSearchParams(params as Record<string, string>).toString()}`
+              : `/${name}/${String(params)}`,
+    );
     get.mockReset();
-    window.localStorage.clear();
-    // Most checks need the quick actions open; the collapse test resets this.
-    window.localStorage.setItem('ats.basic.home.quick-actions', 'open');
+});
+
+
+const loaded = (overrides: Partial<NonNullable<Parameters<typeof BasicHomePanel>[0]['summary']>> = {}) => ({
+    mail: { incoming_today: 18, assigned_to_you: 12, outgoing_queue: 8, awaiting_assignment: 3 },
+    assignments: { active: 7, overdue: 2, due_this_week: 3, new_this_week: 1, next_due: '2026-12-10', oldest_overdue_days: 5 },
+    memos: null,
+    ...overrides,
 });
 
 describe('Basic home page', () => {
-    it('greets the person by first name for the time of day', () => {
+    it('greets the person by first name for the time of day, without the old crest hero', () => {
         state.mail = true;
         render(<BasicHomePanel q="" />);
-        expect(screen.getByText(new RegExp(`^${greetingFor(new Date())}, Amina\\.$`))).toBeInTheDocument();
-        expect(screen.getByText('Here’s what needs your attention today.')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 1, name: new RegExp(`^${greetingFor(new Date())}, Amina\\.$`) })).toBeInTheDocument();
+        expect(screen.queryByText(/Ministry of Education & Sports/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/eMemo Portal/)).not.toBeInTheDocument();
         expect(greetingFor(new Date(2026, 0, 1, 9))).toBe('Good morning');
         expect(greetingFor(new Date(2026, 0, 1, 14))).toBe('Good afternoon');
         expect(greetingFor(new Date(2026, 0, 1, 19))).toBe('Good evening');
     });
 
-    it('offers mail features and eMemo to people with mail access', () => {
+    it('formats the date pill and next due date', () => {
+        expect(longDate(new Date(2026, 11, 8))).toBe('Tuesday, 8 December 2026');
+        expect(shortDate('2026-12-10')).toBe('Thu 10 Dec');
+    });
+
+    it('says how much is overdue, in bold, or that everything is caught up', () => {
+        state.mail = false;
+        const { unmount } = render(<BasicHomePanel q="" summary={loaded()} />);
+        const overdue = screen.getByText('2 overdue');
+        expect(overdue.tagName).toBe('STRONG');
+        expect(overdue).toHaveClass('is-overdue');
+        expect(overdue.closest('p')).toHaveTextContent('You have 2 overdue assignments.');
+        unmount();
+
+        render(<BasicHomePanel q="" summary={loaded({ assignments: { active: 1, overdue: 0, due_this_week: 0 } })} />);
+        expect(screen.getByText('You’re all caught up.')).toBeInTheDocument();
+    });
+
+    it('shows four linked summary tiles with real figures and no invented memo numbers', () => {
+        state.mail = false;
+        render(<BasicHomePanel q="" summary={loaded()} />);
+        const tiles = screen.getByRole('region', { name: 'My summary' });
+        const links = within(tiles).getAllByRole('link');
+        expect(links).toHaveLength(4);
+        expect(links[0]).toHaveTextContent('Assigned to me71 new this week');
+        expect(links[1]).toHaveTextContent('Due this week3Next: Thu 10 Dec');
+        expect(links[2]).toHaveTextContent('Overdue2Oldest: 5 days late');
+        expect(links[2]).toHaveClass('is-alert');
+        expect(links[2]).toHaveAttribute('href', '/tasks.index?status=overdue');
+        expect(links[3]).toHaveTextContent('Memos awaiting action—Available soon');
+    });
+
+    it('holds the tiles in a loading state until the deferred figures arrive', () => {
+        state.mail = false;
+        render(<BasicHomePanel q="" />);
+        const tiles = screen.getByRole('region', { name: 'My summary' });
+        expect(tiles).toHaveAttribute('aria-busy', 'true');
+        expect(screen.getByRole('link', { name: /My assignments/ })).not.toHaveTextContent(/\d/);
+    });
+
+    it('lays out Assignments and eMemo quick actions, with mail actions for mail users', () => {
         state.mail = true;
-        render(<BasicHomePanel q="" canManageRegister />);
-        expect(screen.getByRole('link', { name: /Incoming mail/ })).toHaveAttribute('href', '/mail.incoming.index?mode=basic');
-        expect(screen.getByRole('link', { name: /Outgoing mail/ })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Log incoming mail/ })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /Create memo/ })).toHaveAttribute('href', '/ememo.create?mode=basic');
-        expect(screen.getByRole('link', { name: /Memo dashboard/ })).toHaveAttribute('href', '/ememo.dashboard?mode=basic');
-        expect(screen.getByRole('link', { name: /Memo inbox/ })).toHaveAttribute('href', '/ememo.inbox?mode=basic');
-        expect(screen.getByRole('combobox', { name: 'What to search' })).toHaveDisplayValue('Mail & records');
-        expect(screen.getByPlaceholderText('Search by reference no., subject, sender or officer')).toBeInTheDocument();
+        render(<BasicHomePanel q="" canManageRegister summary={loaded()} />);
+        const assignments = screen.getByRole('article', { name: 'Assignments' });
+        expect(within(assignments).getByRole('link', { name: /My assignments/ })).toHaveAttribute('href', '/tasks.index');
+        expect(within(assignments).getByRole('link', { name: /Incoming mail/ })).toHaveTextContent('3 unassigned');
+        expect(within(assignments).getByRole('link', { name: /Outgoing mail/ })).toHaveTextContent('8 in queue');
+        expect(within(assignments).getByRole('link', { name: /Log incoming mail/ })).toBeInTheDocument();
+        const ememo = screen.getByRole('article', { name: 'eMemo' });
+        expect(within(ememo).getByRole('link', { name: /Create memo/ })).toHaveAttribute('href', '/ememo.create?mode=basic');
+        expect(within(ememo).getByRole('link', { name: /Memo inbox/ })).toHaveAttribute('href', '/ememo.inbox?mode=basic');
+        // eMemo has no data yet: no invented figures.
+        expect(ememo).not.toHaveTextContent(/\d/);
+        expect(screen.queryByRole('button', { name: 'Quick actions' })).not.toBeInTheDocument();
     });
 
     it('shows the same page without mail features to people without mail access', () => {
@@ -66,79 +121,36 @@ describe('Basic home page', () => {
         render(<BasicHomePanel q="budget" results={results} />);
         expect(screen.queryByRole('link', { name: /Incoming mail/ })).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: /Outgoing mail/ })).not.toBeInTheDocument();
-        expect(screen.queryByText('Mail awaiting my action')).not.toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /My assignments/ })).toHaveAttribute('href', '/tasks.index');
-        expect(screen.getByRole('link', { name: /Create memo/ })).toBeInTheDocument();
-        expect(screen.getByRole('option', { name: 'Records' })).toBeInTheDocument();
-        expect(screen.getByPlaceholderText('Search by officer, task or department')).toBeInTheDocument();
-        // Mail is not offered as a search category.
         const categories = screen.getByRole('navigation', { name: 'Search categories' });
         expect(categories).not.toHaveTextContent(/\bmail\b/);
         expect(screen.getByRole('link', { name: /Prepare budget/ })).toBeInTheDocument();
     });
 
-    it('searches memos on the memo dashboard and records on the home page', () => {
+    it('offers the search scopes and sends the chosen scope to the search route', () => {
         state.mail = false;
         render(<BasicHomePanel q="" />);
-        const input = screen.getByRole('searchbox');
+        const scope = screen.getByRole('combobox', { name: 'What to search' });
+        expect(within(scope).getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'All records',
+            'Assignments',
+            'Memos',
+            'Officers',
+            'Departments',
+        ]);
+        const input = screen.getByRole('searchbox', { name: 'Search the system' });
+        expect(input).toHaveAttribute('placeholder', 'Search by assignment title, officer or department');
         fireEvent.change(input, { target: { value: 'circular' } });
         fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-        expect(get).toHaveBeenLastCalledWith(expect.stringMatching(/^\/home\?.*q=circular/));
+        expect(get).toHaveBeenLastCalledWith(expect.stringMatching(/^\/home\?.*type=all.*q=circular|^\/home\?.*q=circular.*type=all/));
 
-        fireEvent.change(screen.getByRole('combobox', { name: 'What to search' }), { target: { value: 'memos' } });
+        fireEvent.change(scope, { target: { value: 'staff' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+        expect(get).toHaveBeenLastCalledWith(expect.stringMatching(/type=staff/));
+
+        fireEvent.change(scope, { target: { value: 'memos' } });
         expect(screen.getByLabelText('Search memos')).toBe(input);
         fireEvent.click(screen.getByRole('button', { name: 'Search' }));
         expect(get).toHaveBeenLastCalledWith(expect.stringMatching(/^\/ememo\.dashboard\?.*q=circular/));
-    });
-
-    it('shows counts on the quick actions once loaded, without the At a glance cards', () => {
-        state.mail = true;
-        render(
-            <BasicHomePanel
-                q=""
-                summary={{
-                    mail: { incoming_today: 18, assigned_to_you: 12, outgoing_queue: 8, awaiting_assignment: 3 },
-                    assignments: { active: 5, overdue: 1, due_this_week: 2 },
-                }}
-            />,
-        );
-        expect(screen.queryByRole('region', { name: 'At a glance' })).not.toBeInTheDocument();
-        expect(screen.queryByText('Mail awaiting my action')).not.toBeInTheDocument();
-        const mailPanel = screen.getByRole('article', { name: 'Mail' });
-        expect(within(mailPanel).getByRole('link', { name: /Incoming mail/ })).toHaveTextContent('3 unassigned');
-        expect(within(mailPanel).getByRole('link', { name: /Outgoing mail/ })).toHaveTextContent('8 in queue');
-        // eMemo has no data yet: no invented figures.
-        expect(screen.getByRole('article', { name: 'eMemo' })).not.toHaveTextContent(/\d/);
-        // The recent items list is no longer shown on the home page.
-        expect(screen.queryByRole('region', { name: /Recent/ })).not.toBeInTheDocument();
-    });
-
-    it('leaves counts off the quick actions until the deferred figures arrive', () => {
-        state.mail = false;
-        render(<BasicHomePanel q="" />);
-        expect(screen.getByRole('link', { name: /My assignments/ })).not.toHaveTextContent(/\d/);
-    });
-
-    it('starts with Quick actions collapsed and remembers when they are opened', () => {
-        state.mail = true;
-        window.localStorage.clear();
-        const { unmount } = render(<BasicHomePanel q="" />);
-        const toggle = screen.getByRole('button', { name: 'Quick actions' });
-        expect(toggle).toHaveAttribute('aria-expanded', 'false');
-        expect(screen.queryByRole('link', { name: /Memo inbox/ })).not.toBeInTheDocument();
-
-        fireEvent.click(toggle);
-        expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        expect(screen.getByRole('link', { name: /Memo inbox/ })).toBeVisible();
-        unmount();
-
-        // Still open on the next visit, and can be closed again.
-        render(<BasicHomePanel q="" />);
-        const again = screen.getByRole('button', { name: 'Quick actions' });
-        expect(again).toHaveAttribute('aria-expanded', 'true');
-        fireEvent.click(again);
-        expect(again).toHaveAttribute('aria-expanded', 'false');
-        expect(window.localStorage.getItem('ats.basic.home.quick-actions')).toBe('collapsed');
     });
 
     it('formats large counts with thousands separators', () => {

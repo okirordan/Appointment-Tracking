@@ -6,6 +6,7 @@ import BasicCorrespondenceList from './basic-correspondence-list';
 import { BasicAssignmentForm, BasicCorrespondenceForm, BasicMailForm } from './basic-forms';
 import BasicHomePanel from './basic-home-panel';
 import { basicRoute, BasicRouteFrom } from './basic-route';
+import BasicFooter from './basic-footer';
 import BasicSiteHeader from './basic-site-header';
 import './basic.css';
 import type { MailDetail, Props } from './index';
@@ -61,12 +62,7 @@ export default function BasicMail(props: BasicProps) {
                     <BasicRegister props={props} />
                 )}
             </main>
-            <footer className="global-footer">
-                <span className="footer-flag" aria-hidden="true" />
-                <span>
-                    Developed by <strong>Department of Libraries, E-Learning and Information Technology</strong>
-                </span>
-            </footer>
+            <BasicFooter />
             {workflow && props.renderWorkflow(workflow, () => setWorkflow(null))}
         </div>
     );

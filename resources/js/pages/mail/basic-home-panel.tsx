@@ -1,27 +1,34 @@
-import {
-    CalendarDays,
-    ChevronDown,
-    ChevronRight,
-    ClipboardList,
-    FileText,
-    Inbox,
-    LayoutDashboard,
-    Mail,
-    Plus,
-    Search,
-    Send,
-} from '@/components/icons';
+import { CalendarDays, ChevronDown, ChevronRight, ClipboardList, FileText, Inbox, LayoutDashboard, Plus, Search, Send } from '@/components/icons';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import type { Props } from './index';
 import { useMailUrl } from './mode';
 
-type SearchScope = 'records' | 'memos';
+/** What the home search looks in. Everything but memos uses the global search. */
+type SearchScope = 'all' | 'tasks' | 'memos' | 'staff' | 'departments';
+
+const SCOPES: { value: SearchScope; label: string }[] = [
+    { value: 'all', label: 'All records' },
+    { value: 'tasks', label: 'Assignments' },
+    { value: 'memos', label: 'Memos' },
+    { value: 'staff', label: 'Officers' },
+    { value: 'departments', label: 'Departments' },
+];
 
 export interface HomeSummary {
     mail: { incoming_today: number; assigned_to_you: number; outgoing_queue: number; awaiting_assignment: number } | null;
-    assignments: { active: number; overdue: number; due_this_week: number };
+    assignments: {
+        active: number;
+        overdue: number;
+        due_this_week: number;
+        new_this_week?: number;
+        /** Nearest due date from today on, Y-m-d. */
+        next_due?: string | null;
+        oldest_overdue_days?: number | null;
+    };
+    /** Null until the eMemo module has memo records to count. */
+    memos?: { awaiting: number; urgent: number } | null;
 }
 
 export interface BasicHomePanelProps {
@@ -29,7 +36,7 @@ export interface BasicHomePanelProps {
     results?: Props['results'];
     /** Registry staff may log new incoming mail. */
     canManageRegister?: boolean;
-    /** Deferred: undefined while the quick-action counts are still loading. */
+    /** Deferred: undefined while the figures are still loading. */
     summary?: HomeSummary;
 }
 
@@ -53,6 +60,65 @@ export function greetingFor(date: Date): string {
 /** A count badge such as "44,152 unassigned", or nothing while loading or at zero. */
 export function countLabel(value: number | undefined, suffix: string): string | null {
     return value ? `${value.toLocaleString('en-GB')} ${suffix}` : null;
+}
+
+/** "Tuesday, 8 December 2026". */
+export function longDate(date: Date): string {
+    const weekday = date.toLocaleDateString('en-GB', { weekday: 'long' });
+    return `${weekday}, ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`;
+}
+
+/** "Thu 10 Dec" from a Y-m-d date, read as a local calendar date. */
+export function shortDate(ymd: string): string {
+    const [year, month, day] = ymd.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return `${date.toLocaleDateString('en-GB', { weekday: 'short' })} ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+}
+
+function plural(count: number, one: string, many: string): string {
+    return count === 1 ? one : many;
+}
+
+/** The sentence under the greeting: what is waiting, or "all caught up". */
+function AttentionLine({ summary }: { summary?: HomeSummary }) {
+    if (!summary) {
+        return <p className="ats-home-attention">Checking what needs your attention…</p>;
+    }
+    const overdue = summary.assignments.overdue;
+    const memos = summary.memos?.awaiting ?? null;
+    if (overdue === 0 && !memos) {
+        return <p className="ats-home-attention">You&rsquo;re all caught up.</p>;
+    }
+    return (
+        <p className="ats-home-attention">
+            You have <strong className={overdue > 0 ? 'is-overdue' : undefined}>{overdue.toLocaleString('en-GB')} overdue</strong>{' '}
+            {plural(overdue, 'assignment', 'assignments')}
+            {memos !== null ? ` and ${memos.toLocaleString('en-GB')} ${plural(memos, 'memo', 'memos')} waiting for action.` : '.'}
+        </p>
+    );
+}
+
+interface Tile {
+    key: string;
+    label: string;
+    value: string;
+    footer: string;
+    href: string;
+    alert?: boolean;
+}
+
+function SummaryTiles({ tiles, loading }: { tiles: Tile[]; loading: boolean }) {
+    return (
+        <section className="ats-home-tiles" aria-label="My summary" aria-busy={loading || undefined}>
+            {tiles.map((tile) => (
+                <Link key={tile.key} href={tile.href} className={tile.alert ? 'ats-home-tile is-alert' : 'ats-home-tile'} data-tile={tile.key}>
+                    <span className="ats-home-tile-label">{tile.label}</span>
+                    <strong className="ats-home-tile-value">{tile.value}</strong>
+                    <span className="ats-home-tile-footer">{tile.footer}</span>
+                </Link>
+            ))}
+        </section>
+    );
 }
 
 function ActionPanel({
@@ -102,10 +168,9 @@ function ActionPanel({
 }
 
 /**
- * The Basic-mode home page. Everyone sees the same layout; the search scope,
- * cards, quick actions and result categories only offer what the signed-in
- * person can use. Incoming/Outgoing Mail is limited to people with mail
- * access; eMemo and assignments are offered to everyone.
+ * The Basic-mode home page: greeting, four summary tiles, search, then the
+ * Assignments and eMemo quick actions. Everything is limited to what the
+ * signed-in person can use; Incoming/Outgoing Mail only for mail access.
  */
 export default function BasicHomePanel({ q, results, canManageRegister = false, summary }: BasicHomePanelProps) {
     const mails = results?.mails ?? [];
@@ -116,8 +181,10 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
     const [today] = useState(() => new Date());
     const greeting = greetingFor(today);
     const [query, setQuery] = useState(q);
-    const [scope, setScope] = useState<SearchScope>('records');
     const searchType = new URL(currentUrl, 'http://ats.local').searchParams.get('type') ?? 'all';
+    const [scope, setScope] = useState<SearchScope>(() =>
+        SCOPES.some((option) => option.value === searchType) ? (searchType as SearchScope) : 'all',
+    );
     const [showReference, setShowReference] = useState(() => {
         try {
             return window.localStorage.getItem('ats.basic.search.show-reference') !== '0';
@@ -133,45 +200,83 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
             // Storage can be unavailable (private mode); the toggle still works for this page.
         }
     };
-    // Quick actions start collapsed; opening them is remembered on this device.
-    const [actionsOpen, setActionsOpen] = useState(() => {
-        try {
-            return window.localStorage.getItem('ats.basic.home.quick-actions') === 'open';
-        } catch {
-            return false;
-        }
-    });
-    const toggleActions = (next: boolean) => {
-        setActionsOpen(next);
-        try {
-            window.localStorage.setItem('ats.basic.home.quick-actions', next ? 'open' : 'collapsed');
-        } catch {
-            // Storage can be unavailable (private mode); the toggle still works for this page.
-        }
-    };
     const clean = { view: null, section: null, page: null };
     const incoming = url(route('mail.incoming.index'), clean);
     const outgoing = url(route('mail.outgoing.index'), clean);
     const categories = ['all', ...(canViewMail ? ['mail'] : []), 'tasks', 'departments', 'staff', 'divisions', 'workstreams'];
-    const recordsPlaceholder = canViewMail ? 'Search by reference no., subject, sender or officer' : 'Search by officer, task or department';
     const mail = summary?.mail;
     const assignments = summary?.assignments;
-    const mailActions: QuickAction[] = [
+    const memos = summary?.memos ?? null;
+    const loading = summary === undefined;
+    const figure = (value: number | undefined) => (value === undefined ? '…' : value.toLocaleString('en-GB'));
+
+    // Each tile opens the matching list. The task list has no "assigned to
+    // me" or "due this week" filter yet, so those two open the full list
+    // (status= clears filters remembered from an earlier visit).
+    // TODO: link to filtered lists once the task list supports them.
+    const tiles: Tile[] = [
         {
-            icon: <Inbox aria-hidden="true" />,
-            title: 'Incoming mail',
-            description: 'Received letters and their action points',
-            href: incoming,
-            count: countLabel(mail?.awaiting_assignment, 'unassigned'),
+            key: 'assigned',
+            label: 'Assigned to me',
+            value: figure(assignments?.active),
+            footer: loading ? ' ' : `${(assignments?.new_this_week ?? 0).toLocaleString('en-GB')} new this week`,
+            href: route('tasks.index', { status: '' }),
         },
         {
-            icon: <Send aria-hidden="true" />,
-            title: 'Outgoing mail',
-            description: 'Letters dispatched by the Ministry',
-            href: outgoing,
-            count: countLabel(mail?.outgoing_queue, 'in queue'),
+            key: 'due',
+            label: 'Due this week',
+            value: figure(assignments?.due_this_week),
+            footer: loading ? ' ' : assignments?.next_due ? `Next: ${shortDate(assignments.next_due)}` : 'Nothing due',
+            href: route('tasks.index', { status: '' }),
         },
-        ...(canManageRegister
+        {
+            key: 'overdue',
+            label: 'Overdue',
+            value: figure(assignments?.overdue),
+            footer: loading
+                ? ' '
+                : assignments?.oldest_overdue_days
+                  ? `Oldest: ${assignments.oldest_overdue_days} ${plural(assignments.oldest_overdue_days, 'day', 'days')} late`
+                  : 'None overdue',
+            href: route('tasks.index', { status: 'overdue' }),
+            alert: (assignments?.overdue ?? 0) > 0,
+        },
+        {
+            key: 'memos',
+            label: 'Memos awaiting action',
+            value: loading ? '…' : memos ? memos.awaiting.toLocaleString('en-GB') : '—',
+            footer: loading ? ' ' : memos ? `${memos.urgent.toLocaleString('en-GB')} marked urgent` : 'Available soon',
+            href: url(route('ememo.inbox'), clean),
+        },
+    ];
+
+    const assignmentActions: QuickAction[] = [
+        {
+            icon: <ClipboardList aria-hidden="true" />,
+            title: 'My assignments',
+            description: 'Tasks and instructions assigned to you',
+            href: route('tasks.index'),
+            count: countLabel(assignments?.active, 'active'),
+        },
+        ...(canViewMail
+            ? [
+                  {
+                      icon: <Inbox aria-hidden="true" />,
+                      title: 'Incoming mail',
+                      description: 'Received letters and their action points',
+                      href: incoming,
+                      count: countLabel(mail?.awaiting_assignment, 'unassigned'),
+                  },
+                  {
+                      icon: <Send aria-hidden="true" />,
+                      title: 'Outgoing mail',
+                      description: 'Letters dispatched by the Ministry',
+                      href: outgoing,
+                      count: countLabel(mail?.outgoing_queue, 'in queue'),
+                  },
+              ]
+            : []),
+        ...(canViewMail && canManageRegister
             ? [
                   {
                       icon: <Plus aria-hidden="true" />,
@@ -182,15 +287,6 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
                   },
               ]
             : []),
-    ];
-    const assignmentActions: QuickAction[] = [
-        {
-            icon: <ClipboardList aria-hidden="true" />,
-            title: 'My assignments',
-            description: 'Tasks and instructions assigned to you',
-            href: route('tasks.index'),
-            count: countLabel(assignments?.active, 'active'),
-        },
     ];
     const memoActions: QuickAction[] = [
         {
@@ -215,98 +311,77 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
     ];
 
     return (
-        <>
-            <section className="home-hero">
-                <span className="home-crest">
-                    <img src="/images/moes-crest.jpg" alt="" />
-                </span>
-                <h1 className="home-title">Ministry of Education &amp; Sports</h1>
-                <p className="home-subtitle">Assignment Tracking System — {canViewMail ? 'Registry' : 'Assignments'} &amp; eMemo Portal</p>
-                <div className="home-greeting">
-                    <div>
-                        <p className="home-greeting-hello">{firstName ? `${greeting}, ${firstName}.` : `${greeting}.`}</p>
-                        <p className="home-greeting-sub">Here&rsquo;s what needs your attention today.</p>
-                    </div>
-                    <p className="home-greeting-date">
-                        <CalendarDays aria-hidden="true" />
-                        <time dateTime={today.toISOString().slice(0, 10)}>
-                            {today.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                        </time>
-                    </p>
+        <div className="ats-home">
+            <section className="ats-home-greeting" aria-labelledby="ats-home-hello">
+                <div>
+                    <h1 id="ats-home-hello">{firstName ? `${greeting}, ${firstName}.` : `${greeting}.`}</h1>
+                    <AttentionLine summary={summary} />
                 </div>
-                <form
-                    className="home-search"
-                    role="search"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        if (scope === 'memos') router.get(url(route('ememo.dashboard'), { ...clean, q: query, type: null }));
-                        else router.get(url('/home?type=all', { view: null, q: query, page: null }));
-                    }}
-                >
-                    <div className="home-search-bar">
-                        <span className="home-search-scope">
-                            <label htmlFor="home-scope" className="sr-only">
-                                What to search
-                            </label>
-                            <select id="home-scope" value={scope} onChange={(event) => setScope(event.target.value as SearchScope)}>
-                                <option value="records">{canViewMail ? 'Mail & records' : 'Records'}</option>
-                                <option value="memos">Memos</option>
-                            </select>
-                            <ChevronDown aria-hidden="true" className="home-search-scope-chevron" />
-                        </span>
-                        <Search aria-hidden="true" className="home-search-icon" />
+                <p className="ats-home-date">
+                    <CalendarDays aria-hidden="true" />
+                    <time dateTime={today.toISOString().slice(0, 10)}>{longDate(today)}</time>
+                </p>
+            </section>
+
+            <SummaryTiles tiles={tiles} loading={loading} />
+
+            <form
+                className="ats-home-search"
+                role="search"
+                aria-label="Search the system"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    if (scope === 'memos') router.get(url(route('ememo.dashboard'), { ...clean, q: query, type: null }));
+                    else router.get(url('/home', { type: scope, view: null, q: query, page: null }));
+                }}
+            >
+                <div className="ats-home-search-bar">
+                    <span className="ats-home-search-scope">
+                        <label htmlFor="home-scope" className="sr-only">
+                            What to search
+                        </label>
+                        <select id="home-scope" value={scope} onChange={(event) => setScope(event.target.value as SearchScope)}>
+                            {SCOPES.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </select>
+                        <ChevronDown aria-hidden="true" className="ats-home-search-chevron" />
+                    </span>
+                    <span className="ats-home-search-field">
+                        <Search aria-hidden="true" className="ats-home-search-icon" />
                         <label htmlFor="home-q" className="sr-only">
                             {scope === 'memos' ? 'Search memos' : 'Search the system'}
                         </label>
                         <input
                             id="home-q"
                             type="search"
-                            placeholder={scope === 'memos' ? 'Search memos by reference no., subject or sender' : recordsPlaceholder}
+                            placeholder="Search by assignment title, officer or department"
                             value={query}
                             onChange={(event) => setQuery(event.target.value)}
                         />
-                        <button className="btn p">Search</button>
-                    </div>
-                </form>
-            </section>
-
-            <section className="home-section" aria-labelledby="home-actions-heading">
-                <h2 id="home-actions-heading" className="home-section-title">
-                    <button
-                        type="button"
-                        className="home-section-toggle"
-                        aria-expanded={actionsOpen}
-                        aria-controls="home-actions-panels"
-                        onClick={() => toggleActions(!actionsOpen)}
-                    >
-                        Quick actions
-                        <ChevronDown aria-hidden="true" className="home-section-toggle-icon" />
+                    </span>
+                    <button type="submit" className="ats-home-search-button">
+                        Search
                     </button>
-                </h2>
-                <div className="home-panels" id="home-actions-panels" hidden={!actionsOpen}>
-                    {canViewMail ? (
-                        <ActionPanel
-                            icon={<Mail aria-hidden="true" />}
-                            title="Mail"
-                            subtitle="Incoming and outgoing correspondence"
-                            actions={mailActions}
-                        />
-                    ) : (
-                        <ActionPanel
-                            icon={<ClipboardList aria-hidden="true" />}
-                            title="Assignments"
-                            subtitle="Tasks and instructions assigned to you"
-                            actions={assignmentActions}
-                        />
-                    )}
-                    <ActionPanel
-                        icon={<FileText aria-hidden="true" />}
-                        title="eMemo"
-                        subtitle="Internal memos and loose minutes"
-                        badge="Coming soon"
-                        actions={memoActions}
-                    />
                 </div>
+            </form>
+
+            <section className="ats-home-columns" aria-label="Quick actions">
+                <ActionPanel
+                    icon={<ClipboardList aria-hidden="true" />}
+                    title="Assignments"
+                    subtitle={canViewMail ? 'Your assignments and the mail registers' : 'Tasks and instructions assigned to you'}
+                    actions={assignmentActions}
+                />
+                <ActionPanel
+                    icon={<FileText aria-hidden="true" />}
+                    title="eMemo"
+                    subtitle="Internal memos and loose minutes"
+                    badge="Coming soon"
+                    actions={memoActions}
+                />
             </section>
 
             {results && (
@@ -407,6 +482,6 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
                     )}
                 </section>
             )}
-        </>
+        </div>
     );
 }

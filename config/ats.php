@@ -12,6 +12,13 @@ return [
     'ministry_short_name' => 'MoES',
     'system_title' => 'Assignment Tracking System',
 
+    // Footer help links. TODO: set ATS_USER_GUIDE_URL and ATS_HELPDESK_URL
+    // once the ministry publishes them; an unset link is not shown.
+    'support' => [
+        'user_guide_url' => env('ATS_USER_GUIDE_URL'),
+        'helpdesk_url' => env('ATS_HELPDESK_URL'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Evidence uploads (PRD §12.11)

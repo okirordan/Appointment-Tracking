@@ -30,11 +30,11 @@ it('renders Settings inside the existing Basic header, navigation, and profile m
         </BasicSettingsShell>,
     );
     expect(container.querySelector('.mail-basic')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Mail navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Mails' }));
     expect(screen.getByRole('menuitem', { name: 'Incoming Mail' })).toHaveAttribute('href', '/mail.incoming.index?mode=basic');
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open profile menu for Secretary Example' }));
-    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/notifications.settings?mode=basic');
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu for Secretary Example' }));
+    expect(screen.getByRole('link', { name: 'Profile & settings' })).toHaveAttribute('href', '/notifications.settings?mode=basic');
     vi.unstubAllGlobals();
 });

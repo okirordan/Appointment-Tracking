@@ -1,4 +1,3 @@
-import InterfaceSwitcher from '@/components/ats/interface-switcher';
 import NotificationBell from '@/components/ats/notification-bell';
 import AppIcon from '@/components/ats/app-icon';
 import { Archive, BriefcaseBusiness, FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, X } from '@/components/icons';
@@ -153,15 +152,15 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
         <header className="site-header" ref={root}>
             <div className="topbar">
                 <Link className="ats-brand" href={url('/home?type=all', clean)}>
-                    <img src="/images/moes-crest.jpg" alt="Uganda coat of arms" />
+                    <img src="/images/moes-crest.jpg" alt="Uganda coat of arms" width={40} height={40} />
                     <span>
-                        <strong>{props.branding?.ministry_full_name ?? 'Ministry of Education and Sports'}</strong>
-                        <small>{props.branding?.system_title ?? 'Assignment Tracking System'}</small>
+                        <strong>{props.branding?.system_title ?? 'Assignment Tracking System'}</strong>
+                        <small>{props.branding?.ministry_full_name ?? 'Ministry of Education and Sports'}</small>
                     </span>
                 </Link>
                 <nav
                     id="basic-nav"
-                    aria-label="Mail navigation"
+                    aria-label="Main navigation"
                     className={cn('basic-nav', compact && 'is-compact', mobileOpen && 'is-open')}
                     hidden={compact && !mobileOpen}
                 >
@@ -212,7 +211,6 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
                         />
                     </div>
                 </nav>
-                <InterfaceSwitcher className="basic-interface-switcher" />
                 <NotificationBell linkParams={{ mode: 'basic' }} />
                 {/* Appearance (dark mode) lives in the profile dropdown. */}
                 <BasicProfileMenu />
