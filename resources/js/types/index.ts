@@ -92,6 +92,8 @@ export interface SharedData {
         version?: string | null;
         user_guide_url?: string | null;
         helpdesk_url?: string | null;
+        /** Settings → Home page image behind the home hero; null keeps the plain hero. */
+        hero_image_url?: string | null;
     };
     name: string;
     auth: {

@@ -3569,3 +3569,38 @@
         padding-inline: 16px;
     }
 }
+
+/* Home hero image (Settings → Home page image): the greeting becomes a
+   banner. The overlay and photo rules live in app.css (.has-hero-image). */
+.mail-basic .ats-home-greeting.has-hero-image {
+    min-height: 176px;
+    align-items: flex-end;
+    padding: 32px;
+}
+.mail-basic .ats-home-greeting.has-hero-image h1 {
+    color: #fff;
+}
+.mail-basic .ats-home-greeting.has-hero-image .ats-home-attention {
+    color: rgb(255 255 255 / 0.88);
+}
+.mail-basic .ats-home-greeting.has-hero-image .ats-home-attention strong {
+    color: #fff;
+}
+.mail-basic .ats-home-greeting.has-hero-image .ats-home-attention strong.is-overdue {
+    color: #ffd2cc;
+}
+.mail-basic .ats-home-greeting.has-hero-image .ats-home-date {
+    border-color: rgb(255 255 255 / 0.4);
+    background: rgb(255 255 255 / 0.14);
+    color: #fff;
+    backdrop-filter: blur(6px);
+}
+.mail-basic .ats-home-greeting.has-hero-image .ats-home-date svg {
+    color: #fff;
+}
+@media (max-width: 720px) {
+    .mail-basic .ats-home-greeting.has-hero-image {
+        align-items: flex-start;
+        padding: 24px 20px;
+    }
+}

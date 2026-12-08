@@ -8,6 +8,7 @@ use App\Models\NotificationPreference;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\DelegatedRecordingService;
+use App\Services\HeroImage;
 use App\Services\ImpersonationService;
 use App\Services\Mail\MailAccessScope;
 use App\Services\Mail\MailModePreferences;
@@ -60,6 +61,8 @@ class HandleInertiaRequests extends Middleware
                 'version' => config('app.version'),
                 'user_guide_url' => config('ats.support.user_guide_url'),
                 'helpdesk_url' => config('ats.support.helpdesk_url'),
+                // Settings → Home page image; null keeps the plain hero.
+                'hero_image_url' => $user === null ? null : app(HeroImage::class)->url(),
             ],
             'mailMode' => Inertia::always(fn () => MailViewContext::mode($request)),
             'modePreferences' => Inertia::always(fn () => app(MailModePreferences::class)->state($request)),

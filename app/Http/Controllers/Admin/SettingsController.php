@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Services\AuditLogger;
 use App\Services\EmailNotificationService;
+use App\Services\HeroImage;
 use App\Services\LoginPhoto;
 use App\Services\Mail\MailFeatureSettings;
 use Illuminate\Http\RedirectResponse;
@@ -34,6 +35,7 @@ class SettingsController extends Controller
                 'system_title' => Setting::value('system_title', config('ats.system_title')),
             ],
             'loginPhotoUrl' => app(LoginPhoto::class)->url(),
+            'heroImageUrl' => app(HeroImage::class)->url(),
             'purgeEnabled' => (bool) config('ats.allow_demo_purge'),
             'emailConfiguration' => $this->email->publicConfiguration(),
             'mailFeatures' => collect($this->mailFeatures->definitions())
@@ -71,6 +73,32 @@ class SettingsController extends Controller
         $this->audit->log('settings', 'Removed the login page photo', $request->user(), 'Setting');
 
         return back()->with('success', 'Login page photo removed.');
+    }
+
+    /** Upload or replace the background image of the home page hero. */
+    public function updateHeroImage(Request $request, HeroImage $image): RedirectResponse
+    {
+        $request->validate([
+            // Raster formats only (no SVG); wide enough to fill the banner.
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=1200,min_height=400'],
+        ], [
+            'image.dimensions' => 'The image must be at least 1200 × 400 pixels.',
+            'image.max' => 'The image must be 5 MB or smaller.',
+        ]);
+
+        $path = $image->replace($request->file('image'));
+        $this->audit->log('settings', 'Changed the home page hero image', $request->user(), 'Setting', null, ['path' => $path]);
+
+        return back()->with('success', 'Home page image updated.');
+    }
+
+    /** Remove the hero image and return to the plain home page banner. */
+    public function destroyHeroImage(Request $request, HeroImage $image): RedirectResponse
+    {
+        $image->remove();
+        $this->audit->log('settings', 'Removed the home page hero image', $request->user(), 'Setting');
+
+        return back()->with('success', 'Home page image removed.');
     }
 
     public function updateMailFeatures(Request $request): RedirectResponse

@@ -1,6 +1,7 @@
 import AppShell from '@/components/ats/app-shell';
 import { StatusBadge } from '@/components/ats/badges';
 import EmptyState from '@/components/ats/empty-state';
+import HeroPhoto from '@/components/ats/hero-photo';
 import Pagination, { pageWindow, type PaginationMeta } from '@/components/ats/pagination';
 import { Building2, FolderKanban, Mail, Search, UserRound, Workflow } from '@/components/icons';
 import { cn } from '@/lib/utils';
@@ -177,7 +178,8 @@ function Group({ title, icon, action, children }: { title: string; icon: ReactNo
 }
 
 export default function Home({ q, type, results }: Props) {
-    const { can } = usePage<SharedData>().props;
+    const { can, branding } = usePage<SharedData>().props;
+    const heroImage = branding?.hero_image_url ?? null;
     // Performance Monitor links only for people who may open it; others go
     // to the task list or Officer Lookup instead.
     const canViewPerformance = can?.viewPerformance ?? false;
@@ -248,7 +250,8 @@ export default function Home({ q, type, results }: Props) {
     return (
         <AppShell title="Search" appearance="flat">
             <div className={cn('home-search-hero search-flat', results && 'compact')}>
-                <div className="home-search-intro">
+                <div className={cn('home-search-intro', heroImage && 'has-hero-image')}>
+                    {heroImage && <HeroPhoto url={heroImage} />}
                     <h1>Search ATS</h1>
                     <p>Search mail by subject, or find assignments, projects, departments, divisions, and staff.</p>
                 </div>

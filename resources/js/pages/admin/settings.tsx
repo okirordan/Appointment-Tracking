@@ -1,5 +1,6 @@
 import AppShell from '@/components/ats/app-shell';
 import FormErrorSummary from '@/components/ats/form-error-summary';
+import HeroImageCard from '@/components/ats/hero-image-card';
 import LoginPhotoCard from '@/components/ats/login-photo-card';
 import TypeSpecimen from '@/components/ats/type-specimen';
 import { AlertCircle, Check, MailCheck, Send, Server, Settings2, ShieldCheck } from '@/components/icons';
@@ -26,10 +27,12 @@ interface Props {
     purgeEnabled: boolean;
     /** Current sign-in page photo, or null for the default panel. */
     loginPhotoUrl: string | null;
+    /** Current home page hero image, or null for the plain hero. */
+    heroImageUrl: string | null;
     mailFeatures: Array<{ key: string; label: string; enabled: boolean }>;
 }
 
-export default function Settings({ branding, emailConfiguration, purgeEnabled, mailFeatures, loginPhotoUrl }: Props) {
+export default function Settings({ branding, emailConfiguration, purgeEnabled, mailFeatures, loginPhotoUrl, heroImageUrl }: Props) {
     const brandingForm = useForm(branding);
     const emailForm = useForm({
         enabled: emailConfiguration.enabled,
@@ -159,6 +162,7 @@ export default function Settings({ branding, emailConfiguration, purgeEnabled, m
                     <TypeSpecimen systemTitle={brandingForm.data.system_title || 'Assignment Tracking System'} />
                 </form>
                 <LoginPhotoCard currentUrl={loginPhotoUrl} />
+                <HeroImageCard currentUrl={heroImageUrl} />
                 <form className="card email-configuration-card" onSubmit={saveEmail}>
                     <div className="email-configuration-heading">
                         <span>

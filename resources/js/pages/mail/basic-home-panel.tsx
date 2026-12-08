@@ -1,3 +1,4 @@
+import HeroPhoto from '@/components/ats/hero-photo';
 import { CalendarDays, ChevronDown, ChevronRight, ClipboardList, FileText, Inbox, LayoutDashboard, Plus, Search, Send } from '@/components/icons';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -179,6 +180,7 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
     const canViewMail = shared.basicFeatures?.mail !== false;
     const canViewPerformance = shared.can?.viewPerformance ?? false;
     const firstName = shared.auth?.user?.first_name || shared.auth?.user?.full_name;
+    const heroImage = shared.branding?.hero_image_url ?? null;
     const [today] = useState(() => new Date());
     const greeting = greetingFor(today);
     const [query, setQuery] = useState(q);
@@ -329,7 +331,8 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
 
     return (
         <div className="ats-home">
-            <section className="ats-home-greeting" aria-labelledby="ats-home-hello">
+            <section className={heroImage ? 'ats-home-greeting has-hero-image' : 'ats-home-greeting'} aria-labelledby="ats-home-hello">
+                {heroImage && <HeroPhoto url={heroImage} />}
                 <div>
                     <h1 id="ats-home-hello">{firstName ? `${greeting}, ${firstName}.` : `${greeting}.`}</h1>
                     <AttentionLine summary={summary} />

@@ -25,6 +25,7 @@ use App\Http\Controllers\Dashboards\ExecutiveDashboardController;
 use App\Http\Controllers\Dashboards\OfficerDashboardController;
 use App\Http\Controllers\Dashboards\SecretaryOfficeDashboardController;
 use App\Http\Controllers\EMemoController;
+use App\Http\Controllers\HeroImageController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LoginPhotoController;
 use App\Http\Controllers\Mail\CorrespondenceAttachmentController;
@@ -69,6 +70,7 @@ Route::middleware('auth')->group(function () {
     Route::post('impersonation/return', [ImpersonationController::class, 'destroy'])->name('impersonation.stop')->block();
     Route::post('admin/users/{user}/impersonate', [ImpersonationController::class, 'store'])->name('admin.users.impersonate')->block();
     Route::get('home', HomeController::class)->name('home');
+    Route::get('branding/hero-image', HeroImageController::class)->name('branding.hero-image');
     // Delegated recording: a delegate switches to acting for a principal.
     Route::post('acting-for/stop', [ActingForController::class, 'destroy'])->name('acting-for.stop')->block();
     Route::post('acting-for/{principal}', [ActingForController::class, 'store'])->name('acting-for.start')->block();
@@ -227,6 +229,8 @@ Route::middleware('auth')->group(function () {
             ->name('settings.mail-features.update');
         Route::post('settings/login-photo', [SettingsController::class, 'updateLoginPhoto'])->name('settings.login-photo.update');
         Route::delete('settings/login-photo', [SettingsController::class, 'destroyLoginPhoto'])->name('settings.login-photo.destroy');
+        Route::post('settings/hero-image', [SettingsController::class, 'updateHeroImage'])->name('settings.hero-image.update');
+        Route::delete('settings/hero-image', [SettingsController::class, 'destroyHeroImage'])->name('settings.hero-image.destroy');
         Route::put('settings/email', [SettingsController::class, 'updateEmail'])->name('settings.email.update');
         Route::post('settings/email/test', [SettingsController::class, 'testEmail'])->name('settings.email.test');
         Route::post('settings/purge-demo-data', [SettingsController::class, 'purgeDemoData'])
