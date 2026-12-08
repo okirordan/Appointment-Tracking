@@ -1316,7 +1316,7 @@
     background: var(--pri600);
     color: #fff;
 }
-/* Ubuntu's supplied weights are light 300, regular 400, medium 500, and bold 700. */
+/* Instrument Sans ships 400-700 and Mulish 700-800 (see public/fonts). */
 .mail-basic {
     font-weight: 400;
 }
@@ -2567,6 +2567,10 @@
 /* Officer Workspace dashboard in the Basic layout. */
 .mail-basic .officer-basic-dashboard .metric-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mail-basic .metric strong span {
+    color: inherit;
+    font-size: inherit;
 }
 .mail-basic .officer-basic-dashboard .metric.is-warn strong {
     color: var(--err);

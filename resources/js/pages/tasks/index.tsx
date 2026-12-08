@@ -144,7 +144,7 @@ export default function TasksIndex(props: Props) {
                                             <PriorityBadge label={task.priority} badgeClass={task.priority_class} />
                                         </td>
                                         <td>
-                                            {task.due_label}
+                                            <span className="due">{task.due_label}</span>
                                             {task.overdue && <OverdueTag> · overdue</OverdueTag>}
                                         </td>
                                         <td>
@@ -258,7 +258,7 @@ function TaskSlideover({ task, updateStatusOptions, onClose }: { task: TaskDetai
                         <StatusBadge label={task.status} badgeClass={task.status_class} />
                         <PriorityBadge label={task.priority} badgeClass={task.priority_class} />
                         <span className="task-view-due">
-                            <CalendarDays aria-hidden="true" /> Due {task.due_label}
+                            <CalendarDays aria-hidden="true" /> Due <span className="due">{task.due_label}</span>
                         </span>
                         {task.overdue && <OverdueTag>{task.days_overdue_label} overdue</OverdueTag>}
                     </div>

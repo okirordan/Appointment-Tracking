@@ -151,7 +151,7 @@ export default function OfficerLookup({ q, officers, selected }: Props) {
                                         <td>{task.title}</td>
                                         <td>{task.assigned_label}</td>
                                         <td>
-                                            {task.due_label}
+                                            <span className="due">{task.due_label}</span>
                                             {task.overdue && <OverdueTag> · overdue</OverdueTag>}
                                         </td>
                                         <td>

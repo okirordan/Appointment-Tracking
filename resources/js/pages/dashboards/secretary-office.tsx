@@ -452,7 +452,9 @@ function TaskPanel({
                                     <strong>{task.progress}%</strong>
                                 </div>
                                 <ProgressBar percent={task.progress} variant={task.progress_class} />
-                                <small>Deadline {task.due_label}</small>
+                                <small>
+                                    Deadline <span className="due">{task.due_label}</span>
+                                </small>
                             </div>
                         </Link>
                     ))}

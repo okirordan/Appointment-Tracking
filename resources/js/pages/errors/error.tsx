@@ -75,7 +75,7 @@ export default function ErrorPage({ status, message }: Props) {
                     </div>
                     <div
                         style={{
-                            fontFamily: "'Ubuntu', sans-serif",
+                            fontFamily: 'var(--font-mono)',
                             fontWeight: 700,
                             fontSize: 'var(--text-4xl)',
                             color: 'var(--title)',

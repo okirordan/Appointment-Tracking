@@ -4,11 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $record['register_number'] }} — Correspondence Record</title>
-    <link rel="stylesheet" href="{{ asset('fonts/ubuntu/ubuntu.css') }}">
+    <link rel="stylesheet" href="{{ asset('fonts/mulish/mulish.css') }}">
+    <link rel="stylesheet" href="{{ asset('fonts/instrument-sans/instrument-sans.css') }}">
+    <link rel="stylesheet" href="{{ asset('fonts/source-code-pro/source-code-pro.css') }}">
     <style>
         :root { color-scheme:light; --ink:#24221e; --muted:#686359; --line:#d9d3c6; --gold:#856b20; --soft:#faf7ee; --red:#982d2b; }
         * { box-sizing:border-box; }
-        body { margin:0; background:#f2f0eb; color:var(--ink); font:400 1rem/1.5 'Ubuntu',sans-serif; }
+        body { margin:0; background:#f2f0eb; color:var(--ink); font:400 1rem/1.5 'Instrument Sans',sans-serif; }
+        h1, h2, h3 { font-family:'Mulish','Instrument Sans',sans-serif; letter-spacing:-.02em; }
+        .reference { font-family:'Source Code Pro',monospace; font-variant-numeric:tabular-nums; }
         .toolbar { position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 24px; background:#fff; border-bottom:1px solid var(--line); }
         .toolbar span { color:var(--muted); font-size:12px; }
         .toolbar button { border:1px solid var(--ink); padding:10px 18px; background:var(--ink); color:white; cursor:pointer; font:inherit; font-weight:700; }
@@ -23,7 +27,7 @@
         .masthead p:last-child { margin:0; font-size:12px; }
         .document-title { padding:20px 0 16px; border-bottom:1px solid var(--line); }
         .reference { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:11px; }
-        .document-title h2 { margin:10px 0; font-size:1.5rem; font-weight:500; line-height:1.3; overflow-wrap:anywhere; }
+        .document-title h2 { margin:10px 0; font-size:1.5rem; font-weight:700; line-height:1.3; overflow-wrap:anywhere; }
         .status { display:inline-block; border-left:3px solid var(--gold); padding:2px 8px; font-size:11px; font-weight:700; background:var(--soft); }
         section { margin-top:22px; }
         section h3 { margin:0 0 10px; padding-bottom:7px; border-bottom:1px solid var(--gold); font-size:12px; letter-spacing:.05em; text-transform:uppercase; break-after:avoid; }

@@ -1,4 +1,5 @@
 import { StatusBadge } from '@/components/ats/badges';
+import { CountValue } from '@/components/ats/stat-card';
 import BasicSettingsShell from '@/pages/mail/basic-settings-shell';
 import type { SharedData, TaskRow } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
@@ -41,7 +42,9 @@ export default function OfficerDashboard({ stats, upcoming }: Props) {
                     {metrics.map((metric) => (
                         <div key={metric.key} className={metric.warn ? 'card metric is-warn' : 'card metric'}>
                             <span>{metric.label}</span>
-                            <strong>{metric.value}</strong>
+                            <strong>
+                                <CountValue value={metric.value} />
+                            </strong>
                         </div>
                     ))}
                 </section>
@@ -71,7 +74,7 @@ export default function OfficerDashboard({ stats, upcoming }: Props) {
                                 <tbody>
                                     {upcoming.map((task) => (
                                         <tr key={task.id}>
-                                            <td>{task.due_label}</td>
+                                            <td className="due">{task.due_label}</td>
                                             <td className="ref">{task.reference}</td>
                                             <td>
                                                 <Link className="table-link" href={route('tasks.show', task.id)}>
