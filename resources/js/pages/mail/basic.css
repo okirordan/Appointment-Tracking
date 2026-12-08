@@ -3293,13 +3293,63 @@
     outline-offset: 2px;
 }
 
-/* Quick-action columns: Assignments | eMemo */
+/* Quick actions: a collapsible section (collapsed by default, remembered
+   per device) holding the Assignments | eMemo columns. */
+.mail-basic .ats-home-actions {
+    display: grid;
+    gap: 16px;
+    margin-top: 8px;
+}
+.mail-basic .ats-home-actions-title {
+    margin: 0;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    line-height: 1.5 !important;
+}
+.mail-basic .ats-home-actions-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    margin-left: -8px;
+    padding: 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.mail-basic .ats-home-actions-toggle:hover {
+    background: var(--surface);
+}
+.mail-basic .ats-home-actions-toggle:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.mail-basic .ats-home-actions-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+}
+.mail-basic .ats-home-actions-toggle[aria-expanded='false'] .ats-home-actions-icon {
+    transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+    .mail-basic .ats-home-actions-icon {
+        transition: none;
+    }
+}
 .mail-basic .ats-home-columns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
     gap: 24px;
-    margin-top: 8px;
+}
+.mail-basic .ats-home-columns[hidden] {
+    display: none;
 }
 .mail-basic .ats-home .home-panel {
     border-color: var(--border);

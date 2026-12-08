@@ -192,6 +192,22 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
             return true;
         }
     });
+    // Quick actions start collapsed; opening them is remembered on this device.
+    const [actionsOpen, setActionsOpen] = useState(() => {
+        try {
+            return window.localStorage.getItem('ats.basic.home.quick-actions') === 'open';
+        } catch {
+            return false;
+        }
+    });
+    const toggleActions = (next: boolean) => {
+        setActionsOpen(next);
+        try {
+            window.localStorage.setItem('ats.basic.home.quick-actions', next ? 'open' : 'collapsed');
+        } catch {
+            // Storage can be unavailable (private mode); the toggle still works for this page.
+        }
+    };
     const toggleReference = (next: boolean) => {
         setShowReference(next);
         try {
@@ -368,20 +384,34 @@ export default function BasicHomePanel({ q, results, canManageRegister = false, 
                 </div>
             </form>
 
-            <section className="ats-home-columns" aria-label="Quick actions">
-                <ActionPanel
-                    icon={<ClipboardList aria-hidden="true" />}
-                    title="Assignments"
-                    subtitle={canViewMail ? 'Your assignments and the mail registers' : 'Tasks and instructions assigned to you'}
-                    actions={assignmentActions}
-                />
-                <ActionPanel
-                    icon={<FileText aria-hidden="true" />}
-                    title="eMemo"
-                    subtitle="Internal memos and loose minutes"
-                    badge="Coming soon"
-                    actions={memoActions}
-                />
+            <section className="ats-home-actions" aria-labelledby="home-actions-heading">
+                <h2 id="home-actions-heading" className="ats-home-actions-title">
+                    <button
+                        type="button"
+                        className="ats-home-actions-toggle"
+                        aria-expanded={actionsOpen}
+                        aria-controls="home-actions-panels"
+                        onClick={() => toggleActions(!actionsOpen)}
+                    >
+                        Quick actions
+                        <ChevronDown aria-hidden="true" className="ats-home-actions-icon" />
+                    </button>
+                </h2>
+                <div className="ats-home-columns" id="home-actions-panels" hidden={!actionsOpen}>
+                    <ActionPanel
+                        icon={<ClipboardList aria-hidden="true" />}
+                        title="Assignments"
+                        subtitle={canViewMail ? 'Your assignments and the mail registers' : 'Tasks and instructions assigned to you'}
+                        actions={assignmentActions}
+                    />
+                    <ActionPanel
+                        icon={<FileText aria-hidden="true" />}
+                        title="eMemo"
+                        subtitle="Internal memos and loose minutes"
+                        badge="Coming soon"
+                        actions={memoActions}
+                    />
+                </div>
             </section>
 
             {results && (

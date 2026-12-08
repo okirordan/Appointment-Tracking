@@ -38,8 +38,8 @@ beforeEach(() => {
               : `/${name}/${String(params)}`,
     );
     get.mockReset();
+    window.localStorage.clear();
 });
-
 
 const loaded = (overrides: Partial<NonNullable<Parameters<typeof BasicHomePanel>[0]['summary']>> = {}) => ({
     mail: { incoming_today: 18, assigned_to_you: 12, outgoing_queue: 8, awaiting_assignment: 3 },
@@ -94,6 +94,7 @@ describe('Basic home page', () => {
 
     it('holds the tiles in a loading state until the deferred figures arrive', () => {
         state.mail = false;
+        window.localStorage.setItem('ats.basic.home.quick-actions', 'open');
         render(<BasicHomePanel q="" />);
         const tiles = screen.getByRole('region', { name: 'My summary' });
         expect(tiles).toHaveAttribute('aria-busy', 'true');
@@ -102,6 +103,7 @@ describe('Basic home page', () => {
 
     it('lays out Assignments and eMemo quick actions, with mail actions for mail users', () => {
         state.mail = true;
+        window.localStorage.setItem('ats.basic.home.quick-actions', 'open');
         render(<BasicHomePanel q="" canManageRegister summary={loaded()} />);
         const assignments = screen.getByRole('article', { name: 'Assignments' });
         expect(within(assignments).getByRole('link', { name: /My assignments/ })).toHaveAttribute('href', '/tasks.index');
@@ -113,7 +115,27 @@ describe('Basic home page', () => {
         expect(within(ememo).getByRole('link', { name: /Memo inbox/ })).toHaveAttribute('href', '/ememo.inbox?mode=basic');
         // eMemo has no data yet: no invented figures.
         expect(ememo).not.toHaveTextContent(/\d/);
-        expect(screen.queryByRole('button', { name: 'Quick actions' })).not.toBeInTheDocument();
+    });
+
+    it('starts with Quick actions collapsed and remembers when they are opened', () => {
+        state.mail = true;
+        const { unmount } = render(<BasicHomePanel q="" />);
+        const toggle = screen.getByRole('button', { name: 'Quick actions' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        expect(screen.queryByRole('link', { name: /Memo inbox/ })).not.toBeInTheDocument();
+
+        fireEvent.click(toggle);
+        expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('link', { name: /Memo inbox/ })).toBeVisible();
+        unmount();
+
+        // Still open on the next visit, and can be closed again.
+        render(<BasicHomePanel q="" />);
+        const again = screen.getByRole('button', { name: 'Quick actions' });
+        expect(again).toHaveAttribute('aria-expanded', 'true');
+        fireEvent.click(again);
+        expect(again).toHaveAttribute('aria-expanded', 'false');
+        expect(window.localStorage.getItem('ats.basic.home.quick-actions')).toBe('collapsed');
     });
 
     it('shows the same page without mail features to people without mail access', () => {
@@ -130,13 +152,11 @@ describe('Basic home page', () => {
         state.mail = false;
         render(<BasicHomePanel q="" />);
         const scope = screen.getByRole('combobox', { name: 'What to search' });
-        expect(within(scope).getAllByRole('option').map((option) => option.textContent)).toEqual([
-            'All records',
-            'Assignments',
-            'Memos',
-            'Officers',
-            'Departments',
-        ]);
+        expect(
+            within(scope)
+                .getAllByRole('option')
+                .map((option) => option.textContent),
+        ).toEqual(['All records', 'Assignments', 'Memos', 'Officers', 'Departments']);
         const input = screen.getByRole('searchbox', { name: 'Search the system' });
         expect(input).toHaveAttribute('placeholder', 'Search by assignment title, officer or department');
         fireEvent.change(input, { target: { value: 'circular' } });
