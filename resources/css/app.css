@@ -16085,3 +16085,60 @@ body :is(label, small, .field-help, .field-label, .caption, .eyebrow, .stat-labe
     gap: 8px;
     margin-top: 16px;
 }
+
+/* Sign-in page: the Uganda / ministry palette (charcoal, gold and red)
+   instead of the base theme's blue, matching the signed-in pages. */
+.login-wrap {
+    --title: #29261f;
+    --body: #413d35;
+    --label: #706859;
+    --border: #d9d0bd;
+    --pri: #a61b1b;
+    --pri600: #861515;
+    --pri900: #651010;
+    --pri-soft: #f6edc5;
+    --pri50: #fff4c2;
+    --button-primary-bg: #a61b1b;
+    --button-primary-fg: #ffffff;
+}
+:root[data-theme='dark'] .login-wrap {
+    --title: #f3ede0;
+    --body: #e1dacd;
+    --label: #bdb39e;
+    --border: #514a3c;
+    --pri: #ffb4ae;
+    --pri600: #ffd0cc;
+    --pri900: #ffe4e1;
+    --pri-soft: #3a321b;
+    --pri50: #393015;
+}
+@media (prefers-color-scheme: dark) {
+    :root[data-theme='system'] .login-wrap {
+        --title: #f3ede0;
+        --body: #e1dacd;
+        --label: #bdb39e;
+        --border: #514a3c;
+        --pri: #ffb4ae;
+        --pri600: #ffd0cc;
+        --pri900: #ffe4e1;
+        --pri-soft: #3a321b;
+        --pri50: #393015;
+    }
+}
+/* Panel: charcoal to ministry red in every theme (the photo, if set, sits on top). */
+.login-wrap .login-hero {
+    background: linear-gradient(135deg, #29261f, #a61b1b);
+}
+.login-wrap .login-form .btn-primary {
+    border-color: #a61b1b;
+    background: #a61b1b;
+    color: #ffffff;
+}
+.login-wrap .login-form .btn-primary:hover:not(:disabled) {
+    border-color: #861515;
+    background: #861515;
+}
+.login-wrap .login-form .btn-primary:focus-visible {
+    outline: 2px solid var(--title);
+    outline-offset: 2px;
+}
