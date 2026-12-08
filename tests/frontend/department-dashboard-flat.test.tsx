@@ -33,6 +33,14 @@ vi.mock('@/components/ats/app-shell', () => ({
     ),
 }));
 
+vi.mock('@/pages/mail/basic-settings-shell', () => ({
+    default: ({ active, children }: { active?: string; children: React.ReactNode }) => (
+        <main data-testid="basic-shell" data-active={active}>
+            {children}
+        </main>
+    ),
+}));
+
 describe('Role dashboard flat design', () => {
     it('opts the page into the flat shell and register-like dashboard surface', () => {
         render(
@@ -65,11 +73,14 @@ describe('Role dashboard flat design', () => {
         expect(screen.getByRole('heading', { name: 'Executive Dashboard' }).closest('.flat-dashboard')).toBeInTheDocument();
     });
 
-    it('applies the flat register shell to the officer dashboard', () => {
+    it('renders the officer dashboard in the Basic layout shared with the rest of the interface', () => {
         render(<OfficerDashboard stats={{ total: 7, completed: 3, overdue: 1, active: 3 }} upcoming={[]} />);
 
-        expect(screen.getByTestId('app-shell')).toHaveAttribute('data-appearance', 'flat');
-        expect(screen.getByRole('heading', { name: 'My Dashboard' }).closest('.flat-dashboard')).toBeInTheDocument();
+        const shell = screen.getByTestId('basic-shell');
+        expect(shell).toHaveAttribute('data-active', 'officer-dashboard');
+        expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'My Dashboard' }).closest('.officer-basic-dashboard')).toBeInTheDocument();
+        expect(screen.getByText('Overdue').closest('.metric')).toHaveClass('is-warn');
     });
 
     it('applies the flat register shell to the system administration dashboard', () => {

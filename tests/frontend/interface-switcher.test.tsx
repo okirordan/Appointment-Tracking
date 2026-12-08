@@ -32,7 +32,7 @@ describe('interface switcher', () => {
         ];
         render(<InterfaceSwitcher />);
 
-        expect(screen.getByRole('navigation', { name: 'Switch interface' })).toBeInTheDocument();
+        expect(screen.getByRole('group', { name: 'Switch interface' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Officer Workspace/ })).toHaveAttribute('aria-current', 'true');
         const admin = screen.getByRole('button', { name: /System Admin Dashboard/ });
         expect(admin).not.toHaveAttribute('aria-current');

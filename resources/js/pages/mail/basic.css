@@ -2563,3 +2563,25 @@
     font-weight: 700 !important;
     line-height: 1.4 !important;
 }
+
+/* Officer Workspace dashboard in the Basic layout. */
+.mail-basic .officer-basic-dashboard .metric-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mail-basic .officer-basic-dashboard .metric.is-warn strong {
+    color: var(--err);
+}
+.mail-basic .officer-basic-dashboard .ref {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+}
+.mail-basic .officer-basic-dashboard td .btn {
+    padding: 5px 12px;
+    font-size: var(--text-xs);
+}
+@media (max-width: 720px) {
+    .mail-basic .officer-basic-dashboard .metric-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

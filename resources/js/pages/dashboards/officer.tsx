@@ -1,84 +1,100 @@
-import AppShell from '@/components/ats/app-shell';
 import { StatusBadge } from '@/components/ats/badges';
-import EmptyState from '@/components/ats/empty-state';
-import { StatCard, StatGrid } from '@/components/ats/stat-card';
+import BasicSettingsShell from '@/pages/mail/basic-settings-shell';
 import type { SharedData, TaskRow } from '@/types';
-import { router, usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 
 interface Props {
     stats: { total: number; completed: number; overdue: number; active: number };
     upcoming: TaskRow[];
 }
 
+/**
+ * Officer Workspace dashboard, rendered in the Basic layout so it shares the
+ * header, colours and footer with the rest of the interface.
+ */
 export default function OfficerDashboard({ stats, upcoming }: Props) {
     const { auth } = usePage<SharedData>().props;
     const user = auth.user!;
+    const metrics = [
+        { key: 'total', label: 'Assigned to Me', value: stats.total },
+        { key: 'active', label: 'Active', value: stats.active },
+        { key: 'completed', label: 'Completed', value: stats.completed },
+        { key: 'overdue', label: 'Overdue', value: stats.overdue, warn: stats.overdue > 0 },
+    ];
 
     return (
-        <AppShell title="My Dashboard" appearance="flat">
-            <div className="flat-dashboard officer-dashboard">
-                <div className="page-hd flat-dashboard-heading">
+        <BasicSettingsShell title="My Dashboard" active="officer-dashboard">
+            <div className="officer-basic-dashboard">
+                <div className="head">
                     <div>
                         <h1>My Dashboard</h1>
-                        <div className="page-sub">
+                        <p className="sub">
                             {user.title ?? user.role_label} · {user.department?.name ?? 'Central / Office of the PS'}
+                        </p>
+                    </div>
+                    <Link className="btn" href={route('tasks.index')}>
+                        View all my tasks
+                    </Link>
+                </div>
+
+                <section className="metric-grid officer-metrics" aria-label="My assignment summary">
+                    {metrics.map((metric) => (
+                        <div key={metric.key} className={metric.warn ? 'card metric is-warn' : 'card metric'}>
+                            <span>{metric.label}</span>
+                            <strong>{metric.value}</strong>
                         </div>
+                    ))}
+                </section>
+
+                <section className="card pad" aria-labelledby="officer-deadlines-heading">
+                    <div className="section-head">
+                        <h2 id="officer-deadlines-heading">Upcoming deadlines</h2>
+                        <span className="sub">Next 7 days</span>
                     </div>
-                </div>
-                <div className="officer-dashboard-metrics">
-                    <StatGrid>
-                        <StatCard label="Assigned to Me" value={stats.total} />
-                        <StatCard label="Active" value={stats.active} />
-                        <StatCard label="Completed" value={stats.completed} />
-                        <StatCard label="Overdue" value={stats.overdue} warn />
-                    </StatGrid>
-                </div>
-                <div className="card flat-dashboard-section officer-deadline-register">
-                    <div className="card-hd">
-                        <h3>Upcoming Deadlines (7 days)</h3>
-                    </div>
-                    <div style={{ overflowX: 'auto' }}>
-                        <table className="tbl">
-                            <thead>
-                                <tr>
-                                    <th>Due</th>
-                                    <th>Reference</th>
-                                    <th>Title</th>
-                                    <th>Status</th>
-                                    <th>Progress</th>
-                                    <th></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {upcoming.map((task) => (
-                                    <tr key={task.id} className="row">
-                                        <td>{task.due_label}</td>
-                                        <td className="ref">{task.reference}</td>
-                                        <td style={{ cursor: 'pointer' }} onClick={() => router.get(route('tasks.show', task.id))}>
-                                            {task.title}
-                                        </td>
-                                        <td>
-                                            <StatusBadge label={task.status} badgeClass={task.status_class} />
-                                        </td>
-                                        <td>{task.progress}%</td>
-                                        <td>
-                                            <button
-                                                type="button"
-                                                className="btn btn-ghost"
-                                                style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}
-                                                onClick={() => router.get(route('tasks.show', task.id))}
-                                            >
-                                                Update
-                                            </button>
-                                        </td>
+                    {upcoming.length === 0 ? (
+                        <p className="empty">No upcoming deadlines.</p>
+                    ) : (
+                        <div className="tw">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Due</th>
+                                        <th>Reference</th>
+                                        <th>Title</th>
+                                        <th>Status</th>
+                                        <th>Progress</th>
+                                        <th>
+                                            <span className="sr-only">Action</span>
+                                        </th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                    {upcoming.length === 0 && <EmptyState>No upcoming deadlines</EmptyState>}
-                </div>
+                                </thead>
+                                <tbody>
+                                    {upcoming.map((task) => (
+                                        <tr key={task.id}>
+                                            <td>{task.due_label}</td>
+                                            <td className="ref">{task.reference}</td>
+                                            <td>
+                                                <Link className="table-link" href={route('tasks.show', task.id)}>
+                                                    {task.title}
+                                                </Link>
+                                            </td>
+                                            <td>
+                                                <StatusBadge label={task.status} badgeClass={task.status_class} />
+                                            </td>
+                                            <td>{task.progress}%</td>
+                                            <td>
+                                                <Link className="btn" href={route('tasks.show', task.id)}>
+                                                    Update
+                                                </Link>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
             </div>
-        </AppShell>
+        </BasicSettingsShell>
     );
 }

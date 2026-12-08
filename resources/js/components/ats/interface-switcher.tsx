@@ -21,7 +21,7 @@ export default function InterfaceSwitcher({ className, onSwitch }: { className?:
     }
 
     return (
-        <nav className={cn('interface-switcher', className)} aria-label="Switch interface">
+        <div role="group" className={cn('interface-switcher', className)} aria-label="Switch interface">
             {interfaces.map((item) => {
                 const Icon = ICONS[item.key];
                 return (
@@ -41,6 +41,6 @@ export default function InterfaceSwitcher({ className, onSwitch }: { className?:
                     </button>
                 );
             })}
-        </nav>
+        </div>
     );
 }

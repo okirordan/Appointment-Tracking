@@ -1,19 +1,19 @@
 import InterfaceSwitcher from '@/components/ats/interface-switcher';
 import NotificationBell from '@/components/ats/notification-bell';
-import { FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, X } from '@/components/icons';
+import { BriefcaseBusiness, ClipboardList, FileEdit, FileText, Home, Inbox, LayoutDashboard, Mail, Menu, Rows3, Send, Settings2, UserCircle, X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import NavDropdown, { type NavDropdownItem } from './basic-nav-dropdown';
 import BasicProfileMenu from './basic-profile-menu';
 import { useMailUrl } from './mode';
 import { allowModeSwitch, modeTarget, rememberModeSwitch, useModePreferences } from './mode-preferences-api';
 import type { MailMode } from './navigation';
 
-export type BasicActivePage = 'home' | 'incoming' | 'outgoing' | 'ememo-create' | 'ememo-dashboard';
+export type BasicActivePage = 'home' | 'incoming' | 'outgoing' | 'ememo-create' | 'ememo-dashboard' | 'officer-dashboard';
 
-type MenuId = 'mails' | 'mode' | 'ememo';
+type MenuId = 'mails' | 'mode' | 'ememo' | 'work';
 
 function useMediaQuery(query: string): boolean {
     const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
@@ -114,6 +114,25 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
             else if (mailMode !== mode) rememberModeSwitch(preferences?.user_id, mode);
         },
     }));
+    // Officer Workspace links, offered to people whose navigation includes a
+    // personal dashboard (officers, and System Administrators working as one).
+    const nav = props.nav ?? [];
+    const workIcons: Record<string, ReactNode> = {
+        officer: <UserCircle aria-hidden="true" />,
+        tasks: <ClipboardList aria-hidden="true" />,
+        correspondence: <Mail aria-hidden="true" />,
+    };
+    const work: NavDropdownItem[] = nav.some((item) => item.key === 'officer')
+        ? nav
+              .filter((item) => item.key in workIcons)
+              .map((item) => ({
+                  key: item.key,
+                  label: item.label,
+                  icon: workIcons[item.key],
+                  href: item.href,
+                  current: item.key === 'officer' ? active === 'officer-dashboard' : item.active,
+              }))
+        : [];
     const ememo: NavDropdownItem[] = [
         {
             key: 'create',
@@ -173,6 +192,15 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
                                 icon={<Mail aria-hidden="true" />}
                                 active={active === 'incoming' || active === 'outgoing'}
                                 items={mails}
+                            />
+                        )}
+                        {work.length > 0 && (
+                            <NavDropdown
+                                {...menuProps('work')}
+                                label="My Work"
+                                icon={<BriefcaseBusiness aria-hidden="true" />}
+                                active={work.some((item) => item.current)}
+                                items={work}
                             />
                         )}
                         <NavDropdown
