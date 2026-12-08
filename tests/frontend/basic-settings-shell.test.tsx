@@ -38,3 +38,21 @@ it('renders Settings inside the existing Basic header, navigation, and profile m
     expect(screen.getByRole('link', { name: 'Profile & settings' })).toHaveAttribute('href', '/notifications.settings?mode=basic');
     vi.unstubAllGlobals();
 });
+
+it('shows the one-time temporary password for copying after an admin reset', async () => {
+    vi.stubGlobal('route', (name: string) => `/${name}`);
+    const { pushCredential } = await import('@/lib/credential');
+    const { act } = await import('@testing-library/react');
+    render(
+        <BasicSettingsShell title="User management">
+            <h1>Users</h1>
+        </BasicSettingsShell>,
+    );
+
+    act(() => pushCredential({ name: 'Jane Officer', username: 'jane', password: 'Temp#12345', context: 'reset' }));
+
+    expect(screen.getByText('Password reset')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Temp#12345')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy password/ })).toBeInTheDocument();
+    vi.unstubAllGlobals();
+});
