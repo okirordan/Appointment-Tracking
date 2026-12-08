@@ -31,7 +31,7 @@ export function applyTheme(preference: ThemePreference): void {
     document.documentElement.style.colorScheme = resolved;
 
     const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.content = resolved === 'dark' ? '#0f172a' : '#155dfc';
+    if (themeMeta) themeMeta.content = resolved === 'dark' ? '#1a1814' : '#a61b1b';
 }
 
 export function initializeTheme(): ThemePreference {

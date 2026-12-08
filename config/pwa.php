@@ -20,7 +20,7 @@ return [
     'short_name' => env('PWA_SHORT_NAME', 'ATS'),
     'description' => 'A digital system for assigning, tracking, updating, reviewing, and reporting organizational assignments.',
 
-    'theme_color' => env('PWA_THEME_COLOR', '#155dfc'),
+    'theme_color' => env('PWA_THEME_COLOR', '#a61b1b'),
     'background_color' => env('PWA_BACKGROUND_COLOR', '#f7f6f2'),
 
     /*

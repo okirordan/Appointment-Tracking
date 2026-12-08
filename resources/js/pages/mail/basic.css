@@ -810,7 +810,7 @@
     width: 248px;
     flex: none;
     background: #fff;
-    border-right: 1px solid rgba(30, 58, 138, 0.08);
+    border-right: 1px solid rgba(41, 38, 31, 0.08);
     display: flex;
     flex-direction: column;
 }
@@ -821,7 +821,7 @@
     align-items: center;
     gap: 10px;
     text-decoration: none;
-    border-bottom: 1px solid rgba(30, 58, 138, 0.08);
+    border-bottom: 1px solid rgba(41, 38, 31, 0.08);
     position: relative;
 }
 .mail-basic .ats-brand::after,
@@ -893,7 +893,7 @@
 }
 .mail-basic .nav-icon.tone-blue {
     background: #e8f0ff;
-    color: #155dfc;
+    color: #a61b1b;
 }
 .mail-basic .nav-icon.tone-orange {
     background: #ffedd5;
@@ -904,7 +904,7 @@
     color: #047857;
 }
 .mail-basic .sidebar-foot {
-    border-top: 1px solid rgba(30, 58, 138, 0.08);
+    border-top: 1px solid rgba(41, 38, 31, 0.08);
     padding: 18px 16px;
     color: var(--mute);
     font-size: var(--text-2xs);
@@ -924,7 +924,7 @@
     align-items: center;
     gap: 12px;
     background: #fff;
-    border-bottom: 1px solid rgba(30, 58, 138, 0.08);
+    border-bottom: 1px solid rgba(41, 38, 31, 0.08);
     z-index: 2;
 }
 .mail-basic .topbar-title {
@@ -1006,7 +1006,7 @@
 }
 .mail-basic .card {
     background: var(--card);
-    border-color: rgba(30, 58, 138, 0.08);
+    border-color: rgba(41, 38, 31, 0.08);
     border-radius: 16px;
     box-shadow: var(--sh);
 }
@@ -1020,7 +1020,7 @@
 .mail-basic input:where(:not(.workspace-basic *)),
 .mail-basic select:where(:not(.workspace-basic *)),
 .mail-basic textarea:where(:not(.workspace-basic *)) {
-    border-color: rgba(30, 58, 138, 0.14);
+    border-color: rgba(41, 38, 31, 0.14);
     border-radius: 9px;
     background: #fff;
     font-size: var(--text-sm);
@@ -1040,10 +1040,10 @@
     color: var(--mute);
     font-size: var(--text-xs);
     letter-spacing: 0.03em;
-    border-color: rgba(30, 58, 138, 0.08);
+    border-color: rgba(41, 38, 31, 0.08);
 }
 .mail-basic td {
-    border-color: rgba(30, 58, 138, 0.06);
+    border-color: rgba(41, 38, 31, 0.06);
 }
 .mail-basic tbody tr:hover {
     background: #fafbfe;
@@ -1199,7 +1199,7 @@
     flex: none;
     border: 0;
     background: #fff;
-    box-shadow: 0 1px 0 rgba(30, 58, 138, 0.08);
+    box-shadow: 0 1px 0 rgba(41, 38, 31, 0.08);
 }
 .mail-basic .site-header .topbar {
     height: auto;
@@ -1280,7 +1280,7 @@
     gap: 8px;
     flex: none;
     padding: 9px 16px;
-    border: 1px solid rgba(30, 58, 138, 0.14);
+    border: 1px solid rgba(41, 38, 31, 0.14);
     border-radius: 999px;
     margin: 0;
     background: #fff;
