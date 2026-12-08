@@ -6,9 +6,11 @@ import type { FormEvent } from 'react';
 
 interface Props {
     status: string | null;
+    /** Photo chosen in Settings → Login page photo; null shows the plain panel. */
+    loginPhotoUrl?: string | null;
 }
 
-export default function Login({ status }: Props) {
+export default function Login({ status, loginPhotoUrl = null }: Props) {
     const { data, setData, post, processing, errors } = useForm({
         username: '',
         password: '',
@@ -25,8 +27,11 @@ export default function Login({ status }: Props) {
             <div className="auth-theme-picker">
                 <ThemeSelector compact />
             </div>
-            <div className="login-hero">
-                <img src="/images/moes-crest.jpg" alt="MoES crest" />
+            {/* The photo sits behind the crest and text under a darkening
+                overlay, so they stay readable whatever the picture. */}
+            <div className={loginPhotoUrl ? 'login-hero has-photo' : 'login-hero'}>
+                {loginPhotoUrl && <img className="login-hero-photo" src={loginPhotoUrl} alt="" />}
+                <img className="login-hero-crest" src="/images/moes-crest.jpg" alt="MoES crest" />
                 <h1>Assignment Tracking System</h1>
                 <p>
                     Ministry of Education and Sports — Republic of Uganda. A central register for assignment ownership, progress, evidence, and

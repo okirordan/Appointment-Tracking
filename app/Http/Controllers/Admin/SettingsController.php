@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Services\AuditLogger;
 use App\Services\EmailNotificationService;
+use App\Services\LoginPhoto;
 use App\Services\Mail\MailFeatureSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ class SettingsController extends Controller
                 'ministry_short_name' => Setting::value('ministry_short_name', config('ats.ministry_short_name')),
                 'system_title' => Setting::value('system_title', config('ats.system_title')),
             ],
+            'loginPhotoUrl' => app(LoginPhoto::class)->url(),
             'purgeEnabled' => (bool) config('ats.allow_demo_purge'),
             'emailConfiguration' => $this->email->publicConfiguration(),
             'mailFeatures' => collect($this->mailFeatures->definitions())
@@ -43,6 +45,32 @@ class SettingsController extends Controller
                 ->values()
                 ->all(),
         ]);
+    }
+
+    /** Upload or replace the photo shown beside the sign-in form. */
+    public function updateLoginPhoto(Request $request, LoginPhoto $photo): RedirectResponse
+    {
+        $request->validate([
+            // Raster formats only (no SVG); large enough to fill the panel.
+            'photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=800,min_height=600'],
+        ], [
+            'photo.dimensions' => 'The photo must be at least 800 × 600 pixels.',
+            'photo.max' => 'The photo must be 5 MB or smaller.',
+        ]);
+
+        $path = $photo->replace($request->file('photo'));
+        $this->audit->log('settings', 'Changed the login page photo', $request->user(), 'Setting', null, ['path' => $path]);
+
+        return back()->with('success', 'Login page photo updated.');
+    }
+
+    /** Remove the login photo and return to the default panel. */
+    public function destroyLoginPhoto(Request $request, LoginPhoto $photo): RedirectResponse
+    {
+        $photo->remove();
+        $this->audit->log('settings', 'Removed the login page photo', $request->user(), 'Setting');
+
+        return back()->with('success', 'Login page photo removed.');
     }
 
     public function updateMailFeatures(Request $request): RedirectResponse

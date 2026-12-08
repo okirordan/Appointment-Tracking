@@ -22,6 +22,7 @@ class AuthenticatedSessionController extends Controller
     {
         return Inertia::render('auth/login', [
             'status' => $request->session()->get('status'),
+            'loginPhotoUrl' => app(\App\Services\LoginPhoto::class)->url(),
         ]);
     }
 

@@ -57,6 +57,8 @@ Route::redirect('/', '/home');
 // PWA manifest — public and unauthenticated: browsers fetch it without
 // credentials when installing the app. Served from config/pwa.php.
 Route::get('manifest.webmanifest', PwaManifestController::class)->name('pwa.manifest');
+// Public: the sign-in page shows it before anyone is signed in.
+Route::get('branding/login-photo', \App\Http\Controllers\LoginPhotoController::class)->name('branding.login-photo');
 
 Route::middleware('auth')->group(function () {
     Route::post('impersonation/return', [ImpersonationController::class, 'destroy'])->name('impersonation.stop')->block();
@@ -217,6 +219,8 @@ Route::middleware('auth')->group(function () {
         Route::post('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('settings/correspondence-features', [SettingsController::class, 'updateMailFeatures'])
             ->name('settings.mail-features.update');
+        Route::post('settings/login-photo', [SettingsController::class, 'updateLoginPhoto'])->name('settings.login-photo.update');
+        Route::delete('settings/login-photo', [SettingsController::class, 'destroyLoginPhoto'])->name('settings.login-photo.destroy');
         Route::put('settings/email', [SettingsController::class, 'updateEmail'])->name('settings.email.update');
         Route::post('settings/email/test', [SettingsController::class, 'testEmail'])->name('settings.email.test');
         Route::post('settings/purge-demo-data', [SettingsController::class, 'purgeDemoData'])
