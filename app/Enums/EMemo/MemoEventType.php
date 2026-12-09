@@ -12,6 +12,7 @@ enum MemoEventType: string
     case ThruSkipped = 'thru_skipped';
     case Signed = 'signed';
     case Dispatched = 'dispatched';
+    case Resubmitted = 'resubmitted';
     case Opened = 'opened';
     case Endorsed = 'endorsed';
     case EnteredGateway = 'entered_gateway';
@@ -56,7 +57,7 @@ enum MemoEventType: string
     public function isSecurityRelevant(): bool
     {
         return in_array($this, [
-            self::Signed, self::Dispatched, self::AttachmentDownloaded, self::DecisionRecorded,
+            self::Signed, self::Dispatched, self::Resubmitted, self::AttachmentDownloaded, self::DecisionRecorded,
             self::Printed, self::Recalled, self::Reopened, self::Disposed, self::ThruSkipped,
         ], true);
     }

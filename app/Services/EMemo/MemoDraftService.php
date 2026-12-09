@@ -11,17 +11,12 @@ use App\Enums\EMemo\MemoPriority;
 use App\Enums\EMemo\MemoStatus;
 use App\Enums\EMemo\MemoType;
 use App\Exceptions\EMemo\MemoConflictException;
-use App\Models\Department;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
 use App\Models\EMemo\MemoCategory;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\EMemo\MemoParty;
-use App\Models\OrganizationalUnit;
 use App\Models\Position;
-use App\Models\SecretaryOfficeAttachment;
-use App\Models\User;
-use App\Models\UserPosition;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -29,20 +24,14 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Drafting (E1): create and autosave drafts, keep the address block, apply
- * Thru removals with reasons (BR-02), attachments, review by the signatory
- * (FR-1.4) and correction copies of returned or recalled memos.
+ * Drafting (E1): create and autosave drafts, keep the address block and
+ * the originator's chosen Thru chain in order, attachments, and revising a
+ * returned memo before it is resubmitted.
  */
 class MemoDraftService
 {
     /** How long one officer's run of edits counts as a single "edited" history entry. */
     private const EDIT_EVENT_WINDOW_MINUTES = 15;
-
-    /** How many signing offices above the drafter's own are offered as From. */
-    private const SIGNING_OFFICES_ABOVE = 3;
-
-    /** How far up the reporting line to look for them. */
-    private const LINE_SEARCH_DEPTH = 8;
 
     public function __construct(
         private MemoSanitizer $sanitizer,
@@ -56,84 +45,23 @@ class MemoDraftService
     ) {}
 
     /**
-     * Offices the actor may send a memo from. Only offices that may sign are
-     * offered, so whatever is chosen can be signed by its holder:
-     * - offices they hold that may sign, which they sign themselves;
-     * - the nearest signing offices above them on the reporting line (an
-     *   officer drafting for the Commissioner, who reviews and signs);
-     * - for a PA, the officer they are attached to;
-     * - for a person with no office yet, the head of their unit or department.
+     * Offices the actor may write a memo from: only offices they hold. The
+     * originator is the author and signs their own memo on submission; it
+     * then moves up the chain of Thru officers they choose (no officer
+     * reviews or signs it on their behalf). Their substantive post comes
+     * first, then any office they are formally acting in.
      *
      * @return list<int>
      */
     public function fromOfficeIds(MemoActor $actor): array
     {
-        $held = Position::query()->whereIn('id', $actor->positionIds())->where('active', true)->get();
-        $starts = $held->all();
-
-        // Not in a delegate session: there the delegate already drafts as the principal.
-        if (! $actor->isDelegateSession()) {
-            $supervisors = SecretaryOfficeAttachment::query()->current()
-                ->where('secretary_user_id', $actor->realUser()->id)
-                ->pluck('supervisor_user_id');
-            if ($supervisors->isNotEmpty()) {
-                $starts = [...$starts, ...Position::query()->where('active', true)
-                    ->whereIn('id', UserPosition::query()->current()->whereIn('user_id', $supervisors)->select('position_id'))->get()->all()];
-            }
-            if ($starts === []) {
-                $starts = $this->headOffices($actor->realUser());
-            }
+        $ordered = [...$actor->substantivePositionIds, ...$actor->actingPositionIds];
+        if ($ordered === []) {
+            return [];
         }
+        $active = Position::query()->whereIn('id', $ordered)->where('active', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        $ids = [];
-        foreach ($starts as $position) {
-            $found = 0;
-            $current = $position;
-            for ($depth = 0; $current !== null && $depth < self::LINE_SEARCH_DEPTH && $found < self::SIGNING_OFFICES_ABOVE; $depth++) {
-                if ($this->signing->officeMaySign($current)) {
-                    $ids[] = $current->id;
-                    // An office the actor holds is their own; above it, count the offices offered.
-                    $found += $held->contains('id', $current->id) ? 0 : 1;
-                }
-                $current = $this->line->supervisorOf($current);
-            }
-        }
-
-        return array_values(array_unique($ids));
-    }
-
-    /**
-     * The head office of a person's unit, or else of their department: the
-     * unit head's current offices, or the unit's top active position.
-     *
-     * @return list<Position>
-     */
-    private function headOffices(User $user): array
-    {
-        $units = array_values(array_filter([
-            $user->organizational_unit_id,
-            $user->department_id ? Department::query()->whereKey($user->department_id)->value('organizational_unit_id') : null,
-        ]));
-        foreach ($units as $unitId) {
-            $unit = OrganizationalUnit::query()->find($unitId);
-            if ($unit === null) {
-                continue;
-            }
-            $headUser = $unit->head_user_id ?? ($unit->department_id ? Department::query()->whereKey($unit->department_id)->value('head_user_id') : null);
-            if ($headUser !== null && $headUser !== $user->id) {
-                $positions = Position::query()->where('active', true)
-                    ->whereIn('id', UserPosition::query()->current()->where('user_id', $headUser)->select('position_id'))->get()->all();
-                if ($positions !== []) {
-                    return $positions;
-                }
-            }
-            $top = Position::query()->where('organizational_unit_id', $unitId)->where('active', true)->orderBy('hierarchy_level')->first();
-            if ($top !== null) {
-                return [$top];
-            }
-        }
-
-        return [];
+        return array_values(array_unique(array_filter($ordered, fn ($id) => in_array((int) $id, $active, true))));
     }
 
     /**
@@ -148,11 +76,14 @@ class MemoDraftService
             $creating = $memo === null;
             if (! $creating) {
                 $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
-                if (! $memo->status->isPreDispatch()) {
-                    throw ValidationException::withMessages(['memo' => 'This memo has been dispatched and can no longer be edited.']);
+                if (! $memo->status->isPreDispatch() && $memo->status !== MemoStatus::Returned) {
+                    throw ValidationException::withMessages(['memo' => 'This memo has been submitted and can no longer be edited.']);
                 }
                 if ($lockVersion !== null && $lockVersion !== $memo->lock_version) {
                     throw new MemoConflictException($memo);
+                }
+                if ($memo->status === MemoStatus::Returned) {
+                    return $this->revise($memo, $actor, $data);
                 }
             }
 
@@ -226,6 +157,32 @@ class MemoDraftService
     }
 
     /**
+     * A returned memo is revised by its originator before resubmission. Only
+     * the text changes: the route, addressees, type and confidentiality stay
+     * as submitted, so the memo can resume where it was returned. Its
+     * reference and date stay too; resubmission records a new version.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function revise(Memo $memo, MemoActor $actor, array $data): Memo
+    {
+        $body = $this->sanitizer->clean($data['body_html'] ?? $memo->body_html);
+        $memo->fill([
+            'subject' => mb_substr(trim((string) ($data['subject'] ?? $memo->subject)), 0, 250),
+            'requested_due_on' => array_key_exists('requested_due_on', $data) ? $data['requested_due_on'] : $memo->requested_due_on,
+            'body_html' => $body,
+            'body_text' => $this->sanitizer->text($body),
+        ]);
+        $memo->lock_version++;
+        $memo->save();
+        if (! $this->recentlyEditedBy($memo, $actor)) {
+            $this->history->record($memo, MemoEventType::DraftEdited, $actor->user, ['revising' => true, 'version' => (int) $memo->version]);
+        }
+
+        return $memo->refresh();
+    }
+
+    /**
      * Everything a memo needs before it can be reviewed or dispatched.
      *
      * @throws ValidationException
@@ -255,17 +212,11 @@ class MemoDraftService
 
         $from = $memo->originPosition;
         $active = $thru->where('state', '!=', MemoPartyState::Skipped)->pluck('position_id')->all();
-        $skipped = $thru->where('state', MemoPartyState::Skipped)->keyBy('position_id');
         foreach ($this->routing->required($from, $to, $memo->category, $memo->type) as $id => $source) {
             if (! in_array($id, $active, true)) {
                 $errors['thru'] = $source === 'submission'
                     ? 'A submission must go through PS/ES (FR-6.5).'
                     : 'This category requires its Thru offices; they cannot be removed.';
-            }
-        }
-        foreach ($this->routing->suggestThru($from, $to, $memo->category, $memo->type) as $stop) {
-            if (! in_array($stop['id'], $active, true) && trim((string) $skipped->get($stop['id'])?->skip_reason) === '') {
-                $errors['thru_skips'] = "Give a reason for removing {$stop['label']} from the Thru chain (BR-02).";
             }
         }
 
@@ -357,7 +308,7 @@ class MemoDraftService
 
     public function addAttachment(Memo $memo, MemoActor $actor, UploadedFile $file): MemoAttachment
     {
-        if (! $memo->status->isPreDispatch()) {
+        if (! $memo->status->isPreDispatch() && $memo->status !== MemoStatus::Returned) {
             throw ValidationException::withMessages(['file' => 'Attachments can only be added to a draft.']);
         }
 

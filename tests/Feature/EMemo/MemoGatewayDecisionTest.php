@@ -244,22 +244,11 @@ class MemoGatewayDecisionTest extends TestCase
         $this->assertSame(MemoStatus::Closed, $memo->refresh()->status);
     }
 
-    public function test_a_pa_drafts_for_the_officer_they_support_but_never_signs(): void
+    public function test_a_pa_without_an_office_does_not_originate_memos_for_the_ps(): void
     {
-        // Like the prototype, the PA has New memo: drafts go out from the PS's office for the PS to sign (FR-1.4).
-        $this->actingAs($this->pa)->get(route('ememo.create'))->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('options.from.0.value', $this->psOffice->id)->where('options.from.0.mine', false));
-        $memo = $this->draftAs($this->pa, $this->psOffice, [$this->cLeit], ['action_required' => 'for_information']);
-        $this->assertSame($this->psOffice->id, $memo->origin_position_id);
-
-        $this->signAs($this->pa, $memo)->assertForbidden();
-        $this->actingAs($this->pa)->post(route('ememo.drafts.review', $memo))->assertSessionHasNoErrors();
-        $this->assertSame(MemoStatus::UnderReview, $memo->refresh()->status);
-        $this->signAs($this->ps, $memo)->assertRedirect(route('ememo.show', $memo));
-        $this->assertTrue($memo->refresh()->isDispatched());
-
-        // An office the PA does not support is refused.
-        $this->actingAs($this->pa)->postJson(route('ememo.drafts.store'), $this->payload($this->cLeit, [$this->psOffice]))->assertUnprocessable();
+        // FROM is always the person writing; a PA writes for the PS only in a delegate session.
+        $this->actingAs($this->pa)->get(route('ememo.create'))->assertForbidden();
+        $this->actingAs($this->pa)->postJson(route('ememo.drafts.store'), $this->payload($this->psOffice, [$this->cLeit]))->assertForbidden();
     }
 
     public function test_the_memo_page_offers_the_right_actions(): void

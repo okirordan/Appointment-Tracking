@@ -7,6 +7,7 @@ use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\Position;
 use App\Models\User;
+use App\Models\UserPosition;
 use App\Services\AuditLogger;
 use App\Services\DelegatedRecordingService;
 use Carbon\CarbonInterface;
@@ -53,6 +54,19 @@ class MemoHistory
 
         $actorName = $actor?->full_name ?? 'System';
         $actingLabel = $actingIn === null ? null : "by {$actorName}, acting {$this->offices->label($actingIn)}";
+
+        // Section 4 of the workflow: every entry names the officer's post and the memo version.
+        if ($actor !== null && ! array_key_exists('post', $metadata)) {
+            $post = $actingIn ?? ($position !== null && UserPosition::query()->current()->where('user_id', $actor->id)->where('position_id', $position->id)->exists()
+                ? $position
+                : UserPosition::query()->current()->where('user_id', $actor->id)->with('position')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position);
+            if ($post !== null) {
+                $metadata['post'] = mb_substr((string) $post->title, 0, 255);
+            }
+        }
+        if (! array_key_exists('version', $metadata) && (int) $memo->version > 0) {
+            $metadata['version'] = (int) $memo->version;
+        }
 
         $entry = DB::transaction(function () use ($memo, $event, $actor, $actorName, $onBehalfOf, $metadata, $position, $actingIn, $actingLabel, $request) {
             // Increment first so the memo row lock orders concurrent writers.

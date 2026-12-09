@@ -149,6 +149,8 @@ class MemoPolicy
         return match ($memo->status) {
             MemoStatus::Draft => $this->isDrafter($actor, $memo),
             MemoStatus::UnderReview => $actor->holds($memo->signatory_position_id),
+            // A returned memo comes straight back to its originator to revise and resubmit.
+            MemoStatus::Returned => $this->isOriginator($actor, $memo),
             default => false,
         };
     }
@@ -176,13 +178,19 @@ class MemoPolicy
             && $actor->holds($memo->signatory_position_id);
     }
 
-    /** Sign and dispatch: only someone entitled to sign for the signatory office. */
+    /**
+     * Submit: the originator signs and submits their own memo. A returned
+     * memo is resubmitted the same way, keeping its reference and date.
+     */
     public function dispatch(User $user, Memo $memo): bool
     {
+        $actor = $this->actor($user);
+        if ($memo->status === MemoStatus::Returned) {
+            return $this->isOriginator($actor, $memo) && $actor->hasScope('draft') && $this->signing->signatoryFor($actor, $memo) !== null;
+        }
         if (! $memo->status->isPreDispatch()) {
             return false;
         }
-        $actor = $this->actor($user);
         if ($memo->status === MemoStatus::Draft && ! $this->isDrafter($actor, $memo) && ! $actor->holds($memo->signatory_position_id)) {
             return false;
         }
@@ -223,10 +231,10 @@ class MemoPolicy
             || $memo->signed_by_user_id === $actor->realUser()->id;
     }
 
-    /** A returned or recalled memo is corrected in a new draft by the sending side. */
+    /** A recalled memo is corrected in a new draft (a returned one is revised and resubmitted instead). */
     public function copyToDraft(User $user, Memo $memo): bool
     {
-        if (! in_array($memo->status, [MemoStatus::Returned, MemoStatus::Recalled], true) || ! $this->create($user)) {
+        if ($memo->status !== MemoStatus::Recalled || ! $this->create($user)) {
             return false;
         }
         $actor = $this->actor($user);
@@ -324,6 +332,12 @@ class MemoPolicy
     private function actor(User $user): MemoActor
     {
         return $this->actors->for($user);
+    }
+
+    /** The originator: who wrote it, or a holder of the office it is from. */
+    private function isOriginator(MemoActor $actor, Memo $memo): bool
+    {
+        return $actor->canView() && ($this->isDrafter($actor, $memo) || $actor->holds($memo->origin_position_id));
     }
 
     private function isDrafter(MemoActor $actor, Memo $memo): bool

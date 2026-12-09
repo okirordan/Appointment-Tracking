@@ -43,6 +43,7 @@ class EMemoSettings
             'ememo.reminders.very_urgent_red_minutes' => ['int', '120', 'Very urgent: remind every (working minutes) once overdue'],
             'ememo.escalation.second_level' => ['bool', '0', 'Second-level escalation'],
             'ememo.reopen_window_days' => ['int', '90', 'Closing office may reopen within (days)'],
+            'ememo.routing.resume_at_returner' => ['bool', '1', 'A resubmitted memo resumes at the officer who returned it (off: from the start of the chain)'],
             // D1: legal opinion pending on signature image plus re-authentication.
             'ememo.signing.method' => ['string', 'image_reauth', 'Signing method'],
             'ememo.signing.allow_totp' => ['bool', '1', 'Accept an authenticator code instead of the password when signing'],
@@ -153,6 +154,11 @@ class EMemoSettings
     public function signingMinimumHierarchyLevel(): int
     {
         return $this->int('ememo.signing.minimum_hierarchy_level');
+    }
+
+    public function resumeAtReturner(): bool
+    {
+        return $this->bool('ememo.routing.resume_at_returner');
     }
 
     public function secondLevelEscalation(): bool

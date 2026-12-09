@@ -44,16 +44,16 @@ class MemoActionController extends Controller
         $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
         $this->service->endorse($memo, $this->actor($request), $data['note'] ?? null);
 
-        return redirect()->route('ememo.show', $memo)->with('success', 'Endorsed and sent on.');
+        return redirect()->route('ememo.show', $memo)->with('success', 'Forwarded to the next officer.');
     }
 
     public function returnForCorrection(Request $request, Memo $memo): RedirectResponse
     {
         $this->authorize('returnForCorrection', $memo);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], ['reason.required' => 'Say what needs correcting.']);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], ['reason.required' => 'Give the reason for returning it, for example what to revise or what information is missing.']);
         $this->service->returnForCorrection($memo, $this->actor($request), $data['reason']);
 
-        return redirect()->route('ememo.show', $memo)->with('success', 'Returned to the sender for correction.');
+        return redirect()->route('ememo.show', $memo)->with('success', 'Returned to the originator for revision.');
     }
 
     public function forward(Request $request, Memo $memo): RedirectResponse

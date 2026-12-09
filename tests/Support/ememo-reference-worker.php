@@ -6,7 +6,7 @@
 | Usage: php ememo-reference-worker.php <sqlite-file> <mode> [count]
 |   migrate   run all migrations on the throwaway file and create LEIT
 |   issue     create and dispatch <count> memos, printing each reference
-|   rollback  roll the four e-Memo migrations back, then migrate again
+|   rollback  roll the six e-Memo migrations back, then migrate again
 |
 | It boots the application against the given SQLite file only, and refuses
 | to run if the configuration points anywhere else.
@@ -82,9 +82,9 @@ try {
             break;
 
         case 'rollback':
-            Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
+            Artisan::call('migrate:rollback', ['--step' => 6, '--force' => true]);
             $gone = ! Schema::hasTable('memos') && ! Schema::hasColumn('principal_delegates', 'memo_scopes')
-                && ! Schema::hasColumn('notifications', 'related_memo_id') && ! Schema::hasColumn('user_positions', 'acting_reason');
+                && ! Schema::hasColumn('notifications', 'related_memo_id') && ! Schema::hasColumn('user_positions', 'acting_reason') && ! Schema::hasTable('memo_versions');
             Artisan::call('migrate', ['--force' => true]);
             $back = Schema::hasTable('memos') && Schema::hasColumn('principal_delegates', 'memo_scopes');
             echo ($gone && $back) ? "reversible\n" : "not reversible\n";

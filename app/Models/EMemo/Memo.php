@@ -48,6 +48,8 @@ class Memo extends Model
         'reopen_count' => 'integer',
         'signed_at' => 'datetime',
         'dispatched_at' => 'datetime',
+        'last_submitted_at' => 'datetime',
+        'version' => 'integer',
         'due_at' => 'datetime',
         'requested_due_on' => 'date:Y-m-d',
         'tag_changed_at' => 'datetime',
@@ -115,6 +117,11 @@ class Memo extends Model
     public function attachments(): HasMany
     {
         return $this->hasMany(MemoAttachment::class);
+    }
+
+    public function versions(): HasMany
+    {
+        return $this->hasMany(MemoVersion::class)->orderBy('version');
     }
 
     public function history(): HasMany

@@ -13,8 +13,10 @@ use App\Exceptions\EMemo\MemoConflictException;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoParty;
 use App\Models\EMemo\MemoRead;
+use App\Models\EMemo\MemoVersion;
 use App\Models\Position;
 use App\Models\SubjectFile;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -57,8 +59,11 @@ class MemoDispatchService
 
         return DB::transaction(function () use ($memo, $actor, $lockVersion) {
             $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            if ($memo->status === MemoStatus::Returned) {
+                return $this->resubmit($memo, $actor, $lockVersion);
+            }
             if (! $memo->status->isPreDispatch()) {
-                throw ValidationException::withMessages(['memo' => 'This memo has already been dispatched.']);
+                throw ValidationException::withMessages(['memo' => 'This memo has already been submitted.']);
             }
             if ($lockVersion !== null && $lockVersion !== $memo->lock_version) {
                 throw new MemoConflictException($memo);
@@ -70,8 +75,12 @@ class MemoDispatchService
                 throw new AuthorizationException('You may not sign for this office.');
             }
 
+            // DATE and REF are issued once, now, on the originator's first submission.
             $reference = $this->references->issue($memo);
             $memo->forceFill([
+                ...$this->originator($memo),
+                'version' => 1,
+                'last_submitted_at' => now(),
                 'signed_by_user_id' => $signer['signed_by']->id,
                 'signed_for_user_id' => $signer['signed_for']?->id,
                 'signature_id' => $signer['signature']?->id,
@@ -87,7 +96,8 @@ class MemoDispatchService
             $signatory = $memo->signatoryPosition;
             $actingIn = $this->actingIn($actor, $signatory);
             $this->history->record($memo, MemoEventType::Signed, $actor->user, ['mode' => $signer['mode'], 'method' => $this->signing->method()], $signatory, $actingIn);
-            $this->history->record($memo, MemoEventType::Dispatched, $actor->user, ['reference' => $reference], $signatory, $actingIn);
+            $this->history->record($memo, MemoEventType::Dispatched, $actor->user, ['reference' => $reference, 'version' => 1], $signatory, $actingIn);
+            $this->saveVersion($memo, $actor);
 
             // A subject file chosen in the draft gives the memo its folio now, if the file is still open.
             if ($memo->subject_file_id !== null && $memo->folio_number === null) {
@@ -142,13 +152,105 @@ class MemoDispatchService
                 throw ValidationException::withMessages(['memo' => 'Only the office currently holding the memo can return it.']);
             }
 
+            // Coming down, the memo goes straight to the originator, not back through each officer below.
+            $memo->parties()->where('state', MemoPartyState::Returned->value)->where('id', '!=', $party->id)
+                ->update(['state' => MemoPartyState::Done->value]);
             $party->forceFill(['state' => MemoPartyState::Returned])->save();
             $memo->forceFill(['status' => MemoStatus::Returned, 'lock_version' => $memo->lock_version + 1])->save();
             $this->clocks->complete($memo, outcome: 'returned');
-            $this->history->record($memo, MemoEventType::Returned, $actor->user, ['reason' => $reason], $party->position, $this->actingIn($actor, $party->position));
+            $this->history->record($memo, MemoEventType::Returned, $actor->user, ['reason' => $reason, 'version' => (int) $memo->version], $party->position, $this->actingIn($actor, $party->position));
 
             return $memo;
         });
+    }
+
+    /**
+     * The originator resubmits a returned memo after revising it. DATE and
+     * REF stay as first issued; the version goes up and its text is kept.
+     * By default it resumes at the officer who returned it (a setting turns
+     * this off, to start again from the first Thru officer).
+     */
+    private function resubmit(Memo $memo, MemoActor $actor, ?int $lockVersion): Memo
+    {
+        if ($lockVersion !== null && $lockVersion !== $memo->lock_version) {
+            throw new MemoConflictException($memo);
+        }
+        $this->drafts->assertComplete($memo);
+
+        $returner = $memo->parties()->where('state', MemoPartyState::Returned->value)
+            ->whereIn('role', [MemoPartyRole::Thru->value, MemoPartyRole::To->value, MemoPartyRole::Forwardee->value])
+            ->orderByDesc('updated_at')->orderByDesc('id')->with('position')->first();
+        $resume = $this->settings->resumeAtReturner();
+        $version = (int) $memo->version + 1;
+
+        $memo->forceFill(['version' => $version, 'last_submitted_at' => now(), 'lock_version' => $memo->lock_version + 1])->save();
+        $this->saveVersion($memo, $actor);
+
+        $thru = $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', '!=', MemoPartyState::Skipped->value)->orderBy('sequence')->get();
+        foreach ($thru as $stop) {
+            $keepDone = $resume && ($returner === null || $returner->role !== MemoPartyRole::Thru || $stop->sequence < $returner->sequence);
+            $stop->forceFill(['state' => $keepDone ? MemoPartyState::Done : MemoPartyState::Pending])->save();
+        }
+
+        $origin = $memo->originPosition;
+        $resumesAt = match (true) {
+            ! $resume => $thru->first()?->label_snapshot ?? 'the addressee',
+            $returner === null => 'the gateway',
+            default => $returner->label_snapshot,
+        };
+        $this->history->record($memo, MemoEventType::Resubmitted, $actor->user, ['version' => $version, 'resumes_at' => $resumesAt], $origin, $this->actingIn($actor, $origin));
+
+        if ($resume && $returner?->role === MemoPartyRole::Forwardee) {
+            $returner->forceFill(['state' => MemoPartyState::Current])->save();
+            $memo->forceFill(['status' => MemoStatus::WithHolder])->save();
+            $this->clocks->start($memo, MemoClockKind::Holder, party: $returner);
+
+            return $memo->refresh();
+        }
+
+        $memo->parties()->where('role', MemoPartyRole::To->value)->update(['state' => MemoPartyState::Pending->value]);
+        if ($resume && $returner?->role === MemoPartyRole::To) {
+            // It had passed every Thru officer (and any gateway): straight back to the addressee.
+            $this->deliver($memo);
+        } else {
+            $this->advance($memo, $actor);
+        }
+
+        return $memo->refresh();
+    }
+
+    /** Keep the text of the version just submitted (append-only). */
+    private function saveVersion(Memo $memo, MemoActor $actor): void
+    {
+        MemoVersion::query()->create([
+            'memo_id' => $memo->id,
+            'version' => (int) $memo->version,
+            'subject' => $memo->subject,
+            'body_html' => $memo->body_html,
+            'attachment_names' => $memo->attachments()->whereNull('message_id')->pluck('original_name')->all(),
+            'submitted_by_user_id' => $actor->realUser()->id,
+            'submitted_by_name' => $actor->realUser()->full_name,
+            'submitted_at' => now(),
+            'created_at' => now(),
+        ]);
+    }
+
+    /**
+     * FROM on the address block: who wrote the memo (the principal, when a
+     * delegate drafted it), their rank and their office, as at submission.
+     *
+     * @return array{originator_name: ?string, originator_rank: ?string, originator_office: ?string}
+     */
+    private function originator(Memo $memo): array
+    {
+        $author = User::query()->find($memo->created_on_behalf_of_user_id ?? $memo->created_by_user_id);
+        $post = $memo->originPosition;
+
+        return [
+            'originator_name' => $author?->full_name,
+            'originator_rank' => $post?->title,
+            'originator_office' => $post?->organizationalUnit?->name,
+        ];
     }
 
     /** Send the memo on to another office, which gets its own clock. Attachments go with it. */

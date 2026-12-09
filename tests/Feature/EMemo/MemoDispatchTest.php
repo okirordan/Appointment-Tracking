@@ -5,7 +5,6 @@ namespace Tests\Feature\EMemo;
 use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoPartyRole;
-use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoStatus;
 use App\Enums\Role;
 use App\Models\AuditLog;
@@ -60,29 +59,20 @@ class MemoDispatchTest extends TestCase
         $this->assertSame(1, $memo->clocks()->whereNull('completed_at')->where('kind', MemoClockKind::Thru->value)->where('position_id', $this->acIct->id)->count());
     }
 
-    public function test_removing_a_suggested_thru_office_needs_a_reason_br_02(): void
+    public function test_the_reporting_line_is_only_a_suggestion_and_leaving_an_office_out_needs_no_reason(): void
     {
-        // PITO → C/HRM: the reporting line suggests AC/ICT as a Thru stop.
+        // PITO → C/HRM: the reporting line suggests AC/ICT, but the originator chooses the chain.
         $suggested = $this->actingAs($this->pitoUser)->getJson(route('ememo.routing.suggest', ['from' => $this->pito->id, 'to' => [$this->cHrm->id]]))
             ->assertOk()->json('thru');
         $this->assertSame([$this->acIct->id], array_column($suggested, 'id'));
+        $this->assertFalse($suggested[0]['required']);
 
         $memo = $this->draftAs($this->pitoUser, $this->pito, [$this->cHrm]);
-        $this->signAs($this->pitoUser, $memo)->assertSessionHasErrors('thru_skips');
-        $this->assertNull($memo->refresh()->reference);
-
-        $this->actingAs($this->pitoUser)->putJson(route('ememo.drafts.update', $memo), $this->payload($this->pito, [$this->cHrm], [
-            'thru_skips' => [['position_id' => $this->acIct->id, 'reason' => 'AC/ICT is on leave and agreed by phone.']],
-            'lock_version' => $memo->lock_version,
-        ]))->assertOk();
         $this->signAs($this->pitoUser, $memo)->assertSessionHasNoErrors();
         $memo->refresh();
-
         $this->assertSame(MemoStatus::WithHolder, $memo->status);
-        $skipped = $memo->parties()->where('role', MemoPartyRole::Thru->value)->firstOrFail();
-        $this->assertSame(MemoPartyState::Skipped, $skipped->state);
-        $this->assertSame('AC/ICT is on leave and agreed by phone.', $skipped->skip_reason);
-        $this->assertContains('thru_skipped', $this->events($memo));
+        $this->assertSame(0, $memo->parties()->where('role', MemoPartyRole::Thru->value)->count());
+        $this->assertNotContains('thru_skipped', $this->events($memo));
     }
 
     public function test_a_submission_must_pass_through_the_ps(): void
@@ -140,16 +130,12 @@ class MemoDispatchTest extends TestCase
         $this->assertNotNull($memo->refresh()->reference);
     }
 
-    public function test_an_officer_below_the_signing_level_drafts_for_a_signing_office_and_cannot_dispatch(): void
+    public function test_an_officer_of_any_grade_submits_their_own_memo(): void
     {
-        // Their own office, which cannot sign, is not a valid From office.
-        $this->actingAs($this->itoUser)->postJson(route('ememo.drafts.store'), $this->payload($this->ito, [$this->cHrm]))
-            ->assertJsonValidationErrors('from_position_id');
-
-        // From the PITO's office they draft, and the PITO reviews and signs.
-        $memo = $this->draftAs($this->itoUser, $this->pito, [$this->cHrm]);
-        $this->signAs($this->itoUser, $memo)->assertForbidden();
-        $this->assertNull($memo->refresh()->reference);
+        $memo = $this->sendAs($this->itoUser, $this->ito, [$this->cHrm]);
+        $this->assertNotNull($memo->reference);
+        $this->assertSame($this->itoUser->id, $memo->signed_by_user_id);
+        $this->assertSame($this->ito->id, $memo->origin_position_id);
     }
 
     public function test_a_delegate_needs_the_dispatch_for_scope_and_then_signs_for_the_principal(): void

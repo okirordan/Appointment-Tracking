@@ -19,6 +19,7 @@ use App\Models\EMemo\MemoMinutePhrase;
 use App\Models\EMemo\MemoParty;
 use App\Models\EMemo\MemoRead;
 use App\Models\EMemo\MemoTaskLink;
+use App\Models\EMemo\MemoVersion;
 use App\Models\SubjectFile;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -41,6 +42,34 @@ class MemoPresenter
         private MemoCircularService $circulars,
         private MemoLifecycleService $lifecycle,
     ) {}
+
+    /** The workflow's own words for the audit trail. */
+    private const EVENT_LABELS = [
+        'created' => 'Created',
+        'dispatched' => 'Submitted',
+        'resubmitted' => 'Resubmitted',
+        'endorsed' => 'Forwarded',
+        'returned' => 'Returned for revision',
+        'minuted' => 'Minuted',
+        'draft_edited' => 'Edited',
+    ];
+
+    /**
+     * FROM: the originator's name, rank and office, never a Thru officer or
+     * the addressee. Taken at first submission; worked out live for a draft.
+     *
+     * @return array{name: ?string, rank: ?string, office: ?string}
+     */
+    private function originator(Memo $memo): array
+    {
+        if ($memo->originator_name !== null) {
+            return ['name' => $memo->originator_name, 'rank' => $memo->originator_rank, 'office' => $memo->originator_office];
+        }
+        $author = User::withTrashed()->find($memo->created_on_behalf_of_user_id ?? $memo->created_by_user_id);
+        $post = $memo->originPosition;
+
+        return ['name' => $author?->full_name, 'rank' => $post?->title, 'office' => $post?->organizationalUnit?->name];
+    }
 
     /** @return array<string, mixed> */
     public function detail(Memo $memo, User $viewer): array
@@ -79,10 +108,22 @@ class MemoPresenter
             ],
             'address' => [
                 'to' => $byRole(MemoPartyRole::To)->pluck('label_snapshot')->all(),
+                // In the order the originator chose; only officers the memo passes through.
                 'thru' => $byRole(MemoPartyRole::Thru)->pluck('label_snapshot')->all(),
                 'cc' => $byRole(MemoPartyRole::Cc)->pluck('label_snapshot')->all(),
-                'from' => $memo->origin_label,
+                'from' => implode(', ', array_filter($originator = $this->originator($memo))),
+                'from_parts' => $originator,
             ],
+            'version' => (int) $memo->version,
+            'revision' => (int) $memo->version > 1 ? ['version' => (int) $memo->version, 'date' => $this->date($memo->last_submitted_at)] : null,
+            'versions' => $memo->versions()->get()->map(fn (MemoVersion $version) => [
+                'version' => $version->version,
+                'subject' => $version->subject,
+                'body_html' => $version->body_html ?? '',
+                'attachments' => (array) $version->attachment_names,
+                'submitted_by' => $version->submitted_by_name,
+                'submitted_at' => $this->dateTime($version->submitted_at),
+            ])->all(),
             'signature' => $memo->signed_at === null ? null : [
                 'mode' => $memo->signature_mode,
                 'office' => $memo->origin_label,
@@ -112,9 +153,11 @@ class MemoPresenter
             ])->all(),
             'history' => $gate->allows('viewHistory', $memo) ? $memo->history()->orderBy('sequence')->get()->map(fn (MemoHistoryEntry $entry) => [
                 'sequence' => $entry->sequence,
-                'event' => $entry->event->label(),
+                'event' => self::EVENT_LABELS[$entry->event->value] ?? $entry->event->label(),
                 'actor' => $entry->acting_label
                     ?? ($entry->on_behalf_of_name_snapshot ? "{$entry->actor_name_snapshot} on behalf of {$entry->on_behalf_of_name_snapshot}" : $entry->actor_name_snapshot),
+                'post' => ((array) $entry->metadata)['post'] ?? null,
+                'version' => ((array) $entry->metadata)['version'] ?? null,
                 'when' => $this->dateTime($entry->created_at),
                 'detail' => $this->detailFor($entry),
             ])->all() : [],
@@ -327,7 +370,7 @@ class MemoPresenter
             MemoStatus::AtGateway => 'Awaiting the gateway',
             MemoStatus::WithHolder, MemoStatus::Minuted, MemoStatus::Acknowledging => 'With '.$current([MemoPartyRole::To, MemoPartyRole::Forwardee]),
             MemoStatus::ForDecision => 'Awaiting decision by '.$current([MemoPartyRole::To]),
-            MemoStatus::Returned => 'Returned to the sender for correction',
+            MemoStatus::Returned => 'Returned to the originator for revision',
             MemoStatus::Recalled => 'Recalled by the sender',
             MemoStatus::Closed => 'Closed',
         };
@@ -346,6 +389,7 @@ class MemoPresenter
             isset($meta['on_behalf_of']) ? 'On behalf of '.$meta['on_behalf_of'] : null,
             isset($meta['outcome']) ? 'Decision: '.$meta['outcome'] : null,
             isset($meta['reason']) ? 'Reason: '.$meta['reason'] : null,
+            isset($meta['resumes_at']) ? 'Resumes at '.$meta['resumes_at'] : null,
             isset($meta['note']) ? 'Note: '.$meta['note'] : null,
             isset($meta['mode']) && $meta['mode'] === 'for' ? 'Signed for the office holder under delegation' : null,
         ]);

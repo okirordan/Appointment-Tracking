@@ -60,8 +60,9 @@ class ComposeController extends Controller
     {
         $actor = $this->actors->for($request->user(), $request);
         $fromIds = $this->drafts->fromOfficeIds($actor);
-        // Nearest office first: the writer's own, then the first senior office up their line.
-        $from = Position::query()->whereIn('id', $fromIds)->where('active', true)->orderByDesc('hierarchy_level')->get();
+        // Only the writer's own offices: their substantive post first, then any office they act in.
+        $from = Position::query()->whereIn('id', $fromIds)->where('active', true)->get()
+            ->sortBy(fn (Position $position) => array_search($position->id, $fromIds, true))->values();
         $labels = $this->offices->labelsFor($from);
         $held = $actor->positionIds();
         $holders = UserPosition::query()->current()->whereIn('position_id', $fromIds)
@@ -113,18 +114,19 @@ class ComposeController extends Controller
     }
 
     /**
-     * The person writing the memo and the post they occupy, for the From line.
+     * The person writing the memo, their rank (post) and office, for the From line.
      *
-     * @return array{name: string, position: ?string}
+     * @return array{name: string, position: ?string, office: ?string}
      */
     private function author(User $user): array
     {
         $post = UserPosition::query()->current()->where('user_id', $user->id)
-            ->with('position')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position;
+            ->with('position.organizationalUnit')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position;
 
         return [
             'name' => $user->full_name,
             'position' => $post?->title,
+            'office' => $post?->organizationalUnit?->name,
         ];
     }
 

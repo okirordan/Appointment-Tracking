@@ -52,7 +52,8 @@ class MemoSigningService
     public function signatoryFor(MemoActor $actor, Memo $memo): ?array
     {
         $position = $memo->signatoryPosition;
-        if (! $actor->canView() || ! $actor->holds($position?->id) || ! $this->officeMaySign($position)) {
+        // The originator signs their own memo whatever their grade; seniority shows in the Thru chain.
+        if (! $actor->canView() || $position === null || ! $position->active || ! $actor->holds($position->id)) {
             return null;
         }
 

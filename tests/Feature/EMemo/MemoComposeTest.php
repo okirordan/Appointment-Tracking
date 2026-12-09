@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\EMemo;
 
-use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoStatus;
 use App\Enums\Role;
@@ -29,49 +28,30 @@ class MemoComposeTest extends TestCase
         Storage::fake(config('ememo.disk'));
     }
 
-    public function test_the_compose_page_offers_my_offices_and_their_supervisors(): void
+    public function test_the_memo_is_from_the_originator_and_nobody_signs_on_their_behalf(): void
     {
         $this->actingAs($this->itoUser)->get(route('ememo.create'))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('ememo/compose')
                 ->where('draft', null)
-                // The IT Officer's own office is below the signing level, so it is not offered:
-                // the three signing offices above it are, for review and signature.
-                ->where('options.from', fn ($from) => collect($from)->pluck('mine', 'value')->sortKeys()->all() === collect([
-                    $this->pito->id => false, $this->acIct->id => false, $this->cLeit->id => false,
-                ])->sortKeys()->all())
-                // From shows who is writing and their post; each signing office shows its holder.
+                // Only the originator's own office: no senior office to "review and sign".
+                ->where('options.from', fn ($from) => collect($from)->pluck('value')->all() === [$this->ito->id])
+                ->where('options.from.0.mine', true)
                 ->where('author.name', $this->itoUser->full_name)
                 ->where('author.position', 'IT Officer')
-                // The nearest senior office comes first: it receives the draft and signs it.
-                ->where('options.from.0.value', $this->pito->id)
-                ->where('options.from', fn ($from) => collect($from)->firstWhere('value', $this->acIct->id)['holder'] === $this->ac->full_name)
                 ->where('limits.subject', 250));
+
+        // Drafting from a senior office is refused.
+        $this->actingAs($this->itoUser)->postJson(route('ememo.drafts.store'), $this->payload($this->cLeit, [$this->cHrm]))
+            ->assertJsonValidationErrors('from_position_id');
     }
 
-    public function test_a_memo_addressed_to_the_nearest_senior_office_is_signed_further_up(): void
-    {
-        $memo = $this->draftAs($this->itoUser, $this->acIct, [$this->pito]);
-        $this->assertSame($this->acIct->id, $memo->origin_position_id);
-        $this->assertSame([$this->pito->id], $memo->parties()->where('role', 'to')->pluck('position_id')->all());
-    }
-
-    public function test_someone_with_no_office_drafts_for_the_head_of_their_unit(): void
+    public function test_someone_with_no_office_cannot_originate_a_memo(): void
     {
         $officer = User::factory()->role(Role::Officer)->create(['organizational_unit_id' => $this->leit->id]);
-        $this->assertTrue($officer->can('create', Memo::class));
-
-        $this->actingAs($officer)->get(route('ememo.create'))
-            ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('options.from.0.value', $this->cLeit->id)
-                ->where('options.from.0.mine', false)
-                ->where('author.position', null));
-
-        // They cannot sign it; the head reviews and signs.
-        $memo = $this->draftAs($officer, $this->cLeit, [$this->cHrm]);
-        $this->actingAs($officer)->post(route('ememo.drafts.review', $memo))->assertSessionHasNoErrors();
-        $this->assertSame(MemoStatus::UnderReview, $memo->refresh()->status);
+        $this->assertFalse($officer->can('create', Memo::class));
+        $this->actingAs($officer)->get(route('ememo.create'))->assertForbidden();
     }
 
     public function test_autosave_creates_then_updates_the_draft_and_detects_conflicts(): void
@@ -131,31 +111,6 @@ class MemoComposeTest extends TestCase
 
         $this->actingAs($this->pitoUser)->delete(route('ememo.drafts.destroy', $memo))->assertRedirect(route('ememo.dashboard'));
         $this->assertSoftDeleted($memo);
-    }
-
-    public function test_a_drafter_sends_to_the_signatory_who_can_edit_sign_or_return_it(): void
-    {
-        $memo = $this->draftAs($this->itoUser, $this->pito, [$this->cHrm], ['thru' => [$this->acIct->id]]);
-
-        $this->actingAs($this->itoUser)->post(route('ememo.drafts.review', $memo))->assertRedirect(route('ememo.show', $memo));
-        $memo->refresh();
-        $this->assertSame(MemoStatus::UnderReview, $memo->status);
-        $this->assertSame(1, $memo->clocks()->whereNull('completed_at')->where('kind', MemoClockKind::Review->value)->count());
-
-        // The drafter can no longer edit; the signatory office can.
-        $this->actingAs($this->itoUser)->putJson(route('ememo.drafts.update', $memo), $this->payload($this->pito, [$this->cHrm], ['lock_version' => $memo->lock_version]))->assertForbidden();
-        $this->actingAs($this->pitoUser)->get(route('ememo.drafts.edit', $memo))->assertOk();
-
-        $this->actingAs($this->pitoUser)->post(route('ememo.drafts.return', $memo), ['note' => ''])->assertSessionHasErrors('note');
-        $this->actingAs($this->pitoUser)->post(route('ememo.drafts.return', $memo), ['note' => 'Add the cost estimate.'])->assertSessionHasNoErrors();
-        $this->assertSame(MemoStatus::Draft, $memo->refresh()->status);
-
-        $this->actingAs($this->itoUser)->post(route('ememo.drafts.review', $memo))->assertSessionHasNoErrors();
-        $this->signAs($this->pitoUser, $memo->refresh())->assertSessionHasNoErrors();
-        $memo->refresh();
-        $this->assertNotNull($memo->reference);
-        $this->assertSame($this->pitoUser->id, $memo->signed_by_user_id);
-        $this->assertSame($this->itoUser->id, $memo->created_by_user_id);
     }
 
     public function test_attachments_are_typed_authorised_and_every_download_is_logged(): void

@@ -633,6 +633,24 @@ Every product page and action in `ATS-eMemo-Prototype.html` is reproduced in the
 
 ---
 
+### 10.7 Workflow corrections: originator, chain, return and resubmit (as built)
+
+The memo now follows the Ministry's real flow, replacing the review-and-sign-by-a-senior-office model that put a senior office (for example C/LEIT) on the FROM line of memos written by junior officers.
+
+- **The originator is the author.** FROM offers only the writer's own offices: their substantive post first, then any office they formally act in. The originator signs and submits their own memo at any grade (`signatoryFor` no longer needs the signing level). "Send for review" and "Signed by" are gone from the form. A person with no office cannot originate (they see a 403). A PA writes for the PS only in a delegate session.
+- **The chain is the originator's.** Thru is exactly the officers they enter, in that order. The reporting line is offered as a one-click "Add them to the chain", never imposed. Leaving a level out needs no reason: the BR-02 skip-reason check is removed (deviation). Offices required by rule (a submission through the PS, a category rule) are still added: rule stops first, chosen officers next, the PS last. Only the officers in the chain and the addressee see and act on the memo, one at a time.
+- **Actions in the chain.** "Forward / endorse" passes the memo on, with an optional minute. "Return for revision" needs a reason and goes straight to the originator, whoever returns it, including the addressee.
+- **Return and resubmit.** The originator revises the text (subject, body, due date, attachments). The route, addressees, type and confidentiality are locked while revising. Resubmission keeps DATE and REF, increments `memos.version`, saves the text in the append-only `memo_versions` table, and records a `resubmitted` event with the version and where it resumes. Setting `ememo.routing.resume_at_returner` (default on) resumes at the officer who returned it; officers before them stay done. When the setting is off, routing restarts at the first Thru officer. "Copy to a new draft" is now only for recalled memos.
+- **Address block** (memo page and print/PDF):
+  - TO: the addressees.
+  - THRU: numbered, in order, and omitted when there are none.
+  - FROM: the originator's name, rank (post) and office (unit), snapshotted on `memos.originator_*` at first submission.
+  - DATE and REF: issued once, on first submission. Before that they read "Draft – issued on submission". After a resubmission, a REVISION line shows the version and the resubmission date.
+  - REF follows the existing per-type reference pattern setting (`ememo.reference.pattern.*`, D2).
+- **Audit trail.** Every entry stores the officer's post and the memo version in its metadata, alongside the existing name, time, action and comment or reason. The memo page labels actions Created, Submitted, Forwarded, Returned for revision, Resubmitted and Minuted. The Versions list under the history shows every submitted version.
+- **Migration** `2026_12_09_000006` (additive, reversible): `memos.version`, `last_submitted_at`, `originator_name`, `originator_rank`, `originator_office`, and the `memo_versions` table.
+- **Tests:** `MemoChainTest` covers the acceptance checks; the compose UI tests check the FROM text and the route line.
+
 ## 11. Risks
 
 1. **Reporting lines are empty in the seeded data.** The fallback in section 5.4 makes the Thru suggestion and escalation work, but they are only as good as the unit tree. Records and HRM should set `supervisor_position_id` for senior positions before go-live (readiness item 1).
