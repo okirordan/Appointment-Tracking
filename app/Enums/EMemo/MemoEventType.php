@@ -29,6 +29,7 @@ enum MemoEventType: string
     case TaskFeedback = 'task_feedback';
     case BringUpSet = 'bring_up_set';
     case BringUpFired = 'bring_up_fired';
+    case BringUpCancelled = 'bring_up_cancelled';
     case AttachmentAdded = 'attachment_added';
     case AttachmentDownloaded = 'attachment_downloaded';
     case Forwarded = 'forwarded';

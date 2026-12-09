@@ -12,3 +12,6 @@ Schedule::call(function () {
         fn ($support) => app(ImpersonationService::class)->close($support, 'Session timed out'),
     );
 })->everyMinute()->name('Close expired support sessions');
+
+// e-Memo bring-ups return to Needs my action on their date (FR-5.5).
+Schedule::command('ememo:bring-ups')->everyFifteenMinutes()->withoutOverlapping()->name('ememo:bring-ups');
