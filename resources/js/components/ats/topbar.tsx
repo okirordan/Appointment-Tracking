@@ -1,7 +1,7 @@
 import MailModeMenu from '@/components/ats/mail-mode-menu';
 import NotificationBell from '@/components/ats/notification-bell';
 import ThemeSelector from '@/components/ats/theme-selector';
-import { BriefcaseBusiness, LockKeyhole, LogOut, Menu, Search, Settings2, ShieldCheck } from '@/components/icons';
+import { BriefcaseBusiness, Edit3, LockKeyhole, LogOut, Menu, Search, Settings2, ShieldCheck } from '@/components/icons';
 import type { InterfaceKey, SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -12,7 +12,7 @@ interface TopbarProps {
 }
 
 export default function Topbar({ onMenuClick, sidebarCollapsed = false }: TopbarProps) {
-    const { auth, acting, actingPrincipals = [] } = usePage<SharedData>().props;
+    const { auth, acting, actingPrincipals = [], ememoEnabled } = usePage<SharedData>().props;
     const user = auth.user!;
 
     const [q, setQ] = useState('');
@@ -133,7 +133,11 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                                                 aria-current={item.current ? 'true' : undefined}
                                                 onClick={() => switchInterface(item.key)}
                                             >
-                                                {item.key === 'administration' ? <ShieldCheck aria-hidden="true" /> : <BriefcaseBusiness aria-hidden="true" />}{' '}
+                                                {item.key === 'administration' ? (
+                                                    <ShieldCheck aria-hidden="true" />
+                                                ) : (
+                                                    <BriefcaseBusiness aria-hidden="true" />
+                                                )}{' '}
                                                 {item.label}
                                             </button>
                                         ))}
@@ -231,6 +235,22 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                                     </span>
                                     {user.two_factor_enabled && <span className="menu-status-chip">On</span>}
                                 </button>
+                                {ememoEnabled && (
+                                    <button
+                                        type="button"
+                                        className="profile-menu-item"
+                                        onClick={() => {
+                                            setUserMenuOpen(false);
+                                            router.get(route('ememo.my-signature'));
+                                        }}
+                                    >
+                                        <Edit3 aria-hidden="true" />
+                                        <span>
+                                            <strong>My signature</strong>
+                                            <small>Specimen used on e-Memo minutes</small>
+                                        </span>
+                                    </button>
+                                )}
                             </div>
                             <button type="button" className="profile-signout" onClick={signOut}>
                                 <LogOut aria-hidden="true" />

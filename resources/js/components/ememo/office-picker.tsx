@@ -16,6 +16,9 @@ interface Props {
     disabled?: boolean;
     exclude?: number[];
     searchUrl: string;
+    /** One office only (a numbered Thru row): once chosen, the search box gives way to the office. */
+    single?: boolean;
+    autoFocus?: boolean;
 }
 
 /**
@@ -35,6 +38,8 @@ export default function OfficePicker({
     disabled,
     exclude = [],
     searchUrl,
+    single,
+    autoFocus,
 }: Props) {
     const [term, setTerm] = useState('');
     const [results, setResults] = useState<Office[]>([]);
@@ -99,16 +104,17 @@ export default function OfficePicker({
     };
 
     const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+    const full = single && offices.length > 0;
 
     return (
-        <div className="em-field em-office-picker">
+        <div className={cn('em-field em-office-picker', single && 'em-office-single')}>
             <label htmlFor={id}>{label}</label>
             <div className={cn('em-chips', error && 'em-invalid')}>
                 {offices.map((office, index) => (
                     <span key={office.id} className={cn('em-chip', office.tone === 'thru' && 'em-chip-thru')}>
                         {numbered && <b aria-hidden="true">{index + 1}</b>}
                         {office.label}
-                        {!office.locked && !disabled && (
+                        {!office.locked && !disabled && !single && (
                             <button type="button" aria-label={`Remove ${office.label}`} onClick={() => onRemove(office.id)}>
                                 <X aria-hidden="true" />
                             </button>
@@ -116,27 +122,30 @@ export default function OfficePicker({
                         {office.locked && <span className="em-sr">(required)</span>}
                     </span>
                 ))}
-                <input
-                    id={id}
-                    type="text"
-                    role="combobox"
-                    aria-expanded={open && visible.length > 0}
-                    aria-controls={listId}
-                    aria-autocomplete="list"
-                    aria-activedescendant={open && visible[active] ? `${listId}-${visible[active].id}` : undefined}
-                    aria-describedby={describedBy}
-                    aria-invalid={error ? true : undefined}
-                    value={term}
-                    placeholder={placeholder}
-                    disabled={disabled}
-                    autoComplete="off"
-                    onChange={(event) => setTerm(event.target.value)}
-                    onKeyDown={onKeyDown}
-                    onFocus={() => setOpen(true)}
-                    onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-                />
+                {!full && (
+                    <input
+                        id={id}
+                        autoFocus={autoFocus}
+                        type="text"
+                        role="combobox"
+                        aria-expanded={open && visible.length > 0}
+                        aria-controls={listId}
+                        aria-autocomplete="list"
+                        aria-activedescendant={open && visible[active] ? `${listId}-${visible[active].id}` : undefined}
+                        aria-describedby={describedBy}
+                        aria-invalid={error ? true : undefined}
+                        value={term}
+                        placeholder={placeholder}
+                        disabled={disabled}
+                        autoComplete="off"
+                        onChange={(event) => setTerm(event.target.value)}
+                        onKeyDown={onKeyDown}
+                        onFocus={() => setOpen(true)}
+                        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+                    />
+                )}
             </div>
-            {open && visible.length > 0 && (
+            {!full && open && visible.length > 0 && (
                 <ul className="em-results" id={listId} role="listbox">
                     {visible.map((office, index) => (
                         <li

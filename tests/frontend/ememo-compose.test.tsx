@@ -1,5 +1,5 @@
 import Compose from '@/pages/ememo/compose';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { readdirSync, writeFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -106,5 +106,60 @@ describe('Compose (simplified form)', () => {
         expect(
             screen.getByText('Route: you → SITO → PITO → AC/ICT → C/LEIT. Each officer in the chain endorses it or returns it to you.'),
         ).toBeTruthy();
+    });
+
+    it('shows one Thru row by default and adds each further Thru on its own numbered line', () => {
+        render(<Compose {...props} />);
+        expect(screen.getByLabelText('Thru 1')).toBeTruthy();
+        expect(screen.queryByLabelText('Thru 2')).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add another Thru' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Add another Thru' }));
+        // Three separate fields, never one field holding several offices.
+        expect(screen.getByLabelText('Thru 1')).not.toBe(screen.getByLabelText('Thru 2'));
+        expect(screen.getByLabelText('Thru 3')).toBeTruthy();
+        expect(screen.getAllByRole('button', { name: /^Remove Thru/ })).toHaveLength(3);
+    });
+
+    it('removes any one Thru row and reorders the chain with the arrows', () => {
+        const draft = {
+            uuid: 'd2',
+            status: 'draft',
+            lock_version: 1,
+            type: 'internal_memo',
+            category_id: null,
+            letterhead_id: null,
+            template_id: null,
+            from_position_id: 6,
+            priority: 'normal',
+            action_required: 'for_action',
+            confidential: false,
+            allow_cc_comment: false,
+            require_acknowledgement: false,
+            requested_due_on: null,
+            subject_file_id: null,
+            subject: 'Laptops',
+            body_html: '<p>x</p>',
+            to: [{ id: 1, label: 'C/LEIT' }],
+            thru: [
+                { id: 3, label: 'SITO' },
+                { id: 4, label: 'PITO' },
+                { id: 5, label: 'AC/ICT' },
+            ],
+            cc: [],
+            thru_skips: [],
+            saved_at: null,
+        };
+        render(<Compose {...props} draft={draft} />);
+        expect(
+            screen.getByText('Route: you → SITO → PITO → AC/ICT → C/LEIT. Each officer in the chain endorses it or returns it to you.'),
+        ).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Remove Thru 2 (PITO)' }));
+        expect(screen.getByText('Route: you → SITO → AC/ICT → C/LEIT. Each officer in the chain endorses it or returns it to you.')).toBeTruthy();
+        expect(screen.queryByText('PITO')).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Move Thru 2 up' }));
+        expect(screen.getByText('Route: you → AC/ICT → SITO → C/LEIT. Each officer in the chain endorses it or returns it to you.')).toBeTruthy();
     });
 });

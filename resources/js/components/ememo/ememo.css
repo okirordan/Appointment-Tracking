@@ -1781,3 +1781,411 @@
 .em-static span {
     color: var(--label);
 }
+
+/* Compose: Thru as numbered rows, one officer per row, in travel order */
+.em-thru-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+}
+.em-thru-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+.em-thru-row .em-office-picker {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 10px;
+    margin: 0;
+}
+.em-thru-row .em-office-picker > label {
+    grid-column: 1;
+}
+.em-thru-row .em-office-picker > :not(label) {
+    grid-column: 2;
+}
+.em-thru-num {
+    color: var(--label);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+.em-thru-row-locked {
+    grid-template-columns: 64px minmax(0, 1fr);
+    column-gap: 10px;
+}
+.em-thru-office {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 6px 12px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--title);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+.em-thru-office small {
+    color: var(--label);
+    font-weight: 400;
+}
+.em-thru-tools {
+    display: inline-flex;
+    gap: 4px;
+}
+.em-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--control-surface);
+    color: var(--label);
+    cursor: pointer;
+}
+.em-icon-btn svg {
+    width: 15px;
+    height: 15px;
+}
+.em-icon-btn:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--title);
+}
+.em-icon-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+.em-icon-btn-danger:hover:not(:disabled) {
+    color: var(--err);
+    border-color: var(--err);
+}
+.em-icon-btn:focus-visible {
+    outline: 2px solid var(--pri400);
+    outline-offset: 2px;
+}
+.em-thru-add {
+    justify-self: start;
+    align-self: flex-start;
+    margin-top: 2px;
+}
+.em-thru-empty {
+    margin: 0;
+}
+
+/* Status tracker: who has the memo, and since when */
+.em-tracker {
+    margin: 0 0 14px;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+}
+.em-tracker ol {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+}
+.em-tracker li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-sm);
+}
+.em-track-step {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    color: var(--label);
+    white-space: nowrap;
+}
+.em-track-step svg {
+    width: 13px;
+    height: 13px;
+}
+.em-track-done {
+    border-color: var(--succ);
+    color: var(--title);
+}
+.em-track-done svg {
+    color: var(--succ);
+}
+.em-track-current {
+    border-color: var(--button-primary-bg);
+    background: var(--button-primary-bg);
+    color: var(--button-primary-fg);
+    font-weight: 700;
+}
+.em-track-returned {
+    border-color: var(--err);
+    color: var(--title);
+}
+.em-track-arrow {
+    color: var(--label);
+}
+.em-tracker p {
+    margin: 8px 0 0;
+    color: var(--label);
+    font-size: var(--text-xs);
+}
+.em-tracker p strong {
+    color: var(--title);
+}
+
+/* Memo header: crest and ministry name on one line, then a thin rule and the title */
+.em-memohead {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: nowrap;
+}
+.em-memohead img {
+    width: 52px;
+    height: 52px;
+    object-fit: contain;
+    flex: none;
+}
+.em-memohead span {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--title);
+}
+.em-memorule {
+    border: 0;
+    border-top: 1px solid var(--title);
+    margin: 12px 0 10px;
+}
+.em-paper .em-mtype {
+    margin: 0 0 16px;
+}
+.em-fields {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 5px 12px;
+    margin: 0 0 12px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--title);
+}
+.em-fields dt {
+    font-weight: 700;
+    text-align: left;
+}
+.em-fields dd {
+    margin: 0;
+    min-width: 0;
+}
+.em-fields .em-subject-field {
+    font-weight: 700;
+    text-transform: uppercase;
+    text-decoration: underline;
+}
+.em-from {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+}
+.em-from img {
+    height: 38px;
+    width: auto;
+}
+.em-from small {
+    color: var(--label);
+    font-size: var(--text-xs);
+}
+
+/* Minutes / endorsements: one signed, dated entry per officer, oldest first */
+.em-minutes {
+    margin-top: 26px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+.em-minutes h3 {
+    margin: 0 0 4px !important;
+    font-size: var(--text-sm);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.em-minutes > p {
+    margin: 0 0 10px;
+    color: var(--label);
+    font-size: var(--text-xs);
+}
+.em-minutes ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+}
+.em-minute {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 150px;
+    gap: 4px 16px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+}
+.em-minute-good {
+    border-left-color: var(--succ);
+}
+.em-minute-bad {
+    border-left-color: var(--err);
+}
+.em-minute-warn {
+    border-left-color: var(--warn);
+}
+.em-minute-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+}
+.em-minute-head strong {
+    color: var(--title);
+}
+.em-minute-text {
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+}
+.em-minute-sign {
+    display: grid;
+    justify-items: end;
+    align-content: start;
+    gap: 2px;
+    text-align: right;
+    font-size: var(--text-xs);
+    color: var(--label);
+}
+.em-minute-sign img {
+    height: 40px;
+    width: auto;
+    max-width: 150px;
+    object-fit: contain;
+}
+.em-minute-nosig {
+    font-style: italic;
+}
+
+/* Return dialog: where the memo goes back to */
+.em-radio-list {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 6px;
+    padding: 0;
+    border: 0;
+}
+.em-radio-list legend {
+    margin-bottom: 6px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--title);
+}
+.em-radio-list label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: var(--text-sm);
+    color: var(--title);
+}
+.em-phrases {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.em-phrases button {
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--card);
+    color: var(--body);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+}
+.em-phrases button:hover {
+    background: var(--hover);
+}
+.em-sign-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    color: var(--label);
+}
+.em-sign-preview img {
+    height: 36px;
+    width: auto;
+}
+
+/* My signature */
+.em-specimen {
+    display: grid;
+    gap: 14px;
+    max-width: 640px;
+}
+.em-specimen-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 120px;
+    padding: 12px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--elevated);
+}
+.em-specimen-box img {
+    max-height: 100px;
+    max-width: 100%;
+}
+
+@media (max-width: 720px) {
+    .em-memohead span {
+        font-size: 0.82rem;
+        letter-spacing: 0.02em;
+    }
+    .em-memohead img {
+        width: 38px;
+        height: 38px;
+    }
+    .em-fields {
+        grid-template-columns: 70px minmax(0, 1fr);
+    }
+    .em-minute {
+        grid-template-columns: 1fr;
+    }
+    .em-minute-sign {
+        justify-items: start;
+        text-align: left;
+    }
+    .em-thru-row .em-office-picker {
+        grid-template-columns: 1fr;
+    }
+    .em-thru-row .em-office-picker > :not(label),
+    .em-thru-row .em-office-picker > label {
+        grid-column: 1;
+    }
+}

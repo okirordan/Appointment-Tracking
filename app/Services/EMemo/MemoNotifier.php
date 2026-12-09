@@ -7,6 +7,7 @@ use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoPriority;
+use App\Enums\EMemo\MemoStatus;
 use App\Enums\Role;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoClock;
@@ -71,7 +72,10 @@ class MemoNotifier
     {
         match ($event) {
             MemoEventType::Dispatched => $this->dispatched($memo),
-            MemoEventType::Returned => $this->send($memo, $this->originPeople($memo), 'returned', 'Memo returned to you', null),
+            // Returned to an earlier officer in the chain: their new clock already tells them.
+            MemoEventType::Returned => $memo->status === MemoStatus::Returned
+                ? $this->send($memo, $this->originPeople($memo), 'returned', 'Memo returned to you', null)
+                : null,
             MemoEventType::ReturnedToDrafter => $this->send($memo, $this->drafter($memo), 'returned', 'Draft returned to you', null),
             MemoEventType::DecisionRecorded => $this->send($memo, $this->originPeople($memo), 'decision', 'Decision recorded on your memo', null),
             MemoEventType::ThruSkipped => $this->send($memo, $this->holdersOf([(int) $positionId]), 'skipped', 'Your office was removed from a memo’s route', null),

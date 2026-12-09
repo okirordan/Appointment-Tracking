@@ -142,6 +142,8 @@ class MemoDispatchTest extends TestCase
     {
         $memo = $this->draftAs($this->pitoUser, $this->pito, [$this->cHrm], ['thru' => [$this->acIct->id]]);
         $pa = User::factory()->role(Role::Secretary)->create();
+        // The delegate signs "for" the principal with their own specimen.
+        $this->specimen($pa);
 
         $assignment = PrincipalDelegate::query()->create(['principal_user_id' => $this->pitoUser->id, 'delegate_user_id' => $pa->id, 'active' => true, 'starts_on' => today(), 'memo_scopes' => ['view', 'draft']]);
         $this->actingAs($pa)->post(route('acting-for.start', $this->pitoUser))->assertRedirect();
@@ -169,7 +171,7 @@ class MemoDispatchTest extends TestCase
         $this->actingAs($this->ac)->post(route('ememo.actions.endorse', $memo), ['note' => 'Supported.'])->assertRedirect(route('ememo.show', $memo));
         $this->assertSame(MemoStatus::AtThru, $memo->refresh()->status);
 
-        $this->actingAs($this->commissioner)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
         $memo->refresh();
 
         $this->assertSame(MemoStatus::AtGateway, $memo->status);

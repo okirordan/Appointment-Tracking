@@ -10,6 +10,7 @@ use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoDispatchService;
 use App\Services\EMemo\MemoHistory;
 use App\Services\EMemo\MemoPresenter;
+use App\Services\EMemo\MemoSpecimenService;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Contracts\View\View;
@@ -44,10 +45,18 @@ class MemoController extends Controller
         $pdf = $request->query('format') === 'pdf';
         $this->history->record($memo, MemoEventType::Printed, $request->user(), ['format' => $pdf ? 'pdf' : 'print']);
 
+        $detail = $this->presenter->detail($memo, $request->user());
+        // Each minute's specimen signature, inline: the PDF cannot fetch protected URLs.
+        $ids = array_values(array_filter(array_column($detail['endorsements'], 'signature_id')));
+        $minuteSignatures = MemoSignature::query()->whereIn('id', $ids)->get()
+            ->mapWithKeys(fn (MemoSignature $signature) => [$signature->id => app(MemoSpecimenService::class)->dataUri($signature)])
+            ->all();
+
         $data = [
-            'memo' => $this->presenter->detail($memo, $request->user()),
+            'memo' => $detail,
             'crest' => $this->dataUri(public_path('images/moes-crest.jpg'), 'image/jpeg'),
             'signature' => $this->signatureDataUri($memo),
+            'minuteSignatures' => $minuteSignatures,
             'pdf' => $pdf,
         ];
 

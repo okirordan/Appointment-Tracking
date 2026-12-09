@@ -12,32 +12,38 @@
         .toolbar { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 20px; background: #fff; border-bottom: 1px solid #d9d3c6; font-size: 10pt; }
         .toolbar a, .toolbar button { border: 1px solid #1f1d1a; background: #1f1d1a; color: #fff; padding: 8px 14px; font: inherit; font-weight: bold; cursor: pointer; text-decoration: none; }
         .toolbar a.secondary { background: #fff; color: #1f1d1a; }
-        .sheet { position: relative; width: 210mm; min-height: 270mm; margin: {{ $pdf ? '0' : '18px auto' }}; padding: {{ $pdf ? '0' : '16mm' }}; background: #fff; {{ $pdf ? '' : 'border: 1px solid #d9d3c6;' }} overflow: hidden; }
-        .masthead { width: 100%; border-collapse: collapse; }
-        .masthead td { vertical-align: middle; text-align: center; }
-        .crest { width: 62px; height: auto; }
-        .country { margin: 6px 0 0; font-size: 8.5pt; letter-spacing: .12em; text-transform: uppercase; color: #5f5a50; }
-        .ministry { margin: 2px 0; font-size: 15pt; font-weight: bold; text-transform: uppercase; letter-spacing: .02em; }
-        .unit { margin: 0; font-size: 10.5pt; }
-        .address { margin: 2px 0 0; font-size: 8.5pt; color: #5f5a50; }
-        .flag { width: 100%; height: 5px; margin: 10px 0 8px; border-collapse: collapse; }
-        .flag td { height: 5px; padding: 0; }
-        .mtype { margin: 6px 0 12px; text-align: center; font-size: 13pt; font-weight: bold; letter-spacing: .14em; text-decoration: underline; }
-        .hdr { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-        .hdr th { width: 86px; padding: 3px 8px 3px 0; text-align: left; vertical-align: top; font-weight: bold; }
+        {{-- In the PDF the @page margins already frame an A4 page, so the sheet fills what is left; a fixed 210mm × 270mm sheet would overflow it onto a blank second page. --}}
+        .sheet { position: relative; width: {{ $pdf ? 'auto' : '210mm' }}; min-height: {{ $pdf ? '0' : '270mm' }}; margin: {{ $pdf ? '0' : '18px auto' }}; padding: {{ $pdf ? '0' : '16mm' }}; background: #fff; {{ $pdf ? '' : 'border: 1px solid #d9d3c6;' }} overflow: hidden; }
+        /* One standard header: crest and ministry name side by side on one line, never stacked or wrapped. */
+        .masthead { margin: 0 auto; border-collapse: collapse; }
+        .masthead td { vertical-align: middle; padding: 0; white-space: nowrap; }
+        .crest { width: 50px; height: 50px; display: block; }
+        .ministry { padding-left: 12px !important; font-size: 15pt; font-weight: bold; text-transform: uppercase; letter-spacing: .04em; }
+        .headrule { border: 0; border-top: 1px solid #1f1d1a; margin: 10px 0 8px; }
+        .mtype { margin: 0 0 14px; text-align: center; font-size: 13pt; font-weight: bold; letter-spacing: .14em; text-decoration: underline; }
+        .hdr { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+        .hdr th { width: 92px; padding: 3px 8px 3px 0; text-align: left; vertical-align: top; font-weight: bold; }
         .hdr td { padding: 3px 0; vertical-align: top; }
+        .hdr .from-sig { height: 34px; width: auto; vertical-align: middle; margin: 0 10px; }
+        .hdr .from-date { font-size: 9pt; color: #5f5a50; }
+        .hdr .subject { font-weight: bold; text-transform: uppercase; text-decoration: underline; }
+        .minutes { margin-top: 22px; page-break-inside: auto; }
+        .minutes h2 { margin: 0 0 2px; font-size: 10.5pt; letter-spacing: .08em; text-transform: uppercase; }
+        .minutes .lead { margin: 0 0 8px; font-size: 8.5pt; color: #5f5a50; }
+        .minute { width: 100%; border-collapse: collapse; margin-bottom: 8px; page-break-inside: avoid; border: 1px solid #b4ad9f; }
+        .minute td { padding: 6px 8px; vertical-align: top; font-size: 10pt; }
+        .minute .who { font-weight: bold; }
+        .minute .act { font-size: 8.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: .04em; color: #5f5a50; }
+        .minute .text { margin: 3px 0 0; white-space: pre-wrap; }
+        .minute .sign { width: 150px; text-align: right; font-size: 8.5pt; color: #5f5a50; }
+        .minute .sign img { height: 36px; width: auto; max-width: 140px; }
+        .minute .sign .when { margin-top: 2px; white-space: nowrap; }
         .ref { font-family: 'DejaVu Sans Mono', 'Source Code Pro', monospace; font-size: 10.5pt; }
         .rule { border: 0; border-top: 1.5px solid #1f1d1a; margin: 6px 0 10px; }
-        .subject { margin: 0 0 12px; font-weight: bold; text-transform: uppercase; text-decoration: underline; }
         .body p { margin: 0 0 9px; text-align: justify; }
         .body table { width: 100%; border-collapse: collapse; margin: 8px 0; }
         .body th, .body td { border: 1px solid #8d877b; padding: 4px 6px; vertical-align: top; }
         .body blockquote { margin: 6px 0 9px 18px; padding-left: 10px; border-left: 2px solid #b4ad9f; }
-        .sig { margin-top: 26px; }
-        .sig img { height: 54px; width: auto; }
-        .sig .office { font-weight: bold; text-transform: uppercase; }
-        .sig .statement { font-size: 9pt; color: #5f5a50; }
-        .pending { display: inline-block; border: 1px dashed #8d877b; padding: 4px 10px; font-size: 9pt; color: #5f5a50; }
         .attachments { margin-top: 18px; font-size: 9.5pt; }
         .attachments h2 { margin: 0 0 4px; font-size: 10pt; text-transform: uppercase; }
         .attachments ol { margin: 0; padding-left: 18px; }
@@ -66,46 +72,56 @@
     @if($memo['confidential'])<div class="watermark">CONFIDENTIAL</div>@endif
     @if($memo['closed_at'])<div class="stamp">CLOSED<br>{{ strtoupper($memo['closed_at']) }}</div>@endif
     <div class="content">
-        <table class="masthead" role="presentation"><tr><td>
-            @if($crest)<img class="crest" src="{{ $crest }}" alt="Coat of arms of the Republic of Uganda">@endif
-            <p class="country">The Republic of Uganda</p>
-            <p class="ministry">{{ $memo['letterhead']['line_1'] }}</p>
-            @if($memo['letterhead']['line_2'])<p class="unit">{{ $memo['letterhead']['line_2'] }}</p>@endif
-            @if($memo['letterhead']['address'])<p class="address">{{ $memo['letterhead']['address'] }}</p>@endif
-        </td></tr></table>
-        <table class="flag" role="presentation"><tr><td style="background:#1f1d1a"></td><td style="background:#d5ae30"></td><td style="background:#982d2b"></td></tr></table>
+        <table class="masthead" role="presentation"><tr>
+            @if($crest)<td><img class="crest" src="{{ $crest }}" alt="Ministry of Education and Sports logo"></td>@endif
+            <td class="ministry">Ministry of Education and Sports</td>
+        </tr></table>
+        <hr class="headrule">
 
         <p class="mtype">{{ $memo['type']['heading'] }}</p>
 
         <table class="hdr">
             <tr><th scope="row">TO:</th><td>{{ implode('; ', $memo['address']['to']) ?: '—' }}</td></tr>
-            @foreach($memo['address']['thru'] as $office)<tr><th scope="row">{{ $loop->first ? 'THRU:' : '' }}</th><td>{{ $loop->iteration }}. {{ $office }}</td></tr>@endforeach
+            @foreach($memo['address']['thru'] as $office)<tr><th scope="row">{{ $loop->first ? 'THRU:' : '' }}</th><td>{{ $office }}</td></tr>@endforeach
             @if($memo['address']['cc'])<tr><th scope="row">CC:</th><td>{{ implode('; ', $memo['address']['cc']) }}</td></tr>@endif
-            <tr><th scope="row">FROM:</th><td>{{ $memo['address']['from'] ?? '—' }}</td></tr>
+            <tr><th scope="row">FROM:</th><td>{{ $memo['address']['from'] ?? '—' }}@if($memo['signature'])@if($signature)<img class="from-sig" src="{{ $signature }}" alt="Signature">@endif<span class="from-date">{{ $memo['signature']['mode'] === 'for' ? $memo['signature']['statement'].' · ' : 'Signed ' }}{{ $memo['signature']['signed_at'] }}</span>@else <span class="from-date">(signature and date added on submission)</span>@endif</td></tr>
             <tr><th scope="row">DATE:</th><td>{{ $memo['date'] ?? 'Draft – issued on submission' }}</td></tr>
             <tr><th scope="row">REF:</th><td class="ref">{{ $memo['reference'] ?? 'Draft – issued on submission' }}</td></tr>
             @if($memo['revision'])<tr><th scope="row">REVISION:</th><td>Version {{ $memo['revision']['version'] }}, resubmitted {{ $memo['revision']['date'] }}</td></tr>@endif
+            <tr><th scope="row">SUBJECT:</th><td class="subject">{{ $memo['subject'] }}</td></tr>
         </table>
         <hr class="rule">
 
-        <p class="subject">{{ $memo['subject'] }}</p>
         {{-- body_html is sanitised on save by MemoSanitizer (allow-listed formatting tags only). --}}
         <div class="body">{!! $memo['body_html'] !!}</div>
 
-        <div class="sig">
-            @if($memo['signature'])
-                @if($signature)<img src="{{ $signature }}" alt="Signature"><br>@endif
-                <div class="office">{{ $memo['signature']['office'] }}</div>
-                <div class="statement">{{ $memo['signature']['statement'] }} · {{ $memo['signature']['signed_at'] }}</div>
-            @else
-                <span class="pending">Signature applied on dispatch</span>
-            @endif
-        </div>
 
         @if($memo['attachments'])
             <div class="attachments">
                 <h2>Attachments</h2>
                 <ol>@foreach($memo['attachments'] as $attachment)<li>{{ $attachment['name'] }} ({{ $attachment['size'] }})</li>@endforeach</ol>
+            </div>
+        @endif
+
+        @if($memo['date'])
+            <div class="minutes">
+                <h2>Minutes / Endorsements</h2>
+                <p class="lead">Each officer's minute, signed and dated when they acted, oldest first. Minutes cannot be edited or deleted.</p>
+                @forelse($memo['endorsements'] as $entry)
+                    <table class="minute" role="presentation"><tr>
+                        <td>
+                            <div class="who">{{ $entry['title'] }} – {{ $entry['name'] }}</div>
+                            <div class="act">{{ $entry['action']['label'] }}@if($entry['target']) to {{ $entry['target'] }}@endif @if($entry['version'] > 1)· Version {{ $entry['version'] }}@endif</div>
+                            @if($entry['comment'])<p class="text">{{ $entry['comment'] }}</p>@endif
+                        </td>
+                        <td class="sign">
+                            <div>@if($entry['signature_id'] && ($minuteSignatures[$entry['signature_id']] ?? null))<img src="{{ $minuteSignatures[$entry['signature_id']] }}" alt="Signature of {{ $entry['name'] }}">@else<em>No signature on file</em>@endif</div>
+                            <div class="when">{{ $entry['when'] }}</div>
+                        </td>
+                    </tr></table>
+                @empty
+                    <p class="lead">No minutes yet.</p>
+                @endforelse
             </div>
         @endif
 

@@ -18,6 +18,7 @@ const memo = {
         { value: 'not_approved', label: 'Not approved' },
         { value: 'deferred', label: 'Deferred' },
     ],
+    specimen: { on_file: true, image_url: '/ememo/signature/image', upload_url: '/ememo/signature' },
 } as unknown as MemoDetail;
 
 describe('FR-6.1 decision notes', () => {
@@ -45,6 +46,24 @@ describe('DecisionDialog', () => {
         fireEvent.change(screen.getByLabelText(/Conditions/), { target: { value: 'Within budget.' } });
         fireEvent.click(screen.getByRole('button', { name: 'Record decision' }));
         expect(onSubmit).toHaveBeenCalledWith({ outcome: 'approved_with_conditions', note: 'Within budget.' });
+    });
+
+    it('opens on the outcome the addressee chose and shows the signature added to their minute', () => {
+        const onSubmit = vi.fn();
+        render(<DecisionDialog memo={memo} initialOutcome="approved" processing={false} errors={{}} onCancel={() => {}} onSubmit={onSubmit} />);
+
+        expect((screen.getByLabelText('Approved') as HTMLInputElement).checked).toBe(true);
+        expect(screen.getByAltText('Your specimen signature')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Record decision' }));
+        expect(onSubmit).toHaveBeenCalledWith({ outcome: 'approved', note: null });
+    });
+
+    it('asks for a specimen signature before the addressee can decide', () => {
+        const without = { ...memo, specimen: { on_file: false, image_url: null, upload_url: '/ememo/signature' } } as unknown as MemoDetail;
+        render(<DecisionDialog memo={without} processing={false} errors={{}} onCancel={() => {}} onSubmit={vi.fn()} />);
+
+        expect(screen.getByText(/no specimen signature on file/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Upload my signature' }).getAttribute('href')).toBe('/ememo/signature');
     });
 
     it('records the Minister’s decision with who took it', () => {

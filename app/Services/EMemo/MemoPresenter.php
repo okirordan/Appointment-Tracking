@@ -5,6 +5,7 @@ namespace App\Services\EMemo;
 use App\Enums\EMemo\MemoAction;
 use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoDecisionOutcome;
+use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoMessageKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
@@ -13,6 +14,7 @@ use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
 use App\Models\EMemo\MemoClock;
 use App\Models\EMemo\MemoDecision;
+use App\Models\EMemo\MemoEndorsement;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\EMemo\MemoMessage;
 use App\Models\EMemo\MemoMinutePhrase;
@@ -22,6 +24,7 @@ use App\Models\EMemo\MemoTaskLink;
 use App\Models\EMemo\MemoVersion;
 use App\Models\SubjectFile;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
 
@@ -41,6 +44,8 @@ class MemoPresenter
         private MemoGatewayService $gateway,
         private MemoCircularService $circulars,
         private MemoLifecycleService $lifecycle,
+        private MemoSpecimenService $specimens,
+        private MemoDispatchService $dispatch,
     ) {}
 
     /** The workflow's own words for the audit trail. */
@@ -143,7 +148,16 @@ class MemoPresenter
                 'download_url' => route('ememo.attachments.download', [$memo, $attachment]),
                 'remove_url' => $memo->status->isPreDispatch() ? route('ememo.drafts.attachments.destroy', [$memo, $attachment]) : null,
             ])->values()->all(),
-            'route' => $this->route($memo, $parties),
+            'route' => $route = $this->route($memo, $parties),
+            'tracker' => $this->tracker($memo, $parties, $route),
+            'endorsements' => $this->endorsements($memo),
+            'specimen' => [
+                'on_file' => ($specimen = $this->specimens->active($actor->realUser())) !== null,
+                'image_url' => $specimen ? route('ememo.my-signature.image', ['v' => $specimen->id]) : null,
+                'upload_url' => route('ememo.my-signature', ['back' => parse_url(route('ememo.show', $memo), PHP_URL_PATH)]),
+            ],
+            'return_targets' => $gate->allows('returnForCorrection', $memo) ? $this->dispatch->returnTargets($memo, $actor) : null,
+            'phrases' => MemoMinutePhrase::query()->where('active', true)->orderBy('sort_order')->orderBy('text')->limit(12)->pluck('text')->all(),
             'clocks' => $memo->clocks()->with(['party', 'organizationalUnit'])->orderBy('id')->get()->map(fn (MemoClock $clock) => [
                 'office' => $clock->party?->label_snapshot ?? $clock->organizationalUnit?->name ?? $memo->origin_label,
                 'kind' => $clock->kind->label(),
@@ -357,6 +371,101 @@ class MemoPresenter
         }
 
         return $stops;
+    }
+
+    /**
+     * The minutes officers wrote on the memo, oldest first, as on a paper memo.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function endorsements(Memo $memo): array
+    {
+        if (! $memo->isDispatched()) {
+            return [];
+        }
+        $principals = User::withTrashed()->whereIn('id', $memo->endorsements()->whereNotNull('on_behalf_of_user_id')->pluck('on_behalf_of_user_id'))
+            ->get()->keyBy('id');
+
+        return $memo->endorsements()->get()->map(fn (MemoEndorsement $entry) => [
+            'id' => $entry->id,
+            'sequence' => $entry->sequence,
+            'title' => $entry->officer_title,
+            'name' => $entry->officer_name.($entry->on_behalf_of_user_id ? ' for '.$principals->get($entry->on_behalf_of_user_id)?->full_name : ''),
+            'role' => $entry->role === MemoPartyRole::From ? 'From' : $entry->role->label(),
+            'action' => ['value' => $entry->action->value, 'label' => $entry->action->label(), 'tone' => $entry->action->tone()],
+            'target' => $entry->target_label,
+            'comment' => $entry->comment,
+            'when' => $this->dateTime($entry->created_at),
+            'version' => $entry->memo_version,
+            'signature_id' => $entry->signature_id,
+            'signature_url' => $entry->signature_id ? route('ememo.endorsements.signature', [$memo, $entry]) : null,
+        ])->all();
+    }
+
+    /**
+     * The status tracker: ITO ✔ → SITO ✔ → PITO (with it now) → C/LEIT, and
+     * who holds the memo and for how long.
+     *
+     * @param  list<array{label: string, role: string, state: string, note: ?string}>  $route
+     * @return array{steps: list<array{label: string, role: string, state: string}>, holder: ?array{label: string, since: ?string, for: ?string}}
+     */
+    private function tracker(Memo $memo, $parties, array $route): array
+    {
+        $steps = [];
+        foreach ($route as $index => $stop) {
+            if ($stop['state'] === 'skipped') {
+                continue;
+            }
+            $state = $stop['state'];
+            if ($index === 0) {
+                $state = match (true) {
+                    in_array($memo->status, [MemoStatus::Draft, MemoStatus::UnderReview, MemoStatus::Returned], true) => 'current',
+                    $memo->signed_at !== null => 'done',
+                    default => 'pending',
+                };
+            }
+            $steps[] = [
+                'label' => $stop['label'],
+                'role' => $index === 0 ? 'From' : $stop['role'],
+                'state' => $state,
+            ];
+        }
+
+        $current = $parties->where('state', MemoPartyState::Current);
+        [$label, $since] = match ($memo->status) {
+            MemoStatus::Draft, MemoStatus::UnderReview => [(string) $memo->origin_label, null],
+            MemoStatus::AtThru => [
+                (string) $current->where('role', MemoPartyRole::Thru)->sortBy('sequence')->first()?->label_snapshot,
+                $current->where('role', MemoPartyRole::Thru)->sortBy('sequence')->first()?->current_since,
+            ],
+            MemoStatus::AtGateway => [
+                (string) ($memo->clocks()->where('kind', MemoClockKind::Gateway->value)->whereNull('completed_at')->with('organizationalUnit')->latest('id')->first()?->organizationalUnit?->name ?? 'The gateway'),
+                $memo->clocks()->where('kind', MemoClockKind::Gateway->value)->whereNull('completed_at')->latest('id')->value('started_at'),
+            ],
+            MemoStatus::Returned => [
+                (string) $memo->origin_label,
+                $memo->history()->where('event', MemoEventType::Returned->value)->latest('sequence')->value('created_at'),
+            ],
+            MemoStatus::Closed, MemoStatus::Recalled => [null, null],
+            default => [
+                $current->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Forwardee])->pluck('label_snapshot')->implode(', '),
+                $current->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Forwardee])->pluck('current_since')->filter()->min(),
+            ],
+        };
+        $since = $since === null ? null : CarbonImmutable::parse($since);
+
+        return [
+            'steps' => $steps,
+            'holder' => $label === null || $label === '' ? null : [
+                'label' => $label,
+                'since' => $this->dateTime($since),
+                'for' => match (true) {
+                    $since === null => null,
+                    $since->diffInSeconds(now(), true) < 60 => 'less than a minute',
+                    default => $since->diffForHumans(['parts' => 2, 'syntax' => CarbonInterface::DIFF_ABSOLUTE, 'join' => true]),
+                },
+            ],
+        ];
     }
 
     private function awaiting(Memo $memo, $parties): ?string

@@ -4,6 +4,7 @@ namespace App\Services\EMemo;
 
 use App\Enums\EMemo\MemoAction;
 use App\Enums\EMemo\MemoClockKind;
+use App\Enums\EMemo\MemoEndorsementAction;
 use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
@@ -46,6 +47,8 @@ class MemoDispatchService
         private MemoOfficeDirectory $offices,
         private EMemoSettings $settings,
         private MemoFilingService $filing,
+        private MemoSpecimenService $specimens,
+        private MemoEndorsementService $endorsements,
     ) {}
 
     /**
@@ -74,6 +77,8 @@ class MemoDispatchService
             if ($signer === null) {
                 throw new AuthorizationException('You may not sign for this office.');
             }
+            // The originator's specimen signature goes on the FROM line.
+            $this->specimens->require($actor->realUser());
 
             // DATE and REF are issued once, now, on the originator's first submission.
             $reference = $this->references->issue($memo);
@@ -115,7 +120,7 @@ class MemoDispatchService
             }
 
             // Copied offices receive the memo on dispatch.
-            $memo->parties()->where('role', MemoPartyRole::Cc->value)->update(['state' => MemoPartyState::Current->value]);
+            $memo->parties()->where('role', MemoPartyRole::Cc->value)->update(['state' => MemoPartyState::Current->value, 'reached_at' => now(), 'current_since' => now()]);
 
             $this->advance($memo, $actor);
 
@@ -123,7 +128,11 @@ class MemoDispatchService
         });
     }
 
-    /** FR-3.3: the current Thru office endorses and the memo moves on. */
+    /**
+     * FR-3.3, Comment & forward: the current Thru officer minutes, signs and
+     * dates the memo, and it moves to the next officer in the chain (or on to
+     * the addressee). Only then can the next officer open it.
+     */
     public function endorse(Memo $memo, MemoActor $actor, ?string $note = null): Memo
     {
         return DB::transaction(function () use ($memo, $actor, $note) {
@@ -132,24 +141,41 @@ class MemoDispatchService
             if ($memo->status !== MemoStatus::AtThru || $party === null || ! $actor->holds($party->position_id)) {
                 throw ValidationException::withMessages(['memo' => 'This memo is not waiting for your endorsement.']);
             }
+            $this->specimens->require($actor->realUser());
 
             $party->forceFill(['state' => MemoPartyState::Done])->save();
             $this->clocks->complete($memo, [MemoClockKind::Thru], $party->position_id, 'endorsed');
             $this->history->record($memo, MemoEventType::Endorsed, $actor->user, array_filter(['note' => $note]), $party->position, $this->actingIn($actor, $party->position));
             $this->advance($memo, $actor);
+            $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::Forwarded, $note, $this->holderLabel($memo));
 
             return $memo->refresh();
         });
     }
 
-    /** The current holder or Thru office sends the memo back to the sender for correction. */
-    public function returnForCorrection(Memo $memo, MemoActor $actor, string $reason): Memo
+    /**
+     * Return with a comment: to the officer before the actor in the chain, or
+     * straight to the originator to revise and resubmit. The minute trail
+     * records the return and its reason.
+     *
+     * @param  'originator'|'previous'  $to
+     */
+    public function returnForCorrection(Memo $memo, MemoActor $actor, string $reason, string $to = 'originator'): Memo
     {
-        return DB::transaction(function () use ($memo, $actor, $reason) {
+        return DB::transaction(function () use ($memo, $actor, $reason, $to) {
             $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
             $party = $this->actionableParty($memo, $actor);
             if ($party === null) {
                 throw ValidationException::withMessages(['memo' => 'Only the office currently holding the memo can return it.']);
+            }
+            $this->specimens->require($actor->realUser());
+
+            $previous = $to === 'previous' ? $this->previousStop($memo, $party) : null;
+            if ($to === 'previous' && $previous === null) {
+                throw ValidationException::withMessages(['to' => 'There is no officer before you in the chain. Return it to the originator instead.']);
+            }
+            if ($previous !== null) {
+                return $this->returnToPrevious($memo, $actor, $party, $previous, $reason);
             }
 
             // Coming down, the memo goes straight to the originator, not back through each officer below.
@@ -159,9 +185,65 @@ class MemoDispatchService
             $memo->forceFill(['status' => MemoStatus::Returned, 'lock_version' => $memo->lock_version + 1])->save();
             $this->clocks->complete($memo, outcome: 'returned');
             $this->history->record($memo, MemoEventType::Returned, $actor->user, ['reason' => $reason, 'version' => (int) $memo->version], $party->position, $this->actingIn($actor, $party->position));
+            $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::Returned, $reason, $this->originLabel($memo));
 
             return $memo;
         });
+    }
+
+    /**
+     * The officer before this one in the chain, who held the memo last: the
+     * previous Thru officer, or for the addressee the last Thru officer.
+     * Null when the memo came straight from the originator.
+     */
+    public function previousStop(Memo $memo, MemoParty $party): ?MemoParty
+    {
+        $thru = $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Done->value)
+            ->whereNotNull('reached_at')->with('position');
+
+        return match ($party->role) {
+            MemoPartyRole::Thru => $thru->where('sequence', '<', $party->sequence)->orderByDesc('sequence')->first(),
+            MemoPartyRole::To => $thru->orderByDesc('sequence')->first(),
+            default => null,
+        };
+    }
+
+    /**
+     * Where the actor may send the memo back to, for the Return dialog.
+     *
+     * @return array{previous: ?string, originator: string}|null
+     */
+    public function returnTargets(Memo $memo, MemoActor $actor): ?array
+    {
+        $party = $this->actionableParty($memo, $actor);
+        if ($party === null) {
+            return null;
+        }
+
+        return [
+            'previous' => $this->previousStop($memo, $party)?->label_snapshot,
+            'originator' => $this->originLabel($memo),
+        ];
+    }
+
+    private function returnToPrevious(Memo $memo, MemoActor $actor, MemoParty $party, MemoParty $previous, string $reason): Memo
+    {
+        if ($party->role === MemoPartyRole::To) {
+            // Every addressed office gives the memo back; it reaches them again once it is forwarded.
+            $memo->parties()->where('role', MemoPartyRole::To->value)->where('state', MemoPartyState::Current->value)
+                ->update(['state' => MemoPartyState::Pending->value]);
+        } else {
+            $party->forceFill(['state' => MemoPartyState::Pending])->save();
+        }
+        $this->clocks->complete($memo, outcome: 'returned');
+
+        $previous->forceFill(['state' => MemoPartyState::Current])->save();
+        $memo->forceFill(['status' => MemoStatus::AtThru, 'lock_version' => $memo->lock_version + 1])->save();
+        $this->clocks->start($memo, MemoClockKind::Thru, party: $previous);
+        $this->history->record($memo, MemoEventType::Returned, $actor->user, ['reason' => $reason, 'to' => $previous->label_snapshot, 'version' => (int) $memo->version], $party->position, $this->actingIn($actor, $party->position));
+        $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::Returned, $reason, $previous->label_snapshot);
+
+        return $memo->refresh();
     }
 
     /**
@@ -176,6 +258,7 @@ class MemoDispatchService
             throw new MemoConflictException($memo);
         }
         $this->drafts->assertComplete($memo);
+        $this->specimens->require($actor->realUser());
 
         $returner = $memo->parties()->where('state', MemoPartyState::Returned->value)
             ->whereIn('role', [MemoPartyRole::Thru->value, MemoPartyRole::To->value, MemoPartyRole::Forwardee->value])
@@ -199,6 +282,7 @@ class MemoDispatchService
             default => $returner->label_snapshot,
         };
         $this->history->record($memo, MemoEventType::Resubmitted, $actor->user, ['version' => $version, 'resumes_at' => $resumesAt], $origin, $this->actingIn($actor, $origin));
+        $this->endorsements->record($memo, $actor, null, MemoEndorsementAction::Resubmitted, "Revised and resubmitted as version {$version}.", $resumesAt, $origin);
 
         if ($resume && $returner?->role === MemoPartyRole::Forwardee) {
             $returner->forceFill(['state' => MemoPartyState::Current])->save();
@@ -265,6 +349,7 @@ class MemoDispatchService
             if (! $to->active) {
                 throw ValidationException::withMessages(['position_id' => 'That office is no longer active.']);
             }
+            $this->specimens->require($actor->realUser());
             $already = $memo->parties()->whereIn('role', [MemoPartyRole::To->value, MemoPartyRole::Forwardee->value])
                 ->where('position_id', $to->id)->whereIn('state', [MemoPartyState::Current->value, MemoPartyState::Pending->value])->exists();
             if ($already) {
@@ -282,6 +367,7 @@ class MemoDispatchService
             ]);
             $this->clocks->start($memo, MemoClockKind::Holder, party: $forwardee);
             $this->history->record($memo, MemoEventType::Forwarded, $actor->user, array_filter(['to' => $forwardee->label_snapshot, 'note' => $note]), $party->position, $this->actingIn($actor, $party->position));
+            $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::Forwarded, $note, $forwardee->label_snapshot);
 
             return $memo->refresh();
         });
@@ -406,6 +492,21 @@ class MemoDispatchService
                     : $this->clocks->start($memo, MemoClockKind::Holder, party: $party);
             }
         }
+    }
+
+    /** Who holds the memo now, in words: the next Thru officer, the gateway or the addressee. */
+    private function holderLabel(Memo $memo): string
+    {
+        return match ($memo->status) {
+            MemoStatus::AtThru => (string) $this->currentThru($memo)?->label_snapshot,
+            MemoStatus::AtGateway => 'the gateway',
+            default => $memo->parties()->where('role', MemoPartyRole::To->value)->orderBy('sequence')->pluck('label_snapshot')->implode(', ') ?: 'the addressee',
+        };
+    }
+
+    private function originLabel(Memo $memo): string
+    {
+        return (string) ($memo->origin_label ?: $memo->originator_name ?: 'the originator');
     }
 
     private function currentThru(Memo $memo): ?MemoParty

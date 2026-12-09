@@ -11,6 +11,7 @@ use App\Enums\Role as RoleEnum;
 use App\Models\Department;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoParty;
+use App\Models\EMemo\MemoSignature;
 use App\Models\OrganizationalUnit;
 use App\Models\Position;
 use App\Models\Role;
@@ -81,8 +82,23 @@ trait BuildsEMemoFixtures
             'active' => true,
         ]);
         app(MemoActorResolver::class)->flush();
+        $this->specimen($user);
 
         return $user;
+    }
+
+    /** A specimen signature on file, as every officer uploads once under My signature. */
+    protected function specimen(User $user): MemoSignature
+    {
+        return MemoSignature::query()->where('user_id', $user->id)->where('active', true)->first()
+            ?? MemoSignature::query()->create([
+                'user_id' => $user->id,
+                'disk' => 'local',
+                'path' => 'ememo/signatures/test-'.$user->id.'.png',
+                'mime' => 'image/png',
+                'sha256' => str_repeat('0', 64),
+                'active' => true,
+            ]);
     }
 
     /** @param array<string, mixed> $attributes */

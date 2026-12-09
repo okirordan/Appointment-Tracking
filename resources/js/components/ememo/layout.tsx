@@ -5,6 +5,7 @@ import {
     ChevronRight,
     ClipboardList,
     Clock,
+    Edit3,
     FileText,
     FolderOpen,
     Forward,
@@ -91,6 +92,7 @@ const FOLDER_ICONS: Record<string, IconComponent> = {
 const WORK_ICONS: Record<string, IconComponent> = {
     circulars: Megaphone,
     delegation: RefreshCw,
+    signature: Edit3,
 };
 
 /** The prototype's order for the main folders. */

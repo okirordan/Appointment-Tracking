@@ -47,6 +47,7 @@ class EMemoSettings
             // D1: legal opinion pending on signature image plus re-authentication.
             'ememo.signing.method' => ['string', 'image_reauth', 'Signing method'],
             'ememo.signing.allow_totp' => ['bool', '1', 'Accept an authenticator code instead of the password when signing'],
+            'ememo.signing.require_specimen' => ['bool', '1', 'Officers need a specimen signature on file before they submit or act on a memo'],
             'ememo.signing.minimum_hierarchy_level' => ['int', '40', 'Positions at this level or more senior may sign'],
             // D2: registry reference format.
             'ememo.reference.office_code_source' => ['string', 'department', 'Office code in references (department or unit)'],
@@ -159,6 +160,12 @@ class EMemoSettings
     public function resumeAtReturner(): bool
     {
         return $this->bool('ememo.routing.resume_at_returner');
+    }
+
+    /** Officers must have a specimen signature on file before they submit or act on a memo. */
+    public function requireSpecimen(): bool
+    {
+        return $this->bool('ememo.signing.require_specimen');
     }
 
     public function secondLevelEscalation(): bool

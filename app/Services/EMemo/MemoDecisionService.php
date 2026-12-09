@@ -4,6 +4,7 @@ namespace App\Services\EMemo;
 
 use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoDecisionOutcome;
+use App\Enums\EMemo\MemoEndorsementAction;
 use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
@@ -32,6 +33,8 @@ class MemoDecisionService
         private MemoDraftService $files,
         private MemoRoutingService $routing,
         private AuditLogger $audit,
+        private MemoSpecimenService $specimens,
+        private MemoEndorsementService $endorsements,
     ) {}
 
     /**
@@ -55,6 +58,7 @@ class MemoDecisionService
                 throw ValidationException::withMessages(['outcome' => 'A decision has already been recorded. It cannot be changed.']);
             }
             $this->requireNote($outcome, $note);
+            $this->specimens->require($actor->realUser());
 
             $decision = $this->write($memo, [
                 'decision_for' => 'addressee',
@@ -76,6 +80,8 @@ class MemoDecisionService
                 'outcome' => $outcome->label(),
                 'note' => $note,
             ]), $position, $position !== null && $actor->isActingIn($position->id) ? $position : null);
+            // The decision is written on the memo as the addressee's signed minute.
+            $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::forDecision($outcome), $note);
             $this->audit->log('ememo', 'e-Memo decision recorded', $actor->user, 'Memo', $memo->id, ['outcome' => $outcome->value, 'reference' => $memo->reference]);
 
             return $decision;

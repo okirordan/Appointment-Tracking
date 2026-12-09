@@ -1,6 +1,6 @@
 import MailModeMenu from '@/components/ats/mail-mode-menu';
 import ThemeSelector from '@/components/ats/theme-selector';
-import { Check, KeyRound, LogOut, Settings, ShieldCheck } from '@/components/icons';
+import { Check, Edit3, KeyRound, LogOut, Settings, ShieldCheck } from '@/components/icons';
 import type { InterfaceKey, SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +18,7 @@ const ROLE_LABELS: Record<InterfaceKey, string> = {
  * navigation only: access is always checked on the server.
  */
 export default function BasicProfileMenu() {
-    const { auth, acting, actingPrincipals = [] } = usePage<SharedData>().props;
+    const { auth, acting, actingPrincipals = [], ememoEnabled } = usePage<SharedData>().props;
     const user = auth.user;
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
@@ -135,6 +135,12 @@ export default function BasicProfileMenu() {
                             <ShieldCheck aria-hidden="true" />
                             Security &amp; two-factor
                         </Link>
+                        {ememoEnabled && (
+                            <Link href={route('ememo.my-signature')} onClick={close}>
+                                <Edit3 aria-hidden="true" />
+                                My signature
+                            </Link>
+                        )}
                         <div className="basic-profile-appearance">
                             <span>Appearance</span>
                             <ThemeSelector compact />

@@ -2,6 +2,7 @@ import EMemoLayout from '@/components/ememo/layout';
 import OfficePicker from '@/components/ememo/office-picker';
 import RichTextEditor from '@/components/ememo/rich-text-editor';
 import SignDialog from '@/components/ememo/sign-dialog';
+import ThruRows, { thruRow, type ThruRow } from '@/components/ememo/thru-rows';
 import { Paperclip, Save, Send, Trash2, UploadCloud } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
 import { csrfHeaders } from '@/lib/csrf';
@@ -83,7 +84,11 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
         to: draft?.to ?? [],
         cc: draft?.cc ?? [],
     }));
-    const [manualThru, setManualThru] = useState<Office[]>(draft?.thru ?? []);
+    // One Thru row by default; each row holds one officer, in the order the memo travels.
+    const [thruRows, setThruRows] = useState<ThruRow[]>(() =>
+        draft?.thru && draft.thru.length > 0 ? draft.thru.map((office) => thruRow(office)) : [thruRow()],
+    );
+    const manualThru = useMemo(() => thruRows.map((row) => row.office).filter((office): office is Office => office !== null), [thruRows]);
     const [suggestion, setSuggestion] = useState<{ thru: ThruStop[]; gateway: string | null; due: string | null }>({
         thru: [],
         gateway: null,
@@ -304,11 +309,13 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
         );
     };
 
-    const removeThru = (id: number) => {
-        const stop = thru.find((item) => item.id === id);
-        if (!stop || stop.required) return;
-        setManualThru((current) => current.filter((office) => office.id !== id));
-    };
+    // Stops a rule requires are shown in their place and cannot be removed; the rows are the officers chosen.
+    const requiredIds = new Set(thru.filter((stop) => stop.required).map((stop) => stop.id));
+    const lockedBefore = thru.filter((stop) => stop.required && stop.source !== 'submission');
+    const lockedAfter = thru.filter((stop) => stop.required && stop.source === 'submission');
+    const editableRows = thruRows.filter((row) => row.office === null || !requiredIds.has(row.office.id));
+    const addLine = (offices: Office[]) =>
+        setThruRows((current) => [...current.filter((row) => row.office !== null), ...offices.map((office) => thruRow(office))]);
 
     const attachments = detail?.attachments ?? [];
 
@@ -398,22 +405,19 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                             }
                             error={allErrors.to}
                         />
-                        <OfficePicker
-                            id="em-thru"
-                            label="Thru"
-                            offices={thru.map((stop) => ({ id: stop.id, label: stop.label, locked: stop.required, tone: 'thru' as const }))}
-                            numbered
-                            placeholder="Add a Thru office"
+                        <ThruRows
+                            rows={editableRows}
+                            onChange={setThruRows}
+                            lockedBefore={lockedBefore}
+                            lockedAfter={lockedAfter}
                             disabled={revising}
                             searchUrl={route('ememo.offices.search')}
                             exclude={[
                                 ...(form.from_position_id ? [form.from_position_id] : []),
                                 ...form.to.map((office) => office.id),
                                 ...form.cc.map((office) => office.id),
+                                ...requiredIds,
                             ]}
-                            onAdd={(office) => setManualThru((current) => [...current, office])}
-                            onRemove={removeThru}
-                            hint="Add the officers it passes through, in order, starting with your immediate supervisor. Leave out any level that is not filled. It goes to each in turn."
                             error={allErrors.thru}
                         />
                         {lineSuggestion.length > 0 && !revising && (
@@ -422,12 +426,7 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                                 <button
                                     type="button"
                                     className="em-link"
-                                    onClick={() =>
-                                        setManualThru((current) => [
-                                            ...current,
-                                            ...lineSuggestion.map((stop) => ({ id: stop.id, label: stop.label })),
-                                        ])
-                                    }
+                                    onClick={() => addLine(lineSuggestion.map((stop) => ({ id: stop.id, label: stop.label })))}
                                 >
                                     Add {lineSuggestion.length === 1 ? 'it' : 'them'} to the chain
                                 </button>

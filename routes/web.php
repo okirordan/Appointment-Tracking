@@ -38,6 +38,7 @@ use App\Http\Controllers\EMemo\MemoActionController;
 use App\Http\Controllers\EMemo\MemoController;
 use App\Http\Controllers\EMemo\MemoWorkController;
 use App\Http\Controllers\EMemo\RoutingController;
+use App\Http\Controllers\EMemo\SignatureController;
 use App\Http\Controllers\HeroImageController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LoginPhotoController;
@@ -125,6 +126,10 @@ Route::middleware('auth')->group(function () {
         Route::get('memos/{memo}', [MemoController::class, 'show'])->name('show');
         Route::get('memos/{memo}/print', [MemoController::class, 'print'])->name('print');
         Route::get('memos/{memo}/signature', [MemoController::class, 'signature'])->name('signature');
+        Route::get('memos/{memo}/endorsements/{endorsement}/signature', [SignatureController::class, 'endorsement'])->name('endorsements.signature');
+        Route::get('signature', [SignatureController::class, 'show'])->name('my-signature');
+        Route::post('signature', [SignatureController::class, 'store'])->middleware('throttle:10,1')->name('my-signature.store');
+        Route::get('signature/image', [SignatureController::class, 'image'])->name('my-signature.image');
         Route::post('memos/{memo}/endorse', [MemoActionController::class, 'endorse'])->name('actions.endorse');
         Route::post('memos/{memo}/return', [MemoActionController::class, 'returnForCorrection'])->name('actions.return');
         Route::post('memos/{memo}/forward', [MemoActionController::class, 'forward'])->name('actions.forward');

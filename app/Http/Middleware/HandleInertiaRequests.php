@@ -76,6 +76,8 @@ class HandleInertiaRequests extends Middleware
                 'ememo' => true,
                 ...$this->registryShortcuts($user),
             ],
+            // e-Memo switched on: the profile menu offers "My signature" (the specimen used on minutes).
+            'ememoEnabled' => fn () => $user !== null && (bool) config('ememo.enabled'),
             // Page abilities the frontend renders links, cards and buttons
             // from; the routes enforce the same gates.
             'can' => fn () => $user === null ? null : [

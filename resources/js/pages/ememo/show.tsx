@@ -1,18 +1,20 @@
 import Modal from '@/components/ats/modal';
 import EMemoLayout from '@/components/ememo/layout';
 import ThreadPanel from '@/components/ememo/memo-thread';
-import { AdviceDialog, BringUpDialog, DecisionDialog, MinuteDialog, TaskDialog } from '@/components/ememo/memo-work-dialogs';
+import { AdviceDialog, BringUpDialog, DecisionDialog, MinuteDialog, SignaturePreview, TaskDialog } from '@/components/ememo/memo-work-dialogs';
 import OfficePicker from '@/components/ememo/office-picker';
 import SignDialog from '@/components/ememo/sign-dialog';
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
 import {
     Archive,
+    Check,
+    CheckCircle2,
     ChevronDown,
+    ChevronRight,
     ClipboardList,
     Copy,
     FolderOpen,
     Forward,
-    Landmark,
     MessageSquareText,
     Paperclip,
     Pencil,
@@ -20,9 +22,10 @@ import {
     RotateCcw,
     Send,
     ShieldCheck,
+    X,
 } from '@/components/icons';
 import { cn } from '@/lib/utils';
-import type { MemoDetail, Office } from '@/types/ememo';
+import type { MemoDetail, MemoTracker, Office } from '@/types/ememo';
 import type { RequestPayload } from '@inertiajs/core';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -57,7 +60,15 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const [dialog, setDialog] = useState<Dialog>(null);
     const [tab, setTab] = useState<Tab>(memo.thread ? 'thread' : 'route');
     const [processing, setProcessing] = useState(false);
+    const [decisionOutcome, setDecisionOutcome] = useState<string | undefined>(undefined);
     const can = memo.can;
+    // Every action on the chain writes a signed minute: without a specimen on file the officer uploads one first.
+    const acts = can.endorse || can.return || can.decide || can.close || can.forward;
+    const needsSpecimen = acts && !memo.specimen.on_file && memo.type.value !== 'circular';
+    const openDecision = (outcome?: string) => {
+        setDecisionOutcome(outcome);
+        setDialog('decision');
+    };
 
     const post = (url: string, data: RequestPayload, keepOpenOn: string[] = [], withFiles = false) => {
         setProcessing(true);
@@ -106,15 +117,19 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             ),
         );
     }
-    if (can.decide)
+    // The addressee is the last step: Approve, Not approved, or Comment & close.
+    if (can.decide) {
         primary.push(
-            button(
-                'decision',
-                <>
-                    <Landmark aria-hidden="true" /> Record decision
-                </>,
-            ),
+            <button key="approve" type="button" className="em-btn em-btn-primary" onClick={() => openDecision('approved')}>
+                <CheckCircle2 aria-hidden="true" /> Approve
+            </button>,
         );
+        primary.push(
+            <button key="not-approve" type="button" className="em-btn" onClick={() => openDecision('not_approved')}>
+                <X aria-hidden="true" /> Not approved
+            </button>,
+        );
+    }
     if (can.minister_decision) primary.push(button('minister-decision', 'Record the Minister’s decision'));
     if (can.acknowledge)
         primary.push(
@@ -147,13 +162,13 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     if (can.endorse)
         primary.push(
             <button key="endorse" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('endorse')}>
-                <Forward aria-hidden="true" /> Forward / endorse
+                <Forward aria-hidden="true" /> Comment &amp; forward
             </button>,
         );
     if (can.return)
         primary.push(
             <button key="return" type="button" className="em-btn" onClick={() => setDialog('return')}>
-                <RotateCcw aria-hidden="true" /> Return for revision
+                <RotateCcw aria-hidden="true" /> Return
             </button>,
         );
     if (can.minute)
@@ -168,12 +183,13 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                 <Forward aria-hidden="true" /> Forward
             </button>,
         );
+    const circular = memo.type.value === 'circular';
     if (can.close)
         primary.push(
             button(
                 'close',
                 <>
-                    <Archive aria-hidden="true" /> Close memo
+                    <Archive aria-hidden="true" /> {circular ? 'Close memo' : 'Comment & close'}
                 </>,
                 false,
             ),
@@ -198,6 +214,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const more: { label: string; run: () => void; danger?: boolean }[] = [];
     if (can.dispatch && can.edit) more.push({ label: memo.status.value === 'returned' ? 'Resubmit' : 'Submit memo', run: () => setDialog('sign') });
     if (can.return_to_drafter) more.push({ label: 'Return to drafter', run: () => setDialog('return-to-drafter') });
+    if (can.decide) more.push({ label: 'Other decision (with conditions, deferred)', run: () => openDecision(undefined) });
     if (can.print) more.push({ label: 'Print', run: () => window.open(route('ememo.print', memo.uuid), '_blank', 'noopener') });
     if (can.print)
         more.push({ label: 'Download PDF', run: () => window.open(`${route('ememo.print', memo.uuid)}?format=pdf`, '_blank', 'noopener') });
@@ -253,6 +270,14 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     {errors.memo}
                 </div>
             )}
+            {(needsSpecimen || errors.signature) && (
+                <div className="em-note em-note-bad" role="alert">
+                    {errors.signature ?? 'Upload your specimen signature before you act on this memo. It is added to your minute automatically.'}{' '}
+                    <a className="em-link" href={memo.specimen.upload_url}>
+                        Upload my signature
+                    </a>
+                </div>
+            )}
             {memo.gateway && (
                 <div className="em-note">
                     Waiting at the {memo.gateway.unit ?? 'gateway'}
@@ -299,6 +324,8 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                 )}
             </div>
 
+            {memo.date && <StatusTracker tracker={memo.tracker} />}
+
             <div className="em-memo-layout">
                 <article className="em-paper" aria-label="Memo">
                     {memo.confidential && (
@@ -313,73 +340,49 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                             {memo.closed_at}
                         </div>
                     )}
-                    <header className="em-letterhead">
-                        <img src="/images/moes-crest.jpg" alt="Coat of arms of the Republic of Uganda" />
-                        <p className="em-country">The Republic of Uganda</p>
-                        <p className="em-ministry">{memo.letterhead.line_1}</p>
-                        {memo.letterhead.line_2 && <p>{memo.letterhead.line_2}</p>}
-                        {memo.letterhead.address && <p className="em-address">{memo.letterhead.address}</p>}
+                    {/* One standard header on screen, in print and in the PDF: crest and ministry on one line. */}
+                    <header className="em-memohead">
+                        <img src="/images/moes-crest.jpg" alt="Ministry of Education and Sports logo" />
+                        <span>Ministry of Education and Sports</span>
                     </header>
-                    <div className="em-flag" aria-hidden="true">
-                        <i />
-                        <i />
-                        <i />
-                    </div>
+                    <hr className="em-memorule" />
                     <p className="em-mtype">{memo.type.heading}</p>
-                    <dl className="em-hdr">
+                    <dl className="em-fields">
                         <dt>TO:</dt>
                         <dd>{memo.address.to.join('; ') || '—'}</dd>
-                        {memo.address.thru.length > 0 && (
-                            <>
-                                <dt>THRU:</dt>
-                                <dd>
-                                    <ol className="em-thru">
-                                        {memo.address.thru.map((office, index) => (
-                                            <li key={`${index}-${office}`}>{office}</li>
-                                        ))}
-                                    </ol>
-                                </dd>
-                            </>
-                        )}
-                        {memo.address.cc.length > 0 && (
-                            <>
-                                <dt>CC:</dt>
-                                <dd>{memo.address.cc.join('; ')}</dd>
-                            </>
-                        )}
+                        {memo.address.thru.map((office, index) => (
+                            <FieldRow key={`thru-${index}`} label={index === 0 ? 'THRU:' : ''} value={office} />
+                        ))}
+                        {memo.address.cc.length > 0 && <FieldRow label="CC:" value={memo.address.cc.join('; ')} />}
                         <dt>FROM:</dt>
-                        <dd>{memo.address.from ?? '—'}</dd>
+                        <dd className="em-from">
+                            <span>{memo.address.from ?? '—'}</span>
+                            {memo.signature ? (
+                                <>
+                                    {memo.signature.image_url && (
+                                        <img src={memo.signature.image_url} alt={`Signature of ${memo.signature.signed_by ?? 'the originator'}`} />
+                                    )}
+                                    <small>
+                                        {memo.signature.mode === 'for' ? `${memo.signature.statement} · ` : 'Signed '}
+                                        {memo.signature.signed_at}
+                                    </small>
+                                </>
+                            ) : (
+                                <small>Signature and date added on submission</small>
+                            )}
+                        </dd>
                         <dt>DATE:</dt>
                         <dd>{memo.date ?? DRAFT_ISSUE}</dd>
                         <dt>REF:</dt>
                         <dd className="em-ref">{memo.reference ?? DRAFT_ISSUE}</dd>
                         {memo.revision && (
-                            <>
-                                <dt>REVISION:</dt>
-                                <dd>
-                                    Version {memo.revision.version}, resubmitted {memo.revision.date}
-                                </dd>
-                            </>
+                            <FieldRow label="REVISION:" value={`Version ${memo.revision.version}, resubmitted ${memo.revision.date}`} />
                         )}
+                        <dt>SUBJECT:</dt>
+                        <dd className="em-subject-field">{memo.subject || '(No subject yet)'}</dd>
                     </dl>
-                    <h2 className="em-subjline">{memo.subject || '(No subject yet)'}</h2>
                     {/* body_html is cleaned on the server (allow-listed formatting tags only). */}
                     <div className="em-body" dangerouslySetInnerHTML={{ __html: memo.body_html }} />
-                    <div className="em-sig">
-                        {memo.signature ? (
-                            <>
-                                {memo.signature.image_url && (
-                                    <img src={memo.signature.image_url} alt={`Signature of ${memo.signature.signed_by ?? 'the signatory'}`} />
-                                )}
-                                <strong>{memo.signature.office}</strong>
-                                <span>
-                                    {memo.signature.statement} · {memo.signature.signed_at}
-                                </span>
-                            </>
-                        ) : (
-                            <span className="em-pill">Signature applied on dispatch</span>
-                        )}
-                    </div>
                     {memo.attachments.length > 0 && (
                         <ul className="em-attachments-list" aria-label="Attachments">
                             {memo.attachments.map((attachment) => (
@@ -394,6 +397,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                             ))}
                         </ul>
                     )}
+                    {memo.date && <MinutesSection memo={memo} />}
                 </article>
 
                 <aside className="em-card em-side-panel">
@@ -551,27 +555,27 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             )}
             {dialog === 'endorse' && (
                 <TextDialog
-                    title="Forward / endorse"
-                    description="The memo moves to the next officer in the chain, or to the addressee. Your minute is recorded in the audit trail."
-                    label="Minute or comment (optional)"
-                    submitLabel="Forward"
-                    optional
+                    title="Comment & forward"
+                    description={`Your minute is written on the memo with your signature and the date, and the memo goes on to ${nextStop(memo)}. It cannot be edited afterwards.`}
+                    label="Your minute"
+                    submitLabel="Sign and forward"
+                    phrases={memo.phrases}
+                    footer={<SignaturePreview specimen={memo.specimen} error={errors.signature} />}
+                    blocked={!memo.specimen.on_file}
                     processing={processing}
                     error={errors.note}
                     onCancel={() => setDialog(null)}
-                    onSubmit={(note) => post(route('ememo.actions.endorse', memo.uuid), { note }, ['note'])}
+                    onSubmit={(note) => post(route('ememo.actions.endorse', memo.uuid), { note }, ['note', 'signature'])}
                 />
             )}
-            {dialog === 'return' && (
-                <TextDialog
-                    title="Return for revision"
-                    description="The memo goes straight back to the originator, who revises and resubmits it. It keeps its date and reference."
-                    label="Reason (for example: revise, more information required)"
-                    submitLabel="Return memo"
+            {dialog === 'return' && memo.return_targets && (
+                <ReturnDialog
+                    targets={memo.return_targets}
+                    specimen={memo.specimen}
                     processing={processing}
-                    error={errors.reason}
+                    errors={errors}
                     onCancel={() => setDialog(null)}
-                    onSubmit={(reason) => post(route('ememo.actions.return', memo.uuid), { reason }, ['reason'])}
+                    onSubmit={(data) => post(route('ememo.actions.return', memo.uuid), data, ['reason', 'to', 'signature'])}
                 />
             )}
             {dialog === 'return-to-drafter' && (
@@ -640,12 +644,13 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                 <DecisionDialog
                     memo={memo}
                     minister={dialog === 'minister-decision'}
+                    initialOutcome={dialog === 'decision' ? decisionOutcome : undefined}
                     processing={processing}
                     errors={errors}
                     onCancel={() => setDialog(null)}
                     onSubmit={(data) =>
                         dialog === 'decision'
-                            ? post(route('ememo.actions.decision', memo.uuid), data as RequestPayload, ['outcome', 'note'])
+                            ? post(route('ememo.actions.decision', memo.uuid), data as RequestPayload, ['outcome', 'note', 'signature'])
                             : post(
                                   route('ememo.actions.minister-decision', memo.uuid),
                                   data as RequestPayload,
@@ -724,15 +729,22 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     </Modal>
                 ) : (
                     <TextDialog
-                        title="Close memo"
-                        description="Every clock on the memo stops and the thread becomes read-only. The closing office can reopen it within the reopen window."
-                        label="Closing note (optional)"
-                        submitLabel="Close memo"
-                        optional
+                        title={circular ? 'Close memo' : 'Comment & close'}
+                        description={
+                            circular
+                                ? 'Every clock on the memo stops and the thread becomes read-only. The closing office can reopen it within the reopen window.'
+                                : 'Your closing minute is written on the memo with your signature and the date. Every clock stops and the thread becomes read-only. You can reopen it within the reopen window.'
+                        }
+                        label={circular ? 'Closing note (optional)' : 'Your closing minute'}
+                        submitLabel={circular ? 'Close memo' : 'Sign and close'}
+                        optional={circular}
+                        phrases={circular ? undefined : memo.phrases}
+                        footer={circular ? undefined : <SignaturePreview specimen={memo.specimen} error={errors.signature} />}
+                        blocked={!circular && !memo.specimen.on_file}
                         processing={processing}
                         error={errors.note}
                         onCancel={() => setDialog(null)}
-                        onSubmit={(note) => post(route('ememo.actions.close', memo.uuid), { note })}
+                        onSubmit={(note) => post(route('ememo.actions.close', memo.uuid), { note }, ['note', 'signature'])}
                     />
                 ))}
             {dialog === 'reopen' && (
@@ -759,10 +771,11 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             )}
             {dialog === 'forward' && (
                 <ForwardDialog
+                    specimen={memo.specimen}
                     processing={processing}
                     errors={errors}
                     onCancel={() => setDialog(null)}
-                    onSubmit={(data) => post(route('ememo.actions.forward', memo.uuid), data, ['position_id', 'note'])}
+                    onSubmit={(data) => post(route('ememo.actions.forward', memo.uuid), data, ['position_id', 'note', 'signature'])}
                 />
             )}
         </EMemoLayout>
@@ -901,6 +914,9 @@ function TextDialog({
     submitLabel,
     optional,
     danger,
+    phrases,
+    footer,
+    blocked,
     processing,
     error,
     onCancel,
@@ -912,6 +928,11 @@ function TextDialog({
     submitLabel: string;
     optional?: boolean;
     danger?: boolean;
+    /** Standard minute phrases: a click fills the text, which can then be edited. */
+    phrases?: string[];
+    footer?: ReactNode;
+    /** The action cannot be taken yet (no specimen signature on file). */
+    blocked?: boolean;
     processing: boolean;
     error?: string;
     onCancel: () => void;
@@ -942,7 +963,7 @@ function TextDialog({
                         type="submit"
                         form="em-text-dialog"
                         className={`em-btn ${danger ? 'em-btn-danger' : 'em-btn-primary'}`}
-                        disabled={processing}
+                        disabled={processing || blocked}
                     >
                         {submitLabel}
                     </button>
@@ -954,6 +975,15 @@ function TextDialog({
                     <label htmlFor="em-text-dialog-input">
                         {label} {!optional && <span className="em-req">*</span>}
                     </label>
+                    {phrases && phrases.length > 0 && (
+                        <div className="em-phrases" aria-label="Standard minutes">
+                            {phrases.map((phrase) => (
+                                <button key={phrase} type="button" onClick={() => setText(phrase)}>
+                                    {phrase}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     <textarea
                         id="em-text-dialog-input"
                         rows={3}
@@ -968,17 +998,212 @@ function TextDialog({
                         {shown}
                     </span>
                 </div>
+                {footer}
+            </form>
+        </Modal>
+    );
+}
+
+/** Where a Comment & forward sends the memo next, in words. */
+function nextStop(memo: MemoDetail): string {
+    const current = memo.route.findIndex((stop) => stop.state === 'current' && stop.role === 'Thru');
+    const next = memo.route.slice(current + 1).find((stop) => stop.state !== 'skipped' && stop.role !== 'Forwarded');
+    return next?.label ?? 'the addressee';
+}
+
+function FieldRow({ label, value }: { label: string; value: string }) {
+    return (
+        <>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+        </>
+    );
+}
+
+/** ITO ✔ → SITO ✔ → PITO (with it now) → C/LEIT, with who holds it and for how long. */
+function StatusTracker({ tracker }: { tracker: MemoTracker }) {
+    return (
+        <section className="em-tracker" aria-label="Where this memo is">
+            <ol>
+                {tracker.steps.map((step, index) => (
+                    <li key={`${step.role}-${step.label}-${index}`}>
+                        {index > 0 && <ChevronRight className="em-track-arrow" aria-hidden="true" />}
+                        <span className={cn('em-track-step', `em-track-${step.state}`)}>
+                            {step.state === 'done' && <Check aria-hidden="true" />}
+                            {step.label}
+                            <span className="em-sr">
+                                {' '}
+                                ({step.role}, {trackState(step.state)})
+                            </span>
+                            {step.state === 'current' && <span aria-hidden="true"> · now</span>}
+                            {step.state === 'returned' && <span aria-hidden="true"> · returned</span>}
+                        </span>
+                    </li>
+                ))}
+            </ol>
+            {tracker.holder && (
+                <p>
+                    With <strong>{tracker.holder.label}</strong>
+                    {tracker.holder.for && (
+                        <>
+                            {' '}
+                            for <strong>{tracker.holder.for}</strong>
+                        </>
+                    )}
+                    {tracker.holder.since && <> · since {tracker.holder.since}</>}
+                </p>
+            )}
+        </section>
+    );
+}
+
+function trackState(state: string): string {
+    return ({ done: 'done', current: 'has it now', pending: 'waiting', returned: 'returned' } as Record<string, string>)[state] ?? state;
+}
+
+/**
+ * Minutes / endorsements on the memo: each officer's name and post, minute,
+ * specimen signature, date and time, and the action, oldest first, the way
+ * minutes run down a paper memo. Entries are never edited.
+ */
+function MinutesSection({ memo }: { memo: MemoDetail }) {
+    return (
+        <section className="em-minutes" aria-labelledby="em-minutes-title">
+            <h3 id="em-minutes-title">Minutes / Endorsements</h3>
+            <p>Each officer’s minute is signed and dated when they act. Minutes cannot be edited or deleted.</p>
+            {memo.endorsements.length === 0 ? (
+                <p className="em-muted">No minutes yet. The first officer in the chain adds theirs when they act.</p>
+            ) : (
+                <ol>
+                    {memo.endorsements.map((entry) => (
+                        <li key={entry.id} className={cn('em-minute', `em-minute-${entry.action.tone}`)}>
+                            <div>
+                                <div className="em-minute-head">
+                                    <strong>
+                                        {entry.title} – {entry.name}
+                                    </strong>
+                                    <span className={cn('em-tag', entry.action.tone !== 'neutral' && `em-tag-${entry.action.tone}`)}>
+                                        {entry.action.label}
+                                        {entry.target ? ` to ${entry.target}` : ''}
+                                    </span>
+                                    {entry.version > 1 && <span className="em-muted">Version {entry.version}</span>}
+                                </div>
+                                {entry.comment && <p className="em-minute-text">{entry.comment}</p>}
+                            </div>
+                            <div className="em-minute-sign">
+                                {entry.signature_url ? (
+                                    <img src={entry.signature_url} alt={`Signature of ${entry.name}`} />
+                                ) : (
+                                    <span className="em-minute-nosig">No signature on file</span>
+                                )}
+                                <time>{entry.when}</time>
+                            </div>
+                        </li>
+                    ))}
+                </ol>
+            )}
+        </section>
+    );
+}
+
+/** Return with a comment: to the officer before you in the chain, or straight to the originator. */
+function ReturnDialog({
+    targets,
+    specimen,
+    processing,
+    errors,
+    onCancel,
+    onSubmit,
+}: {
+    targets: { previous: string | null; originator: string };
+    specimen: MemoDetail['specimen'];
+    processing: boolean;
+    errors: Record<string, string>;
+    onCancel: () => void;
+    onSubmit: (data: { to: 'previous' | 'originator'; reason: string }) => void;
+}) {
+    const [to, setTo] = useState<'previous' | 'originator'>(targets.previous ? 'previous' : 'originator');
+    const [reason, setReason] = useState('');
+    const [touched, setTouched] = useState(false);
+    const missing = reason.trim() === '';
+    const shown = errors.reason ?? (touched && missing ? 'Say why you are returning it.' : '');
+
+    return (
+        <Modal
+            title="Return"
+            description="Your comment is written on the memo as a signed, dated minute, and the memo goes back. It cannot be edited afterwards."
+            onClose={onCancel}
+            footer={
+                <>
+                    <button type="button" className="em-btn" onClick={onCancel}>
+                        Cancel
+                    </button>
+                    <button type="submit" form="em-return-form" className="em-btn em-btn-primary" disabled={processing || !specimen.on_file}>
+                        Sign and return
+                    </button>
+                </>
+            }
+        >
+            <form
+                id="em-return-form"
+                className="ememo em-dialog-form"
+                noValidate
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    setTouched(true);
+                    if (!missing) onSubmit({ to, reason: reason.trim() });
+                }}
+            >
+                <fieldset className="em-radio-list">
+                    <legend>Return to</legend>
+                    {targets.previous && (
+                        <label>
+                            <input type="radio" name="em-return-to" checked={to === 'previous'} onChange={() => setTo('previous')} />
+                            {targets.previous} (the previous officer), who can forward it again or return it further
+                        </label>
+                    )}
+                    <label>
+                        <input type="radio" name="em-return-to" checked={to === 'originator'} onChange={() => setTo('originator')} />
+                        {targets.originator} (the originator), to revise and resubmit with the same date and reference
+                    </label>
+                    {errors.to && (
+                        <span className="em-error" role="alert">
+                            {errors.to}
+                        </span>
+                    )}
+                </fieldset>
+                <div className="em-field">
+                    <label htmlFor="em-return-reason">
+                        Comment explaining why <span className="em-req">*</span>
+                    </label>
+                    <textarea
+                        id="em-return-reason"
+                        rows={3}
+                        maxLength={1000}
+                        value={reason}
+                        autoFocus
+                        aria-invalid={shown ? true : undefined}
+                        aria-describedby="em-return-reason-error"
+                        onChange={(event) => setReason(event.target.value)}
+                    />
+                    <span className="em-error" id="em-return-reason-error" role={shown ? 'alert' : undefined}>
+                        {shown}
+                    </span>
+                </div>
+                <SignaturePreview specimen={specimen} error={errors.signature} />
             </form>
         </Modal>
     );
 }
 
 function ForwardDialog({
+    specimen,
     processing,
     errors,
     onCancel,
     onSubmit,
 }: {
+    specimen: MemoDetail['specimen'];
     processing: boolean;
     errors: Record<string, string>;
     onCancel: () => void;
@@ -1033,6 +1258,7 @@ function ForwardDialog({
                     <label htmlFor="em-forward-note">Note (optional)</label>
                     <textarea id="em-forward-note" rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
                 </div>
+                <SignaturePreview specimen={specimen} error={errors.signature} />
             </form>
         </Modal>
     );

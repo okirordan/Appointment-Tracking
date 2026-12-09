@@ -84,6 +84,11 @@ export interface MemoDetail {
     } | null;
     attachments: MemoAttachmentItem[];
     route: RouteStop[];
+    tracker: MemoTracker;
+    endorsements: MemoEndorsementItem[];
+    specimen: { on_file: boolean; image_url: string | null; upload_url: string };
+    return_targets: { previous: string | null; originator: string } | null;
+    phrases: string[];
     clocks: { office: string; kind: string; due: string | null; state: string; tag: Labelled<TagValue> }[];
     history: {
         sequence: number;
@@ -136,6 +141,26 @@ export interface MemoDetail {
     flagged_urgent: boolean;
     close_blockers: string[];
     closing_note: string | null;
+}
+
+export interface MemoTracker {
+    steps: { label: string; role: string; state: string }[];
+    holder: { label: string; since: string | null; for: string | null } | null;
+}
+
+/** One signed, dated minute on the memo. Append-only: never edited after it is written. */
+export interface MemoEndorsementItem {
+    id: number;
+    sequence: number;
+    title: string;
+    name: string;
+    role: string;
+    action: { value: string; label: string; tone: 'good' | 'bad' | 'warn' | 'neutral' };
+    target: string | null;
+    comment: string | null;
+    when: string | null;
+    version: number;
+    signature_url: string | null;
 }
 
 export interface MemoDecisionItem {

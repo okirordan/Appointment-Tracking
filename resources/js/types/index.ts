@@ -68,6 +68,8 @@ export interface SharedData {
     acting?: { principal_id: number; principal_name: string; principal_title: string; delegate_name: string } | null;
     /** Principals the signed-in officer may record actions for. */
     actingPrincipals?: Array<{ id: number; name: string; title: string }>;
+    /** e-Memo is switched on: the profile menu links to My signature. */
+    ememoEnabled?: boolean;
     /** Basic-mode features available to the signed-in person. */
     basicFeatures?: {
         mail: boolean;

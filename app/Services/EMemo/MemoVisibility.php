@@ -17,7 +17,8 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * - Drafts are private to their drafter (and principal), and to the
  *   signatory office while under review.
  * - Dispatched memos are visible to their parties' offices and named
- *   officers, the originating and signing offices, gateway handlers whose
+ *   officers once the memo has reached them (a Thru officer waits for the
+ *   one before; the addressee waits for the last Thru officer), the originating and signing offices, gateway handlers whose
  *   gateway the memo passed through (and submissions that go through that
  *   gateway's principal, FR-6.5), supervisors an overdue step was escalated
  *   to (BR-14), and Records.
@@ -83,11 +84,13 @@ class MemoVisibility
                         ->orWhereIn('memos.signatory_position_id', $positions)
                         ->orWhere('memos.signed_by_user_id', $userId)
                         ->orWhere('memos.signed_for_user_id', $userId)
+                        // Sequential routing: an office further down the chain sees the memo only once it reaches them.
                         ->orWhereExists(fn (QueryBuilder $parties) => $parties
                             ->selectRaw('1')
                             ->from('memo_parties')
                             ->whereColumn('memo_parties.memo_id', 'memos.id')
                             ->whereIn('memo_parties.role', $roles)
+                            ->whereNotNull('memo_parties.reached_at')
                             ->where(fn (QueryBuilder $who) => $who
                                 ->whereIn('memo_parties.position_id', $positions)
                                 ->orWhere('memo_parties.user_id', $userId)));

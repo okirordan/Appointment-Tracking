@@ -1,0 +1,280 @@
+<?php
+
+namespace Tests\Feature\EMemo;
+
+use App\Enums\EMemo\MemoEndorsementAction;
+use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoPartyState;
+use App\Enums\EMemo\MemoStatus;
+use App\Exceptions\ImmutableRecordException;
+use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoEndorsement;
+use App\Models\EMemo\MemoSignature;
+use App\Models\Position;
+use App\Models\User;
+use App\Services\EMemo\MemoOfficeDirectory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\Feature\EMemo\Concerns\UsesEMemoOffices;
+use Tests\TestCase;
+
+/**
+ * Sequential routing and the minute trail, as on a paper memo: the memo goes
+ * From → Thru 1 → Thru 2 → … → To one officer at a time; only the current
+ * holder sees and acts on it; each officer's minute is signed with their
+ * specimen, dated and printed on the memo, and can never be changed.
+ */
+class MemoMinutesTest extends TestCase
+{
+    use RefreshDatabase;
+    use UsesEMemoOffices;
+
+    private Position $sito;
+
+    private User $sitoUser;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->offices();
+        $this->sito = $this->position($this->leit, 'Senior IT Officer', 50);
+        $this->sitoUser = $this->holder($this->sito);
+    }
+
+    /** ITO → Thru SITO → Thru PITO → Thru AC/ICT → To C/LEIT. */
+    private function send(array $thru, array $overrides = []): Memo
+    {
+        return $this->sendAs($this->itoUser, $this->ito, [$this->cLeit], ['thru' => array_map(fn (Position $p) => $p->id, $thru), ...$overrides]);
+    }
+
+    private function forward(User $user, Memo $memo, string $minute = 'Recommended for your consideration.'): void
+    {
+        $this->actingAs($user)->post(route('ememo.actions.endorse', $memo), ['note' => $minute])->assertSessionHasNoErrors();
+    }
+
+    private function current(Memo $memo): ?int
+    {
+        return $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Current->value)->value('position_id');
+    }
+
+    private function label(Position $position): string
+    {
+        return app(MemoOfficeDirectory::class)->label($position);
+    }
+
+    /** @return array<string, mixed> */
+    private function page(User $user, Memo $memo): array
+    {
+        return $this->actingAs($user)->get(route('ememo.show', $memo))->assertOk()->viewData('page')['props']['memo'];
+    }
+
+    public function test_an_officer_further_down_the_chain_cannot_see_the_memo_until_it_reaches_them(): void
+    {
+        $memo = $this->send([$this->sito, $this->pito, $this->acIct]);
+
+        // With SITO: PITO, AC/ICT and the Commissioner cannot open it or find it in a folder.
+        $this->actingAs($this->pitoUser)->get(route('ememo.show', $memo))->assertForbidden();
+        $this->actingAs($this->ac)->get(route('ememo.show', $memo))->assertForbidden();
+        $this->actingAs($this->commissioner)->get(route('ememo.show', $memo))->assertForbidden();
+        foreach (['inbox', 'thru', 'pending'] as $folder) {
+            $this->actingAs($this->pitoUser)->get(route('ememo.folders.show', $folder))->assertOk()->assertDontSee($memo->uuid);
+        }
+        $this->actingAs($this->sitoUser)->get(route('ememo.show', $memo))->assertOk();
+
+        // SITO forwards: now PITO sees it; AC/ICT and the Commissioner still do not.
+        $this->forward($this->sitoUser, $memo);
+        $this->assertSame($this->pito->id, $this->current($memo->refresh()));
+        $this->actingAs($this->pitoUser)->get(route('ememo.show', $memo))->assertOk();
+        $this->actingAs($this->pitoUser)->get(route('ememo.folders.show', 'thru'))->assertSee($memo->uuid);
+        $this->assertFalse($this->ac->can('view', $memo->refresh()));
+        $this->assertFalse($this->commissioner->can('view', $memo));
+        // Only the current holder may act.
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Again.'])->assertForbidden();
+
+        $this->forward($this->pitoUser, $memo);
+        $this->assertFalse($this->commissioner->can('view', $memo->refresh()));
+        $this->forward($this->ac, $memo);
+        $this->assertTrue($this->commissioner->can('view', $memo->refresh()));
+        $this->assertSame(MemoStatus::WithHolder, $memo->status);
+    }
+
+    public function test_each_forward_adds_a_signed_dated_minute_that_cannot_be_changed(): void
+    {
+        $memo = $this->send([$this->sito, $this->pito]);
+        $this->travel(2)->hours();
+        $this->forward($this->sitoUser, $memo, 'Supported. The units are within the approved budget.');
+
+        $entry = MemoEndorsement::query()->where('memo_id', $memo->id)->sole();
+        $this->assertSame(MemoEndorsementAction::Forwarded, $entry->action);
+        $this->assertSame($this->label($this->sito), $entry->officer_title);
+        $this->assertSame($this->sitoUser->full_name, $entry->officer_name);
+        $this->assertSame('Supported. The units are within the approved budget.', $entry->comment);
+        $this->assertSame($this->label($this->pito), $entry->target_label);
+        $this->assertSame(MemoSignature::query()->where('user_id', $this->sitoUser->id)->value('id'), $entry->signature_id);
+        $this->assertTrue($entry->created_at->equalTo(now()));
+
+        // The minute is permanent: no edit, no delete, not even in bulk.
+        try {
+            $entry->update(['comment' => 'Changed']);
+            $this->fail('A minute must not be editable.');
+        } catch (ImmutableRecordException) {
+        }
+        try {
+            $entry->delete();
+            $this->fail('A minute must not be deletable.');
+        } catch (ImmutableRecordException) {
+        }
+        $this->expectException(ImmutableRecordException::class);
+        MemoEndorsement::query()->where('memo_id', $memo->id)->update(['comment' => 'Changed']);
+    }
+
+    public function test_minutes_are_shown_oldest_first_with_the_tracker_and_holder(): void
+    {
+        $memo = $this->send([$this->sito, $this->pito]);
+        $this->forward($this->sitoUser, $memo, 'First minute.');
+        $this->travel(3)->hours();
+        $page = $this->page($this->pitoUser, $memo);
+
+        $this->assertSame(['First minute.'], array_column($page['endorsements'], 'comment'));
+        $this->assertSame('Forwarded', $page['endorsements'][0]['action']['label']);
+        $this->assertNotNull($page['endorsements'][0]['signature_url']);
+        $this->assertSame(
+            [[$this->label($this->ito), 'done'], [$this->label($this->sito), 'done'], [$this->label($this->pito), 'current'], [$this->label($this->cLeit), 'pending']],
+            array_map(fn (array $step) => [$step['label'], $step['state']], $page['tracker']['steps']),
+        );
+        $this->assertSame($this->label($this->pito), $page['tracker']['holder']['label']);
+        $this->assertSame('3 hours', $page['tracker']['holder']['for']);
+        $this->assertTrue($page['specimen']['on_file']);
+        $this->assertSame(['previous' => $this->label($this->sito), 'originator' => $this->label($this->ito)], $page['return_targets']);
+    }
+
+    public function test_return_to_the_previous_officer_is_recorded_and_the_memo_climbs_again(): void
+    {
+        $memo = $this->send([$this->sito, $this->pito, $this->acIct]);
+        $this->forward($this->sitoUser, $memo);
+
+        $this->actingAs($this->pitoUser)->post(route('ememo.actions.return', $memo), ['to' => 'previous', 'reason' => ''])->assertSessionHasErrors('reason');
+        $this->actingAs($this->pitoUser)->post(route('ememo.actions.return', $memo), ['to' => 'previous', 'reason' => 'Attach the quotations first.'])
+            ->assertSessionHasNoErrors();
+
+        $memo->refresh();
+        $this->assertSame(MemoStatus::AtThru, $memo->status);
+        $this->assertSame($this->sito->id, $this->current($memo));
+        $this->assertSame(MemoPartyState::Pending, $memo->parties()->where('position_id', $this->pito->id)->sole()->state);
+        $returned = MemoEndorsement::query()->where('memo_id', $memo->id)->orderByDesc('sequence')->first();
+        $this->assertSame(MemoEndorsementAction::Returned, $returned->action);
+        $this->assertSame('Attach the quotations first.', $returned->comment);
+        $this->assertSame($this->label($this->sito), $returned->target_label);
+
+        // SITO forwards again; it goes back up to PITO, and the trail keeps every step.
+        $this->forward($this->sitoUser, $memo, 'Quotations attached.');
+        $this->assertSame($this->pito->id, $this->current($memo->refresh()));
+        $this->assertSame(['forwarded', 'returned', 'forwarded'], $memo->endorsements()->get()->map(fn ($entry) => $entry->action->value)->all());
+    }
+
+    public function test_the_first_officer_has_no_previous_officer_and_returns_to_the_originator(): void
+    {
+        $memo = $this->send([$this->sito]);
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.return', $memo), ['to' => 'previous', 'reason' => 'Revise.'])->assertSessionHasErrors('to');
+
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.return', $memo), ['to' => 'originator', 'reason' => 'Revise the costs.'])->assertSessionHasNoErrors();
+        $this->assertSame(MemoStatus::Returned, $memo->refresh()->status);
+        $entry = $memo->endorsements()->sole();
+        $this->assertSame(MemoEndorsementAction::Returned, $entry->action);
+        $this->assertSame($this->label($this->ito), $entry->target_label);
+    }
+
+    public function test_the_addressee_can_return_it_to_the_last_thru_officer(): void
+    {
+        $memo = $this->send([$this->sito]);
+        $this->forward($this->sitoUser, $memo);
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.return', $memo), ['to' => 'previous', 'reason' => 'Check the specifications.'])
+            ->assertSessionHasNoErrors();
+
+        $memo->refresh();
+        $this->assertSame(MemoStatus::AtThru, $memo->status);
+        $this->assertSame($this->sito->id, $this->current($memo));
+        $this->assertSame(MemoPartyState::Pending, $memo->parties()->where('role', MemoPartyRole::To->value)->sole()->state);
+    }
+
+    public function test_the_addressee_approves_or_comments_and_closes_with_a_signed_minute(): void
+    {
+        $memo = $this->send([$this->sito], ['action_required' => 'for_approval']);
+        $this->forward($this->sitoUser, $memo);
+
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.decision', $memo), ['outcome' => 'approved', 'note' => 'Approved. Proceed.'])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.close', $memo), ['note' => 'Procurement to action.'])->assertSessionHasNoErrors();
+
+        $trail = $memo->endorsements()->get();
+        $this->assertSame(['forwarded', 'approved', 'closed'], $trail->map(fn ($entry) => $entry->action->value)->all());
+        $this->assertSame($this->label($this->cLeit), $trail[1]->officer_title);
+        $this->assertSame('Approved. Proceed.', $trail[1]->comment);
+        $this->assertSame(MemoStatus::Closed, $memo->refresh()->status);
+    }
+
+    public function test_an_officer_without_a_specimen_signature_is_asked_to_upload_one_before_acting(): void
+    {
+        $memo = $this->send([$this->sito, $this->pito]);
+        MemoSignature::query()->where('user_id', $this->sitoUser->id)->update(['active' => false]);
+
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Supported.'])->assertSessionHasErrors('signature');
+        $this->assertSame($this->sito->id, $this->current($memo->refresh()));
+        $this->assertSame(0, $memo->endorsements()->count());
+        $this->assertFalse($this->page($this->sitoUser, $memo)['specimen']['on_file']);
+
+        // The originator also needs one before submitting.
+        MemoSignature::query()->where('user_id', $this->itoUser->id)->update(['active' => false]);
+        $draft = $this->draftAs($this->itoUser, $this->ito, [$this->cLeit]);
+        $this->signAs($this->itoUser, $draft)->assertSessionHasErrors('signature');
+        $this->assertNull($draft->refresh()->reference);
+    }
+
+    public function test_an_officer_uploads_their_specimen_once_and_a_replacement_keeps_old_minutes(): void
+    {
+        Storage::fake(config('ememo.disk'));
+        $this->actingAs($this->sitoUser)->get(route('ememo.my-signature'))->assertOk();
+
+        $this->actingAs($this->sitoUser)->post(route('ememo.my-signature.store'), ['file' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')])
+            ->assertSessionHasErrors('file');
+        $this->actingAs($this->sitoUser)->post(route('ememo.my-signature.store'), ['file' => UploadedFile::fake()->image('signature.png', 400, 120)])
+            ->assertSessionHasNoErrors();
+        $first = MemoSignature::query()->where('user_id', $this->sitoUser->id)->where('active', true)->sole();
+        Storage::disk(config('ememo.disk'))->assertExists($first->path);
+        $this->actingAs($this->sitoUser)->get(route('ememo.my-signature.image'))->assertOk()->assertHeader('Content-Type', 'image/png');
+
+        $memo = $this->send([$this->sito, $this->pito]);
+        $this->forward($this->sitoUser, $memo);
+        $this->actingAs($this->sitoUser)->post(route('ememo.my-signature.store'), ['file' => UploadedFile::fake()->image('new.png', 400, 120)])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, MemoSignature::query()->where('user_id', $this->sitoUser->id)->where('active', true)->count());
+        $entry = $memo->endorsements()->sole();
+        $this->assertSame($first->id, $entry->signature_id, 'An earlier minute keeps the signature it was signed with.');
+
+        // The minute's signature is served only to people who can open the memo.
+        $this->actingAs($this->pitoUser)->get(route('ememo.endorsements.signature', [$memo, $entry]))->assertOk();
+        $this->actingAs($this->hrmHead)->get(route('ememo.endorsements.signature', [$memo, $entry]))->assertForbidden();
+    }
+
+    public function test_the_printed_memo_has_the_one_line_header_routing_fields_and_signed_minutes(): void
+    {
+        $memo = $this->send([$this->sito, $this->pito]);
+        $this->forward($this->sitoUser, $memo, 'Supported for approval.');
+        $this->forward($this->pitoUser, $memo, 'Recommended.');
+
+        $html = $this->actingAs($this->commissioner)->get(route('ememo.print', $memo))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<table class="masthead"[^>]*><tr>\s*<td><img class="crest"[^>]*><\/td>\s*<td class="ministry">Ministry of Education and Sports<\/td>/', $html);
+        $this->assertStringContainsString('<hr class="headrule">', $html);
+        foreach (['TO:', 'THRU:', 'FROM:', 'DATE:', 'REF:', 'SUBJECT:', 'Minutes / Endorsements', 'Supported for approval.', 'Recommended.'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringContainsString($this->label($this->sito).' – '.$this->sitoUser->full_name, $html);
+        $this->assertStringContainsString($memo->reference, $html);
+
+        $pdf = $this->actingAs($this->commissioner)->get(route('ememo.print', $memo).'?format=pdf');
+        $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+}

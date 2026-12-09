@@ -124,6 +124,12 @@ class Memo extends Model
         return $this->hasMany(MemoVersion::class)->orderBy('version');
     }
 
+    /** The minutes officers wrote on the memo, oldest first. */
+    public function endorsements(): HasMany
+    {
+        return $this->hasMany(MemoEndorsement::class)->orderBy('sequence');
+    }
+
     public function history(): HasMany
     {
         return $this->hasMany(MemoHistoryEntry::class)->orderBy('sequence');

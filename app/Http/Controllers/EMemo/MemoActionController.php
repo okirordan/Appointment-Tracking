@@ -41,19 +41,24 @@ class MemoActionController extends Controller
     public function endorse(Request $request, Memo $memo): RedirectResponse
     {
         $this->authorize('endorse', $memo);
-        $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
-        $this->service->endorse($memo, $this->actor($request), $data['note'] ?? null);
+        // Comment & forward: the minute is written, signed and dated on the memo.
+        $data = $request->validate(['note' => ['required', 'string', 'max:1000']], ['note.required' => 'Write your minute before forwarding the memo.']);
+        $this->service->endorse($memo, $this->actor($request), trim($data['note']));
 
-        return redirect()->route('ememo.show', $memo)->with('success', 'Forwarded to the next officer.');
+        return redirect()->route('ememo.show', $memo)->with('success', 'Minuted, signed and forwarded to the next officer.');
     }
 
     public function returnForCorrection(Request $request, Memo $memo): RedirectResponse
     {
         $this->authorize('returnForCorrection', $memo);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], ['reason.required' => 'Give the reason for returning it, for example what to revise or what information is missing.']);
-        $this->service->returnForCorrection($memo, $this->actor($request), $data['reason']);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:1000'],
+            'to' => ['nullable', Rule::in(['originator', 'previous'])],
+        ], ['reason.required' => 'Give the reason for returning it, for example what to revise or what information is missing.']);
+        $to = $data['to'] ?? 'originator';
+        $this->service->returnForCorrection($memo, $this->actor($request), trim($data['reason']), $to);
 
-        return redirect()->route('ememo.show', $memo)->with('success', 'Returned to the originator for revision.');
+        return redirect()->route('ememo.show', $memo)->with('success', $to === 'previous' ? 'Returned to the previous officer with your comment.' : 'Returned to the originator for revision.');
     }
 
     public function forward(Request $request, Memo $memo): RedirectResponse

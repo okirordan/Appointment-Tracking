@@ -326,8 +326,41 @@ export function TaskDialog({ memo, processing, errors, onCancel, onSubmit }: Dia
 }
 
 /** FR-6.1 decision. BR-07 is enforced on the server; the dialog only explains it. */
-export function DecisionDialog({ memo, processing, errors, onCancel, onSubmit, minister }: DialogProps & { minister?: boolean }) {
-    const [outcome, setOutcome] = useState('');
+/**
+ * What goes on the minute: the officer's specimen signature, added
+ * automatically. Without one on file the officer is asked to upload it first.
+ */
+export function SignaturePreview({ specimen, error }: { specimen: MemoDetail['specimen']; error?: string }) {
+    return (
+        <div className="em-sign-preview" role={error ? 'alert' : undefined}>
+            {specimen.on_file && specimen.image_url ? (
+                <>
+                    <img src={specimen.image_url} alt="Your specimen signature" />
+                    <span>Your signature, with today’s date and time, is added to this minute. A minute cannot be edited once submitted.</span>
+                </>
+            ) : (
+                <span>
+                    {error ?? 'You have no specimen signature on file.'}{' '}
+                    <a className="em-link" href={specimen.upload_url}>
+                        Upload my signature
+                    </a>{' '}
+                    before you act on this memo.
+                </span>
+            )}
+        </div>
+    );
+}
+
+export function DecisionDialog({
+    memo,
+    processing,
+    errors,
+    onCancel,
+    onSubmit,
+    minister,
+    initialOutcome,
+}: DialogProps & { minister?: boolean; initialOutcome?: string }) {
+    const [outcome, setOutcome] = useState(initialOutcome ?? '');
     const [note, setNote] = useState('');
     const [decidedBy, setDecidedBy] = useState('Hon. Minister of Education and Sports');
     const [file, setFile] = useState<File | null>(null);
@@ -413,6 +446,7 @@ export function DecisionDialog({ memo, processing, errors, onCancel, onSubmit, m
                         {errors.note ?? (touched && noteMissing ? `${decisionNoteLabel(outcome)} is required for this decision.` : '')}
                     </span>
                 </div>
+                {!minister && <SignaturePreview specimen={memo.specimen} error={errors.signature} />}
                 {minister && (
                     <div className="em-field">
                         <label htmlFor={`${form}-file`}>Signed copy (optional)</label>

@@ -36,6 +36,7 @@ class ShareEMemoRail
                     'work' => [
                         ['key' => 'circulars', 'label' => 'Circulars', 'url' => route('ememo.circulars.index')],
                         ['key' => 'delegation', 'label' => 'Acting & delegation', 'url' => route('ememo.acting.index')],
+                        ['key' => 'signature', 'label' => 'My signature', 'url' => route('ememo.my-signature')],
                     ],
                     'acting' => $acting?->position === null ? null : [
                         'office' => app(MemoOfficeDirectory::class)->label($acting->position),

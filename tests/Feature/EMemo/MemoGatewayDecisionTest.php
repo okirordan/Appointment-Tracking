@@ -224,7 +224,7 @@ class MemoGatewayDecisionTest extends TestCase
         $minister = $this->position($this->ops, 'Hon. Minister of Education and Sports', 1);
         $memo = $this->sendAs($this->commissioner, $this->cLeit, [$minister], ['type' => 'submission', 'action_required' => 'for_approval', 'thru' => [$this->psOffice->id]]);
         $this->assertSame(MemoStatus::AtThru, $memo->status, 'PS/ES is a mandatory Thru stop');
-        $this->actingAs($this->ps)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->ps)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
         $this->assertSame(MemoStatus::ForDecision, $memo->refresh()->status);
 
         $this->actingAs($this->commissioner)->post(route('ememo.actions.minister-decision', $memo), ['outcome' => 'approved', 'decided_by' => 'Hon. Minister'])->assertForbidden();

@@ -3,6 +3,7 @@
 namespace App\Services\EMemo;
 
 use App\Enums\EMemo\MemoClockKind;
+use App\Enums\EMemo\MemoEndorsementAction;
 use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
@@ -29,6 +30,8 @@ class MemoLifecycleService
         private MemoClockService $clocks,
         private MemoHistory $history,
         private EMemoSettings $settings,
+        private MemoSpecimenService $specimens,
+        private MemoEndorsementService $endorsements,
     ) {}
 
     /**
@@ -93,6 +96,11 @@ class MemoLifecycleService
             if ($blockers !== []) {
                 throw ValidationException::withMessages(['memo' => implode(' ', $blockers)]);
             }
+            // Comment & close: the holder's closing minute is signed on the memo (not the circular's sender).
+            $minutes = $party->role !== MemoPartyRole::From;
+            if ($minutes) {
+                $this->specimens->require($actor->realUser());
+            }
 
             $memo->forceFill([
                 'status' => MemoStatus::Closed,
@@ -108,6 +116,9 @@ class MemoLifecycleService
             $position = $party->position;
             $this->history->record($memo, MemoEventType::Closed, $actor->user, array_filter(['note' => $note]), $position,
                 $position !== null && $actor->isActingIn($position->id) ? $position : null);
+            if ($minutes) {
+                $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::Closed, $note);
+            }
 
             return $memo;
         });

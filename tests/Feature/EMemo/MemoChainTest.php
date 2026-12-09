@@ -81,9 +81,9 @@ class MemoChainTest extends TestCase
 
         $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Recommended.'])->assertSessionHasNoErrors();
         $this->assertSame($this->pito->id, $this->current($memo->refresh()));
-        $this->actingAs($this->pitoUser)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->pitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
         $this->assertSame($this->acIct->id, $this->current($memo->refresh()));
-        $this->actingAs($this->ac)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->ac)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
         $this->assertSame(MemoStatus::WithHolder, $memo->refresh()->status);
         $this->assertSame(MemoPartyState::Current, $memo->parties()->where('role', MemoPartyRole::To->value)->firstOrFail()->state);
 
@@ -105,7 +105,7 @@ class MemoChainTest extends TestCase
 
         // SITO → Assistant Commissioner, leaving PITO out.
         $memo = $this->send([$this->sito, $this->acIct]);
-        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
         $this->assertSame($this->acIct->id, $this->current($memo->refresh()));
         $this->assertFalse($this->pitoUser->can('view', $memo), 'An officer not named in the chain does not see the memo.');
     }
@@ -130,7 +130,7 @@ class MemoChainTest extends TestCase
     {
         $memo = $this->send([$this->sito, $this->pito, $this->acIct]);
         $reference = $memo->reference;
-        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
 
         // PITO returns it: a reason is required, and it goes straight to the originator.
         $this->actingAs($this->pitoUser)->post(route('ememo.actions.return', $memo), ['reason' => ''])->assertSessionHasErrors('reason');
@@ -173,7 +173,7 @@ class MemoChainTest extends TestCase
     public function test_the_addressee_can_return_it_and_the_resubmission_goes_straight_back_to_them(): void
     {
         $memo = $this->send([$this->sito]);
-        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
         $this->actingAs($this->commissioner)->post(route('ememo.actions.return', $memo), ['reason' => 'Revise the budget lines.'])->assertSessionHasNoErrors();
         $this->assertSame(MemoStatus::Returned, $memo->refresh()->status);
 
@@ -187,7 +187,7 @@ class MemoChainTest extends TestCase
     {
         app(EMemoSettings::class)->set('ememo.routing.resume_at_returner', false);
         $memo = $this->send([$this->sito, $this->pito]);
-        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo))->assertSessionHasNoErrors();
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for your consideration.'])->assertSessionHasNoErrors();
         $this->actingAs($this->pitoUser)->post(route('ememo.actions.return', $memo), ['reason' => 'Revise.'])->assertSessionHasNoErrors();
 
         $this->signAs($this->itoUser, $memo->refresh())->assertSessionHasNoErrors();

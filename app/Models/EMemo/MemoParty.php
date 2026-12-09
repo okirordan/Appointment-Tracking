@@ -20,7 +20,27 @@ class MemoParty extends Model
         'sequence' => 'integer',
         'first_opened_at' => 'datetime',
         'acknowledged_at' => 'datetime',
+        'reached_at' => 'datetime',
+        'current_since' => 'datetime',
     ];
+
+    /**
+     * The memo reaches an office when it first becomes the holder (or is
+     * done, for the originator). Until then the office cannot open it:
+     * a Thru officer further down the chain waits for the one before.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (MemoParty $party) {
+            $state = $party->state instanceof MemoPartyState ? $party->state : MemoPartyState::tryFrom((string) $party->state);
+            if (in_array($state, [MemoPartyState::Current, MemoPartyState::Done], true) && $party->reached_at === null) {
+                $party->reached_at = now();
+            }
+            if ($state === MemoPartyState::Current && (! $party->exists || $party->isDirty('state') || $party->current_since === null)) {
+                $party->current_since = now();
+            }
+        });
+    }
 
     public function memo(): BelongsTo
     {
