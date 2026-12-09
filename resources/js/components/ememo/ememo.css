@@ -187,6 +187,14 @@
     background: var(--err-soft);
     border-color: var(--err);
 }
+.em-note-good {
+    background: var(--succ-soft);
+    border-color: var(--succ);
+}
+.em-decision-note {
+    margin: 6px 0 0;
+    white-space: pre-wrap;
+}
 
 /* Forms */
 .em-compose {

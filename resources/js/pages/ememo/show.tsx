@@ -1,7 +1,7 @@
 import Modal from '@/components/ats/modal';
 import EMemoLayout from '@/components/ememo/layout';
 import ThreadPanel from '@/components/ememo/memo-thread';
-import { BringUpDialog, MinuteDialog, TaskDialog } from '@/components/ememo/memo-work-dialogs';
+import { AdviceDialog, BringUpDialog, DecisionDialog, MinuteDialog, TaskDialog } from '@/components/ememo/memo-work-dialogs';
 import OfficePicker from '@/components/ememo/office-picker';
 import SignDialog from '@/components/ememo/sign-dialog';
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
@@ -11,7 +11,25 @@ import type { RequestPayload } from '@inertiajs/core';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
-type Dialog = null | 'sign' | 'endorse' | 'return' | 'forward' | 'recall' | 'return-to-drafter' | 'minute' | 'bring-up' | 'task';
+type Dialog =
+    | null
+    | 'sign'
+    | 'endorse'
+    | 'return'
+    | 'forward'
+    | 'recall'
+    | 'return-to-drafter'
+    | 'minute'
+    | 'bring-up'
+    | 'task'
+    | 'decision'
+    | 'minister-decision'
+    | 'place'
+    | 'advice'
+    | 'gateway-return'
+    | 'flag-urgent'
+    | 'close'
+    | 'reopen';
 type Tab = 'thread' | 'route' | 'history';
 
 export default function ShowMemo({ memo }: { memo: MemoDetail }) {
@@ -21,10 +39,11 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const [processing, setProcessing] = useState(false);
     const can = memo.can;
 
-    const post = (url: string, data: RequestPayload, keepOpenOn: string[] = []) => {
+    const post = (url: string, data: RequestPayload, keepOpenOn: string[] = [], withFiles = false) => {
         setProcessing(true);
         router.post(url, data, {
             preserveScroll: true,
+            forceFormData: withFiles,
             onSuccess: () => setDialog(null),
             onError: (errs) => {
                 if (!keepOpenOn.some((key) => errs[key])) setDialog(null);
@@ -34,6 +53,29 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     };
 
     const primary: ReactNode[] = [];
+    const button = (key: Exclude<Dialog, null>, label: ReactNode, main = true) => (
+        <button key={key} type="button" className={`em-btn${main ? 'em-btn-primary' : ''}`} onClick={() => setDialog(key)}>
+            {label}
+        </button>
+    );
+    if (can.gateway) {
+        primary.push(button('place', 'Place before principal'));
+        primary.push(button('advice', 'Route for advice', false));
+        primary.push(button('gateway-return', 'Return to sender', false));
+    }
+    if (can.decide) primary.push(button('decision', 'Record decision'));
+    if (can.minister_decision) primary.push(button('minister-decision', 'Record the Minister’s decision'));
+    if (can.acknowledge)
+        primary.push(
+            <button
+                key="acknowledge"
+                type="button"
+                className="em-btn em-btn-primary"
+                onClick={() => post(route('ememo.actions.acknowledge', memo.uuid), {})}
+            >
+                Acknowledge for my office
+            </button>,
+        );
     if (can.edit)
         primary.push(
             <Link key="edit" className="em-btn em-btn-primary" href={route('ememo.drafts.edit', memo.uuid)}>
@@ -64,6 +106,8 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                 <Forward aria-hidden="true" /> Forward
             </button>,
         );
+    if (can.close) primary.push(button('close', 'Close memo', false));
+    if (can.reopen) primary.push(button('reopen', 'Reopen', false));
     if (can.copy)
         primary.push(
             <button key="copy" type="button" className="em-btn em-btn-primary" onClick={() => router.post(route('ememo.actions.copy', memo.uuid))}>
@@ -90,6 +134,11 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             label: memo.personal.flagged ? 'Remove flag' : 'Flag for follow-up',
             run: () => router.post(route('ememo.actions.flag', memo.uuid), {}, { preserveScroll: true }),
         });
+    if (can.gateway && !memo.flagged_urgent) more.push({ label: 'Flag urgent', run: () => setDialog('flag-urgent') });
+    if (memo.acknowledgement?.coverage_url) {
+        const coverage = memo.acknowledgement.coverage_url;
+        more.push({ label: 'Acknowledgement coverage', run: () => router.visit(coverage) });
+    }
     more.push({ label: 'View memo history', run: () => setTab('history') });
     if (can.recall) more.push({ label: 'Recall memo', run: () => setDialog('recall'), danger: true });
     if (can.discard) more.push({ label: 'Discard draft', run: () => router.delete(route('ememo.drafts.destroy', memo.uuid)), danger: true });
@@ -110,6 +159,12 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     <ConfidentialPill show={memo.confidential} />
                     {memo.due && <span className="em-pill">Due {memo.due}</span>}
                     {memo.personal.flagged && <span className="em-pill">Flagged</span>}
+                    {memo.flagged_urgent && <span className="em-pill em-pill-bad">Flagged urgent by the gateway</span>}
+                    {memo.acknowledgement && (
+                        <span className="em-pill">
+                            {memo.acknowledgement.acknowledged} of {memo.acknowledgement.addressed} acknowledged
+                        </span>
+                    )}
                 </span>
             </div>
 
@@ -118,6 +173,27 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     {errors.memo}
                 </div>
             )}
+            {memo.gateway && (
+                <div className="em-note">
+                    Waiting at the {memo.gateway.unit ?? 'gateway'}
+                    {memo.gateway.due ? `, to be placed by ${memo.gateway.due}` : ''}.
+                    {memo.gateway.advisers.length > 0 && (
+                        <> Advice: {memo.gateway.advisers.map((adviser) => `${adviser.office} (${adviser.state.toLowerCase()})`).join('; ')}.</>
+                    )}
+                </div>
+            )}
+            {memo.decisions.map((decision) => (
+                <div key={decision.for} className={`em-note ${decision.outcome.value === 'not_approved' ? 'em-note-bad' : 'em-note-good'}`}>
+                    <strong>
+                        {decision.for}: {decision.outcome.label}
+                    </strong>{' '}
+                    · {decision.decided_by}
+                    {decision.office ? `, ${decision.office}` : ''} · {decision.when}
+                    {decision.recorded_by && ` · recorded by ${decision.recorded_by}`}
+                    {decision.note && <p className="em-decision-note">{decision.note}</p>}
+                </div>
+            ))}
+            {memo.closing_note && <div className="em-note">Closing note: {memo.closing_note}</div>}
             {memo.personal.bring_up && (
                 <div className="em-note">
                     You set this memo aside until {memo.personal.bring_up.on} ({memo.personal.bring_up.reason.toLowerCase()})
@@ -433,6 +509,117 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     onSubmit={(data) =>
                         post(route('ememo.actions.task', memo.uuid), data as RequestPayload, ['title', 'assigned_to_user_ids', 'due_on'])
                     }
+                />
+            )}
+            {(dialog === 'decision' || dialog === 'minister-decision') && (
+                <DecisionDialog
+                    memo={memo}
+                    minister={dialog === 'minister-decision'}
+                    processing={processing}
+                    errors={errors}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(data) =>
+                        dialog === 'decision'
+                            ? post(route('ememo.actions.decision', memo.uuid), data as RequestPayload, ['outcome', 'note'])
+                            : post(
+                                  route('ememo.actions.minister-decision', memo.uuid),
+                                  data as RequestPayload,
+                                  ['outcome', 'note', 'decided_by', 'file'],
+                                  true,
+                              )
+                    }
+                />
+            )}
+            {dialog === 'advice' && (
+                <AdviceDialog
+                    processing={processing}
+                    errors={errors}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(data) => post(route('ememo.gateway.advice', memo.uuid), data as RequestPayload, ['position_id', 'question'])}
+                />
+            )}
+            {dialog === 'place' && (
+                <TextDialog
+                    title="Place before the principal"
+                    description={
+                        memo.gateway?.advisers.some((adviser) => adviser.state === 'Awaiting brief')
+                            ? 'Some advice has not come back yet. The memo is delivered now; a brief that arrives later appears in the thread.'
+                            : 'The memo is delivered to the addressed office. This is recorded as your action on behalf of the gateway.'
+                    }
+                    label="Note for the principal (optional)"
+                    submitLabel="Place memo"
+                    optional
+                    processing={processing}
+                    error={errors.note}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(note) => post(route('ememo.gateway.place', memo.uuid), { note }, ['note'])}
+                />
+            )}
+            {dialog === 'gateway-return' && (
+                <TextDialog
+                    title="Return to the sender"
+                    description="The memo goes back to the sending office for correction. Its clocks stop."
+                    label="What needs correcting?"
+                    submitLabel="Return memo"
+                    processing={processing}
+                    error={errors.reason}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(reason) => post(route('ememo.gateway.return', memo.uuid), { reason }, ['reason'])}
+                />
+            )}
+            {dialog === 'flag-urgent' && (
+                <TextDialog
+                    title="Flag urgent"
+                    description="The principal sees that the gateway flagged this memo as urgent. The signed memo is not changed."
+                    label="Why it is urgent (optional)"
+                    submitLabel="Flag urgent"
+                    optional
+                    processing={processing}
+                    error={errors.note}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(note) => post(route('ememo.gateway.flag-urgent', memo.uuid), { note }, ['note'])}
+                />
+            )}
+            {dialog === 'close' &&
+                (memo.close_blockers.length > 0 ? (
+                    <Modal
+                        title="This memo cannot close yet"
+                        onClose={() => setDialog(null)}
+                        footer={
+                            <button type="button" className="em-btn em-btn-primary" onClick={() => setDialog(null)}>
+                                OK
+                            </button>
+                        }
+                    >
+                        <ul className="ememo em-plain-list">
+                            {memo.close_blockers.map((blocker) => (
+                                <li key={blocker}>{blocker}</li>
+                            ))}
+                        </ul>
+                    </Modal>
+                ) : (
+                    <TextDialog
+                        title="Close memo"
+                        description="Every clock on the memo stops and the thread becomes read-only. The closing office can reopen it within the reopen window."
+                        label="Closing note (optional)"
+                        submitLabel="Close memo"
+                        optional
+                        processing={processing}
+                        error={errors.note}
+                        onCancel={() => setDialog(null)}
+                        onSubmit={(note) => post(route('ememo.actions.close', memo.uuid), { note })}
+                    />
+                ))}
+            {dialog === 'reopen' && (
+                <TextDialog
+                    title="Reopen memo"
+                    description="The memo returns to the office that closed it, with a new clock."
+                    label="Reason for reopening"
+                    submitLabel="Reopen"
+                    processing={processing}
+                    error={errors.reason}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(reason) => post(route('ememo.actions.reopen', memo.uuid), { reason }, ['reason'])}
                 />
             )}
             {dialog === 'forward' && (

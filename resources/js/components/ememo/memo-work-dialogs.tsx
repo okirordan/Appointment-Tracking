@@ -1,6 +1,6 @@
 import Modal from '@/components/ats/modal';
 import OfficePicker from '@/components/ememo/office-picker';
-import { minuteDueHint } from '@/lib/ememo';
+import { decisionNeedsNote, decisionNoteLabel, minuteDueHint } from '@/lib/ememo';
 import type { MemoDetail, Office } from '@/types/ememo';
 import { useEffect, useState } from 'react';
 
@@ -317,6 +317,170 @@ export function TaskDialog({ memo, processing, errors, onCancel, onSubmit }: Dia
                     <input id="em-task-due" type="date" value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
                     <span className="em-error" role={errors.due_on ? 'alert' : undefined}>
                         {errors.due_on}
+                    </span>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
+/** FR-6.1 decision. BR-07 is enforced on the server; the dialog only explains it. */
+export function DecisionDialog({ memo, processing, errors, onCancel, onSubmit, minister }: DialogProps & { minister?: boolean }) {
+    const [outcome, setOutcome] = useState('');
+    const [note, setNote] = useState('');
+    const [decidedBy, setDecidedBy] = useState('Hon. Minister of Education and Sports');
+    const [file, setFile] = useState<File | null>(null);
+    const [touched, setTouched] = useState(false);
+    const noteMissing = decisionNeedsNote(outcome) && note.trim() === '';
+    const form = minister ? 'em-minister-decision-form' : 'em-decision-form';
+
+    return (
+        <Modal
+            title={minister ? 'Record the Minister’s decision' : 'Record decision'}
+            description={
+                minister
+                    ? 'Record the decision the Minister took on this submission. It locks once recorded and is shown on the memo history.'
+                    : 'The decision locks once recorded and is shown on the memo history. Only the office holder can record it, never a delegate or PA.'
+            }
+            onClose={onCancel}
+            footer={<Footer form={form} label="Record decision" processing={processing} onCancel={onCancel} />}
+        >
+            <form
+                id={form}
+                className="ememo em-dialog-form"
+                noValidate
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    setTouched(true);
+                    if (outcome === '' || noteMissing || (minister && decidedBy.trim() === '')) return;
+                    onSubmit(
+                        minister
+                            ? { outcome, note: note.trim() || null, decided_by: decidedBy.trim(), file }
+                            : { outcome, note: note.trim() || null },
+                    );
+                }}
+            >
+                <fieldset className="em-toggles" aria-describedby={`${form}-outcome-error`}>
+                    <legend className="em-label">
+                        Decision <span className="em-req">*</span>
+                    </legend>
+                    {memo.decision_outcomes.map((option) => (
+                        <label key={option.value} className="em-check">
+                            <input
+                                type="radio"
+                                name={`${form}-outcome`}
+                                checked={outcome === option.value}
+                                onChange={() => setOutcome(option.value)}
+                            />{' '}
+                            {option.label}
+                        </label>
+                    ))}
+                </fieldset>
+                <span className="em-error" id={`${form}-outcome-error`} role={errors.outcome || (touched && outcome === '') ? 'alert' : undefined}>
+                    {errors.outcome ?? (touched && outcome === '' ? 'Choose a decision.' : '')}
+                </span>
+                {minister && (
+                    <div className="em-field">
+                        <label htmlFor={`${form}-by`}>
+                            Decided by <span className="em-req">*</span>
+                        </label>
+                        <input
+                            id={`${form}-by`}
+                            type="text"
+                            maxLength={255}
+                            value={decidedBy}
+                            onChange={(event) => setDecidedBy(event.target.value)}
+                        />
+                        <span className="em-error" role={errors.decided_by ? 'alert' : undefined}>
+                            {errors.decided_by}
+                        </span>
+                    </div>
+                )}
+                <div className="em-field">
+                    <label htmlFor={`${form}-note`}>
+                        {decisionNoteLabel(outcome)} {decisionNeedsNote(outcome) && <span className="em-req">*</span>}
+                    </label>
+                    <textarea
+                        id={`${form}-note`}
+                        rows={3}
+                        maxLength={2000}
+                        value={note}
+                        onChange={(event) => setNote(event.target.value)}
+                        aria-invalid={errors.note || (touched && noteMissing) ? true : undefined}
+                    />
+                    <span className="em-error" role={errors.note || (touched && noteMissing) ? 'alert' : undefined}>
+                        {errors.note ?? (touched && noteMissing ? `${decisionNoteLabel(outcome)} is required for this decision.` : '')}
+                    </span>
+                </div>
+                {minister && (
+                    <div className="em-field">
+                        <label htmlFor={`${form}-file`}>Signed copy (optional)</label>
+                        <input
+                            id={`${form}-file`}
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                        />
+                        <span className="em-error" role={errors.file ? 'alert' : undefined}>
+                            {errors.file}
+                        </span>
+                    </div>
+                )}
+            </form>
+        </Modal>
+    );
+}
+
+/** FR-4.2 route for advice. */
+export function AdviceDialog({ processing, errors, onCancel, onSubmit }: Omit<DialogProps, 'memo'>) {
+    const [office, setOffice] = useState<Office | null>(null);
+    const [question, setQuestion] = useState('');
+    const [touched, setTouched] = useState(false);
+
+    return (
+        <Modal
+            title="Route for advice"
+            description="The office returns a brief in the thread. The memo stays at the gateway until you place it."
+            onClose={onCancel}
+            footer={<Footer form="em-advice-form" label="Send for advice" processing={processing} onCancel={onCancel} />}
+        >
+            <form
+                id="em-advice-form"
+                className="ememo em-dialog-form"
+                noValidate
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    setTouched(true);
+                    if (office && question.trim() !== '') onSubmit({ position_id: office.id, question: question.trim() });
+                }}
+            >
+                <OfficePicker
+                    id="em-advice-office"
+                    label={
+                        <>
+                            Seek advice from <span className="em-req">*</span>
+                        </>
+                    }
+                    offices={office ? [office] : []}
+                    placeholder={office ? '' : 'Type an office title'}
+                    searchUrl={route('ememo.offices.search')}
+                    onAdd={(chosen) => setOffice(chosen)}
+                    onRemove={() => setOffice(null)}
+                    error={errors.position_id ?? (touched && !office ? 'Choose the office to ask.' : undefined)}
+                />
+                <div className="em-field">
+                    <label htmlFor="em-advice-question">
+                        Question <span className="em-req">*</span>
+                    </label>
+                    <textarea
+                        id="em-advice-question"
+                        rows={3}
+                        maxLength={2000}
+                        value={question}
+                        onChange={(event) => setQuestion(event.target.value)}
+                    />
+                    <span className="em-error" role={errors.question || (touched && question.trim() === '') ? 'alert' : undefined}>
+                        {errors.question ?? (touched && question.trim() === '' ? 'Write what you need advice on.' : '')}
                     </span>
                 </div>
             </form>

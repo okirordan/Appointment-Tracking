@@ -99,9 +99,41 @@ export interface MemoDetail {
         | 'minute'
         | 'task'
         | 'bring_up'
-        | 'flag',
+        | 'flag'
+        | 'decide'
+        | 'minister_decision'
+        | 'gateway'
+        | 'acknowledge'
+        | 'coverage'
+        | 'close'
+        | 'reopen',
         boolean
     >;
+    decisions: MemoDecisionItem[];
+    decision_outcomes: Option[];
+    acknowledgement: { mine_pending: boolean; acknowledged: number; addressed: number; coverage_url: string | null } | null;
+    gateway: { unit: string | null; due: string | null; advisers: { office: string; state: string }[] } | null;
+    flagged_urgent: boolean;
+    close_blockers: string[];
+    closing_note: string | null;
+}
+
+export interface MemoDecisionItem {
+    for: string;
+    outcome: Labelled;
+    note: string | null;
+    decided_by: string;
+    office: string | null;
+    recorded_by: string | null;
+    when: string | null;
+}
+
+export interface CoverageData {
+    addressed: number;
+    acknowledged: number;
+    pending: number;
+    percent: number;
+    offices: { office: string; role: string; acknowledged: boolean; by: string | null; when: string | null }[];
 }
 
 export interface DraftData {

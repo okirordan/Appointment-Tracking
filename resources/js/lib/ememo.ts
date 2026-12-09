@@ -127,3 +127,22 @@ export function activeFilters(filters: Record<string, string | undefined>): Reco
         Object.entries(filters).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''),
     );
 }
+
+/** FR-6.1: outcomes that must say why (conditions, reasons, or until when). */
+export function decisionNeedsNote(outcome: string): boolean {
+    return outcome === 'approved_with_conditions' || outcome === 'not_approved' || outcome === 'deferred';
+}
+
+/** The label for the note field, by outcome. */
+export function decisionNoteLabel(outcome: string): string {
+    switch (outcome) {
+        case 'approved_with_conditions':
+            return 'Conditions';
+        case 'not_approved':
+            return 'Reason';
+        case 'deferred':
+            return 'Why deferred, or until when';
+        default:
+            return 'Note (optional)';
+    }
+}
