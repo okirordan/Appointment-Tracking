@@ -30,6 +30,7 @@ use App\Policies\EMemo\MemoPolicy;
 use App\Pulse\WindowsServerMetrics;
 use App\Services\AuditLogger;
 use App\Services\DiagnosticRecorder;
+use App\Services\EMemo\MemoTaskLinkService;
 use App\Services\EMemo\Signing\ImageReauthSignatureProvider;
 use App\Services\EMemo\Signing\SignatureProvider;
 use App\Services\ImpersonationService;
@@ -103,6 +104,8 @@ class AppServiceProvider extends ServiceProvider
         // sub-namespace, so the policies are registered explicitly.
         Gate::policy(Memo::class, MemoPolicy::class);
         Gate::policy(MemoHistoryEntry::class, MemoHistoryEntryPolicy::class);
+        // Progress on an assignment created from a memo posts Feedback in its thread (FR-5.3).
+        TaskHistory::created(fn (TaskHistory $history) => app(MemoTaskLinkService::class)->historyWritten($history));
 
         Gate::define('viewPulse', fn (User $user) => $user->role === Role::Sysadmin
             && $user->mayAuthenticate()

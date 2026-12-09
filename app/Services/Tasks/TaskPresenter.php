@@ -4,8 +4,11 @@ namespace App\Services\Tasks;
 
 use App\Enums\Role;
 use App\Enums\TaskStatus;
+use App\Models\EMemo\MemoTaskLink;
 use App\Models\Task;
+use App\Models\TaskHistory;
 use App\Models\User;
+use App\Services\DelegatedRecordingService;
 use App\Services\Mail\MailProvenance;
 use App\Services\SecretaryAuthorityService;
 use Illuminate\Support\Carbon;
@@ -207,6 +210,7 @@ class TaskPresenter
             'initial_instruction' => $task->initial_instruction,
             'division_name' => $task->division?->name,
             'workstream_name' => $task->workstream?->name,
+            'memo_origin' => $this->memoOrigin($task, $viewer),
             'mail_origin' => ! $canViewMailOrigin ? null : [
                 'provenance' => app(MailProvenance::class)->summary($mailOrigin, $viewer),
                 'movement_timeline' => app(MailProvenance::class)->timeline($mailOrigin, $viewer),
@@ -294,9 +298,9 @@ class TaskPresenter
     }
 
     /** "Recorded by … for …" when a delegate keyed this entry in for the actor. */
-    private function recordedBy(\App\Models\TaskHistory $history): ?string
+    private function recordedBy(TaskHistory $history): ?string
     {
-        return app(\App\Services\DelegatedRecordingService::class)->label(
+        return app(DelegatedRecordingService::class)->label(
             $history->recorded_by_name_snapshot,
             $history->performed_by_user_id,
             $history->performed_by_name_snapshot,
@@ -337,5 +341,19 @@ class TaskPresenter
         }
 
         return $task->first_viewed_at === null ? 'Not Viewed' : 'Viewed';
+    }
+
+    /** The e-Memo a task was created from, for people who may open that memo. */
+    private function memoOrigin(Task $task, ?User $viewer): ?array
+    {
+        if ($viewer === null || ! config('ememo.enabled')) {
+            return null;
+        }
+        $link = MemoTaskLink::query()->where('task_id', $task->id)->with('memo')->first();
+        if ($link?->memo === null || ! $viewer->can('view', $link->memo)) {
+            return null;
+        }
+
+        return ['reference' => $link->memo->reference, 'subject' => $link->memo->subject, 'url' => route('ememo.show', $link->memo)];
     }
 }
