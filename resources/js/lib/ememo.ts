@@ -75,3 +75,55 @@ export function routePreview(input: {
 export function tagTone(tag: TagValue): 'neutral' | 'good' | 'warn' | 'bad' {
     return ({ grey: 'neutral', green: 'good', orange: 'warn', red: 'bad' } as const)[tag];
 }
+
+/**
+ * BR-12 in words, for the minute dialog: a minute inherits the holder's
+ * remaining time and can only be made quicker, never slower.
+ */
+export function minuteDueHint(due: { due: string; ceiling: string | null; clamped: boolean } | null): string {
+    if (due === null) return '';
+    if (due.clamped && due.ceiling) {
+        return `Your own deadline is ${due.ceiling}, so this minute falls due then, not on the date you chose.`;
+    }
+    if (due.ceiling) return `Due ${due.due}. A minute cannot fall due after your own deadline (${due.ceiling}).`;
+    return `Due ${due.due}, from the memo’s priority.`;
+}
+
+export interface ComposerRule {
+    /** choose: everyone or one office; direct: one office only; inherit: follows the message it answers or corrects. */
+    audience: 'choose' | 'direct' | 'inherit';
+    /** The earlier message this kind must point at. */
+    needs: 'query' | 'own' | null;
+    hint: string;
+}
+
+/** What the thread composer asks for, by message kind (FR-5.2). */
+export function composerRule(kind: string): ComposerRule {
+    switch (kind) {
+        case 'query':
+            return {
+                audience: 'direct',
+                needs: null,
+                hint: 'A query goes to one office. Your clock on this memo pauses until they answer.',
+            };
+        case 'response':
+            return { audience: 'inherit', needs: 'query', hint: 'Your answer goes to whoever asked, and their clock resumes.' };
+        case 'correction':
+            return {
+                audience: 'inherit',
+                needs: 'own',
+                hint: 'A correction is added after your message. The original stays in the thread unchanged.',
+            };
+        case 'feedback':
+            return { audience: 'choose', needs: null, hint: 'Feedback on a minute you received also stops your clock on it.' };
+        default:
+            return { audience: 'choose', needs: null, hint: '' };
+    }
+}
+
+/** Folder filters that are set, for the "Save filter" button and chips. */
+export function activeFilters(filters: Record<string, string | undefined>): Record<string, string> {
+    return Object.fromEntries(
+        Object.entries(filters).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim() !== ''),
+    );
+}

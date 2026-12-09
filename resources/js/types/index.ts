@@ -279,6 +279,7 @@ export interface TaskDetail extends TaskRow {
     initial_instruction: string | null;
     division_name: string | null;
     workstream_name: string | null;
+    memo_origin?: { reference: string | null; subject: string; url: string } | null;
     mail_origin: {
         provenance?: import('@/components/ats/mail-provenance').MailProvenanceData;
         movement_timeline?: import('@/components/ats/mail-provenance').MailMovementEvent[];

@@ -37,7 +37,7 @@ import {
 import { useConfirm } from '@/hooks/use-confirm';
 import { cn } from '@/lib/utils';
 import type { PaginatedData, SelectOption, SharedData, TaskDetail, TaskEvidence, TaskRow } from '@/types';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 
@@ -239,7 +239,15 @@ type DrawerAction = 'progress' | 'delegate' | 'submit' | 'review' | 'reassign' |
  *   required → people → how it has moved → evidence → history.
  * Every fact appears once; empty sections are left out.
  */
-export function TaskSlideover({ task, updateStatusOptions, onClose }: { task: TaskDetail; updateStatusOptions: UpdateStatusOption[]; onClose: () => void }) {
+export function TaskSlideover({
+    task,
+    updateStatusOptions,
+    onClose,
+}: {
+    task: TaskDetail;
+    updateStatusOptions: UpdateStatusOption[];
+    onClose: () => void;
+}) {
     const [preview, setPreview] = useState<TaskEvidence | null>(null);
     const [action, setAction] = useState<DrawerAction | null>(null);
     const closeAction = () => setAction(null);
@@ -399,6 +407,22 @@ function TaskBrief({ task }: { task: TaskDetail }) {
                 <div className="task-brief-instruction">
                     <span>Instruction</span>
                     <p>{instruction}</p>
+                </div>
+            )}
+            {task.memo_origin && (
+                <div className="task-source">
+                    <div className="task-source-head">
+                        <FileText aria-hidden="true" />
+                        <span>
+                            Created from memo{' '}
+                            <Link href={task.memo_origin.url}>
+                                <strong>{task.memo_origin.reference ?? 'e-Memo'}</strong>
+                            </Link>
+                            {' · '}
+                            {task.memo_origin.subject}
+                        </span>
+                    </div>
+                    <p className="task-brief-text">Progress you record here is posted to the memo’s thread as Feedback.</p>
                 </div>
             )}
             {mail && (

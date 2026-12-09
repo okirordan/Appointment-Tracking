@@ -79,8 +79,27 @@ export interface MemoDetail {
     history: { sequence: number; event: string; actor: string; when: string | null; detail: string | null }[];
     parent: { uuid: string; reference: string } | null;
     lock_version: number;
+    thread: MemoThread | null;
+    personal: { flagged: boolean; bring_up: { on: string; reason: string; note: string | null } | null };
+    minute_options: { phrases: Option<number>[]; actions: Option[]; default_due_on: string } | null;
+    tasks: { reference: string; title: string; status: string; progress: number; due: string | null; url: string | null }[];
     can: Record<
-        'edit' | 'discard' | 'send_for_review' | 'return_to_drafter' | 'dispatch' | 'endorse' | 'return' | 'forward' | 'recall' | 'copy' | 'print',
+        | 'edit'
+        | 'discard'
+        | 'send_for_review'
+        | 'return_to_drafter'
+        | 'dispatch'
+        | 'endorse'
+        | 'return'
+        | 'forward'
+        | 'recall'
+        | 'copy'
+        | 'print'
+        | 'message'
+        | 'minute'
+        | 'task'
+        | 'bring_up'
+        | 'flag',
         boolean
     >;
 }
@@ -121,4 +140,46 @@ export interface MemoRow {
     confidential: boolean;
     date: string | null;
     due: string | null;
+    with?: string | null;
+    attachments?: number;
+    unread?: boolean;
+    flagged?: boolean;
+    paused?: boolean;
+    bring_up_on?: string | null;
+}
+
+export interface RailFolder {
+    key: string;
+    label: string;
+    primary: boolean;
+    count: number | null;
+    url: string;
+}
+
+export interface ThreadMessage {
+    id: number;
+    kind: Labelled;
+    author: string;
+    office: string | null;
+    acting: string | null;
+    when: string | null;
+    body: string;
+    direct_to: string | null;
+    quoted: string | null;
+    corrects: number | null;
+    corrected_by: number[];
+    answers: number | null;
+    answered: boolean | null;
+    attachments: { id: number; name: string; size: string; download_url: string }[];
+    minute: { action: string; due: string | null; to: string[]; task: string | null } | null;
+}
+
+export interface MemoThread {
+    messages: ThreadMessage[];
+    locked: boolean;
+    can_post: boolean;
+    kinds: Option[];
+    direct_offices: { id: number; label: string }[];
+    open_queries: Option<number>[];
+    own_messages: Option<number>[];
 }

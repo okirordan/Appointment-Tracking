@@ -1,23 +1,27 @@
 import Modal from '@/components/ats/modal';
 import EMemoLayout from '@/components/ememo/layout';
+import ThreadPanel from '@/components/ememo/memo-thread';
+import { BringUpDialog, MinuteDialog, TaskDialog } from '@/components/ememo/memo-work-dialogs';
 import OfficePicker from '@/components/ememo/office-picker';
 import SignDialog from '@/components/ememo/sign-dialog';
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
-import { ChevronDown, Copy, Forward, Paperclip, Pencil, Printer, RotateCcw, Send } from '@/components/icons';
+import { ChevronDown, ClipboardList, Copy, Forward, Paperclip, Pencil, Printer, RotateCcw, Send } from '@/components/icons';
 import type { MemoDetail, Office } from '@/types/ememo';
+import type { RequestPayload } from '@inertiajs/core';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
-type Dialog = null | 'sign' | 'endorse' | 'return' | 'forward' | 'recall' | 'return-to-drafter';
+type Dialog = null | 'sign' | 'endorse' | 'return' | 'forward' | 'recall' | 'return-to-drafter' | 'minute' | 'bring-up' | 'task';
+type Tab = 'thread' | 'route' | 'history';
 
 export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const errors = usePage().props.errors as Record<string, string>;
     const [dialog, setDialog] = useState<Dialog>(null);
-    const [tab, setTab] = useState<'route' | 'history'>('route');
+    const [tab, setTab] = useState<Tab>(memo.thread ? 'thread' : 'route');
     const [processing, setProcessing] = useState(false);
     const can = memo.can;
 
-    const post = (url: string, data: Record<string, string | number | boolean | null>, keepOpenOn: string[] = []) => {
+    const post = (url: string, data: RequestPayload, keepOpenOn: string[] = []) => {
         setProcessing(true);
         router.post(url, data, {
             preserveScroll: true,
@@ -48,6 +52,12 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                 Endorse and send on
             </button>,
         );
+    if (can.minute)
+        primary.push(
+            <button key="minute" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('minute')}>
+                <ClipboardList aria-hidden="true" /> Minute
+            </button>,
+        );
     if (can.forward)
         primary.push(
             <button key="forward" type="button" className="em-btn" onClick={() => setDialog('forward')}>
@@ -68,6 +78,18 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     if (can.print) more.push({ label: 'Print', run: () => window.open(route('ememo.print', memo.uuid), '_blank', 'noopener') });
     if (can.print)
         more.push({ label: 'Download PDF', run: () => window.open(`${route('ememo.print', memo.uuid)}?format=pdf`, '_blank', 'noopener') });
+    if (can.task) more.push({ label: 'Create linked ATS assignment', run: () => setDialog('task') });
+    if (can.bring_up && !memo.personal.bring_up) more.push({ label: 'Bring up on a date', run: () => setDialog('bring-up') });
+    if (can.bring_up && memo.personal.bring_up)
+        more.push({
+            label: 'Cancel bring-up',
+            run: () => router.delete(route('ememo.actions.bring-up.cancel', memo.uuid), { preserveScroll: true }),
+        });
+    if (can.flag)
+        more.push({
+            label: memo.personal.flagged ? 'Remove flag' : 'Flag for follow-up',
+            run: () => router.post(route('ememo.actions.flag', memo.uuid), {}, { preserveScroll: true }),
+        });
     more.push({ label: 'View memo history', run: () => setTab('history') });
     if (can.recall) more.push({ label: 'Recall memo', run: () => setDialog('recall'), danger: true });
     if (can.discard) more.push({ label: 'Discard draft', run: () => router.delete(route('ememo.drafts.destroy', memo.uuid)), danger: true });
@@ -87,12 +109,19 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     <PriorityPill priority={memo.priority} />
                     <ConfidentialPill show={memo.confidential} />
                     {memo.due && <span className="em-pill">Due {memo.due}</span>}
+                    {memo.personal.flagged && <span className="em-pill">Flagged</span>}
                 </span>
             </div>
 
             {errors.memo && (
                 <div className="em-note em-note-bad" role="alert">
                     {errors.memo}
+                </div>
+            )}
+            {memo.personal.bring_up && (
+                <div className="em-note">
+                    You set this memo aside until {memo.personal.bring_up.on} ({memo.personal.bring_up.reason.toLowerCase()})
+                    {memo.personal.bring_up.note ? `: ${memo.personal.bring_up.note}` : '.'}
                 </div>
             )}
             {memo.parent && (
@@ -191,6 +220,18 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
 
                 <aside className="em-card em-side-panel">
                     <div className="em-tabs" role="tablist" aria-label="Memo details">
+                        {memo.thread && (
+                            <button
+                                type="button"
+                                role="tab"
+                                id="em-tab-thread"
+                                aria-selected={tab === 'thread'}
+                                aria-controls="em-panel-thread"
+                                onClick={() => setTab('thread')}
+                            >
+                                Thread {memo.thread.messages.length > 0 && <span className="em-count">{memo.thread.messages.length}</span>}
+                            </button>
+                        )}
                         <button
                             type="button"
                             role="tab"
@@ -212,7 +253,11 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                             History
                         </button>
                     </div>
-                    {tab === 'route' ? (
+                    {tab === 'thread' && memo.thread ? (
+                        <div role="tabpanel" id="em-panel-thread" aria-labelledby="em-tab-thread" className="em-panel">
+                            <ThreadPanel uuid={memo.uuid} thread={memo.thread} />
+                        </div>
+                    ) : tab === 'route' ? (
                         <div role="tabpanel" id="em-panel-route" aria-labelledby="em-tab-route" className="em-panel">
                             <ol className="em-route">
                                 {memo.route.map((stop, index) => (
@@ -251,6 +296,23 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                                         </tbody>
                                     </table>
                                 </div>
+                            )}
+                            {memo.tasks.length > 0 && (
+                                <>
+                                    <h3>Linked ATS assignments</h3>
+                                    <ul className="em-plain-list">
+                                        {memo.tasks.map((task) => (
+                                            <li key={task.reference}>
+                                                {task.url ? (
+                                                    <Link href={task.url}>{task.reference}</Link>
+                                                ) : (
+                                                    <span className="em-ref">{task.reference}</span>
+                                                )}{' '}
+                                                · {task.status} · {task.progress}%{task.due ? ` · due ${task.due}` : ''}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </>
                             )}
                         </div>
                     ) : (
@@ -334,6 +396,43 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     error={errors.reason}
                     onCancel={() => setDialog(null)}
                     onSubmit={(reason) => post(route('ememo.actions.recall', memo.uuid), { reason }, ['reason'])}
+                />
+            )}
+            {dialog === 'minute' && memo.minute_options && (
+                <MinuteDialog
+                    memo={memo}
+                    canTask={can.task}
+                    processing={processing}
+                    errors={errors}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(data) =>
+                        post(route('ememo.actions.minute', memo.uuid), data as RequestPayload, [
+                            'targets',
+                            'body',
+                            'due_on',
+                            'create_task',
+                            'action_type',
+                        ])
+                    }
+                />
+            )}
+            {dialog === 'bring-up' && (
+                <BringUpDialog
+                    processing={processing}
+                    errors={errors}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(data) => post(route('ememo.actions.bring-up', memo.uuid), data as RequestPayload, ['bring_up_on', 'reason', 'note'])}
+                />
+            )}
+            {dialog === 'task' && (
+                <TaskDialog
+                    memo={memo}
+                    processing={processing}
+                    errors={errors}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(data) =>
+                        post(route('ememo.actions.task', memo.uuid), data as RequestPayload, ['title', 'assigned_to_user_ids', 'due_on'])
+                    }
                 />
             )}
             {dialog === 'forward' && (
