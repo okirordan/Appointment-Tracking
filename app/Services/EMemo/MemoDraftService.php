@@ -287,15 +287,25 @@ class MemoDraftService
             throw ValidationException::withMessages(['file' => 'Attachments can only be added to a draft.']);
         }
 
+        return $this->storeFile($memo, $actor, $file);
+    }
+
+    /**
+     * Store an uploaded file on the private disk and record it. Used for draft
+     * attachments and for files posted with a thread message.
+     */
+    public function storeFile(Memo $memo, MemoActor $actor, UploadedFile $file, ?int $messageId = null, string $field = 'file'): MemoAttachment
+    {
         $disk = (string) config('ememo.disk', 'local');
         $extension = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin');
         $path = $file->storeAs("ememo/{$memo->uuid}", Str::uuid()->toString().'.'.$extension, $disk);
         if ($path === false) {
-            throw ValidationException::withMessages(['file' => 'The file could not be stored. Please try again.']);
+            throw ValidationException::withMessages([$field => 'The file could not be stored. Please try again.']);
         }
 
         $attachment = MemoAttachment::query()->create([
             'memo_id' => $memo->id,
+            'message_id' => $messageId,
             'uploaded_by_user_id' => $actor->realUser()->id,
             'on_behalf_of_user_id' => $actor->isDelegateSession() ? $actor->user->id : null,
             'kind' => 'attachment',

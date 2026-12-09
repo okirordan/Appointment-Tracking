@@ -8,6 +8,7 @@ use App\Models\Position;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /** A thread message. Immutable: mistakes are fixed with a Correction (FR-5.2). */
@@ -57,6 +58,12 @@ class MemoMessage extends Model
     public function answers(): BelongsTo
     {
         return $this->belongsTo(self::class, 'answers_message_id');
+    }
+
+    /** Files posted with this message. */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(MemoAttachment::class, 'message_id');
     }
 
     public function minute(): HasOne
