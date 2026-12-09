@@ -14,13 +14,17 @@ class PrincipalDelegate extends Model
 {
     protected $fillable = [
         'principal_user_id', 'delegate_user_id', 'active', 'starts_on', 'assigned_by_user_id',
-        'deactivated_at', 'deactivated_by_user_id', 'note',
+        'deactivated_at', 'deactivated_by_user_id', 'note', 'memo_scopes',
     ];
+
+    /** e-Memo inbox delegation scopes (FR-7.3). Confidential access is off unless listed. */
+    public const MEMO_SCOPES = ['view', 'draft', 'dispatch_for', 'manage_gateway', 'confidential'];
 
     protected $casts = [
         'active' => 'boolean',
         'starts_on' => 'date',
         'deactivated_at' => 'datetime',
+        'memo_scopes' => 'array',
     ];
 
     public function principal(): BelongsTo

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class UserPosition extends Model
 {
-    protected $fillable = ['user_id', 'position_id', 'supervisor_user_id', 'acting_for_user_id', 'is_primary', 'is_acting', 'starts_at', 'ends_at', 'active'];
+    protected $fillable = ['user_id', 'position_id', 'supervisor_user_id', 'acting_for_user_id', 'is_primary', 'is_acting', 'starts_at', 'ends_at', 'active', 'acting_reason', 'appointed_by_user_id', 'source', 'external_reference'];
 
     protected $casts = ['is_primary' => 'boolean', 'is_acting' => 'boolean', 'active' => 'boolean', 'starts_at' => 'datetime', 'ends_at' => 'datetime'];
 
