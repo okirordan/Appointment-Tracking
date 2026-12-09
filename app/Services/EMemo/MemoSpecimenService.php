@@ -70,6 +70,25 @@ class MemoSpecimenService
         return $signature;
     }
 
+    /**
+     * What the sign and act dialogs need: whether a specimen is on file (with
+     * its image), whether one is required, and where to upload one.
+     *
+     * @return array{on_file: bool, required: bool, image_url: ?string, upload_url: string, store_url: string}
+     */
+    public function summary(User $user, ?string $back = null): array
+    {
+        $specimen = $this->active($user);
+
+        return [
+            'on_file' => $specimen !== null,
+            'required' => $this->settings->requireSpecimen(),
+            'image_url' => $specimen === null ? null : route('ememo.my-signature.image', ['v' => $specimen->id]),
+            'upload_url' => route('ememo.my-signature', $back === null ? [] : ['back' => $back]),
+            'store_url' => route('ememo.my-signature.store'),
+        ];
+    }
+
     /** The image bytes, or null when the file is missing. */
     public function contents(?MemoSignature $signature): ?string
     {

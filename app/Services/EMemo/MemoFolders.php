@@ -52,6 +52,9 @@ class MemoFolders
 
     public const PER_PAGE = 25;
 
+    /** Folders that list memos as they arrived in the actor's offices. */
+    private const RECEIVED = ['inbox', 'thru', 'pending', 'copied', 'decision', 'gateway', 'acting'];
+
     public function __construct(private MemoVisibility $visibility, private MemoOfficeDirectory $offices) {}
 
     public static function exists(string $folder): bool
@@ -211,6 +214,7 @@ class MemoFolders
     public function page(string $folder, MemoActor $actor, array $filters, int $page = 1): LengthAwarePaginator
     {
         $userId = $actor->user->id;
+        $positions = $actor->positionIds() ?: [0];
         $query = $this->filter($this->query($folder, $actor), $filters)
             ->select('memos.*')
             ->withCount('attachments')
@@ -223,6 +227,10 @@ class MemoFolders
                     ->whereColumn('memo_messages.memo_id', 'memos.id')
                     ->where(fn (QueryBuilder $others) => $others->whereNull('memo_messages.author_user_id')
                         ->orWhereNotIn('memo_messages.author_user_id', [$userId, $actor->realUser()->id])),
+                // When the memo reached one of the actor's offices, for "Received" in the lists.
+                'reached_me_at' => DB::table('memo_parties')->selectRaw('max(reached_at)')
+                    ->whereColumn('memo_parties.memo_id', 'memos.id')
+                    ->where(fn (QueryBuilder $who) => $who->whereIn('memo_parties.position_id', $positions)->orWhere('memo_parties.user_id', $userId)),
                 'bring_up_on' => DB::table('memo_bring_ups')->select('bring_up_on')
                     ->whereColumn('memo_bring_ups.memo_id', 'memos.id')->where('memo_bring_ups.user_id', $userId)
                     ->whereNull('memo_bring_ups.fired_at')->whereNull('memo_bring_ups.cancelled_at')->limit(1),
@@ -266,12 +274,51 @@ class MemoFolders
             'unread' => $unread,
             'flagged' => $memo->getAttribute('flagged_at') !== null,
             'paused' => $memo->clocks->isNotEmpty() && $memo->clocks->every(fn (MemoClock $clock) => $clock->paused_at !== null),
-            'date' => ($memo->dispatched_at ?? $memo->updated_at)?->timezone($tz)->format('j M Y'),
+            'date' => ($memo->dispatched_at ?? $memo->updated_at)?->timezone($tz)->format('j M Y, H:i'),
+            'when' => $this->when($memo, $folder),
             'due' => $memo->due_at?->timezone($tz)->format('j M Y'),
             'bring_up_on' => $bringUp ? CarbonImmutable::parse($bringUp)->format('j M Y') : null,
             // Whole days since the memo went out, and since the oldest open clock started (who it is waiting on).
             'days' => $memo->dispatched_at === null ? null : (int) $memo->dispatched_at->diffInDays(now()),
             'waiting_days' => ($started = $memo->clocks->min('started_at')) === null ? null : (int) CarbonImmutable::parse($started)->diffInDays(now()),
+        ];
+    }
+
+    /**
+     * The date and time a list shows for a memo, said in words: when it was
+     * received in the actor's offices, sent, last saved (drafts) or closed.
+     *
+     * @return array{label: string, day: string, date: string, time: string, iso: string, ago: string}|null
+     */
+    public function when(Memo $memo, string $folder): ?array
+    {
+        $reached = $memo->getAttribute('reached_me_at');
+        [$label, $at] = match (true) {
+            $memo->dispatched_at === null || $folder === 'drafts' => ['Saved', $memo->updated_at],
+            $folder === 'closed' && $memo->closed_at !== null => ['Closed', $memo->closed_at],
+            in_array($folder, self::RECEIVED, true) && $reached !== null => ['Received', CarbonImmutable::parse($reached, config('app.timezone'))],
+            default => ['Sent', $memo->dispatched_at],
+        };
+        if ($at === null) {
+            return null;
+        }
+
+        $tz = config('ememo.timezone');
+        $local = CarbonImmutable::instance($at)->setTimezone($tz);
+        $today = CarbonImmutable::now($tz)->startOfDay();
+        $date = $local->format('D j M Y');
+
+        return [
+            'label' => $label,
+            'day' => match (true) {
+                $local->isSameDay($today) => 'Today',
+                $local->isSameDay($today->subDay()) => 'Yesterday',
+                default => $date,
+            },
+            'date' => $date,
+            'time' => $local->format('H:i'),
+            'iso' => $local->toIso8601String(),
+            'ago' => $local->diffInSeconds(now(), true) < 60 ? 'just now' : $local->diffForHumans(['parts' => 1]),
         ];
     }
 

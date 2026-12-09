@@ -1,14 +1,14 @@
+import MemoWhen from '@/components/ememo/memo-when';
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
 import { Paperclip } from '@/components/icons';
-import { daysLabel } from '@/lib/ememo';
 import { cn } from '@/lib/utils';
 import type { MemoRow } from '@/types/ememo';
 import { Link } from '@inertiajs/react';
 
 /**
  * The memo list used by folders and the dashboard, laid out as in the
- * prototype: Status, Subject, From, With, Days. Unread rows are bold and say
- * so in words.
+ * prototype: Status, Subject, From, With, then the date and time the memo
+ * was received, sent or saved. Unread rows are bold and say so in words.
  */
 export default function MemoTable({
     rows,
@@ -31,8 +31,8 @@ export default function MemoTable({
                         <th scope="col">Subject</th>
                         <th scope="col">From</th>
                         <th scope="col">With</th>
-                        <th scope="col" className="em-num">
-                            Days
+                        <th scope="col" className="em-when-col">
+                            Date &amp; time
                         </th>
                     </tr>
                 </thead>
@@ -78,7 +78,9 @@ export default function MemoTable({
                             </td>
                             <td>{row.from ?? '—'}</td>
                             <td>{row.with ?? '—'}</td>
-                            <td className="em-num">{row.days != null ? daysLabel(row.days) : '—'}</td>
+                            <td className="em-when-col">
+                                <MemoWhen when={row.when} />
+                            </td>
                         </tr>
                     ))}
                 </tbody>

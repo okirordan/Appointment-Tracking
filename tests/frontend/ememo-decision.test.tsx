@@ -18,7 +18,7 @@ const memo = {
         { value: 'not_approved', label: 'Not approved' },
         { value: 'deferred', label: 'Deferred' },
     ],
-    specimen: { on_file: true, image_url: '/ememo/signature/image', upload_url: '/ememo/signature' },
+    specimen: { on_file: true, required: true, image_url: '/ememo/signature/image', upload_url: '/ememo/signature', store_url: '/ememo/signature' },
 } as unknown as MemoDetail;
 
 describe('FR-6.1 decision notes', () => {
@@ -59,11 +59,16 @@ describe('DecisionDialog', () => {
     });
 
     it('asks for a specimen signature before the addressee can decide', () => {
-        const without = { ...memo, specimen: { on_file: false, image_url: null, upload_url: '/ememo/signature' } } as unknown as MemoDetail;
+        const without = {
+            ...memo,
+            specimen: { on_file: false, required: true, image_url: null, upload_url: '/ememo/signature', store_url: '/ememo/signature' },
+        } as unknown as MemoDetail;
         render(<DecisionDialog memo={without} processing={false} errors={{}} onCancel={() => {}} onSubmit={vi.fn()} />);
 
         expect(screen.getByText(/no specimen signature on file/)).toBeTruthy();
-        expect(screen.getByRole('link', { name: 'Upload my signature' }).getAttribute('href')).toBe('/ememo/signature');
+        // The officer can add it right in the dialog, or open My signature.
+        expect(screen.getByRole('button', { name: 'Save signature' })).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Open My signature' }).getAttribute('href')).toBe('/ememo/signature');
     });
 
     it('records the Minister’s decision with who took it', () => {

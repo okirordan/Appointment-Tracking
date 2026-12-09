@@ -36,6 +36,7 @@ class MemoPresenter
 {
     public function __construct(
         private MemoRoutingService $routing,
+        private MemoAttachmentPreviewer $previews,
         private MemoActorResolver $actors,
         private MemoThreadService $thread,
         private MemoParticipation $participation,
@@ -141,21 +142,14 @@ class MemoPresenter
                     : 'Signed electronically after re-authentication',
             ],
             'attachments' => $memo->attachments->whereNull('message_id')->map(fn (MemoAttachment $attachment) => [
-                'id' => $attachment->id,
-                'name' => $attachment->original_name,
-                'size' => $this->size($attachment->size_bytes),
+                ...$this->attachment($memo, $attachment),
                 'added_by' => $attachment->uploader?->full_name,
-                'download_url' => route('ememo.attachments.download', [$memo, $attachment]),
                 'remove_url' => $memo->status->isPreDispatch() ? route('ememo.drafts.attachments.destroy', [$memo, $attachment]) : null,
             ])->values()->all(),
             'route' => $route = $this->route($memo, $parties),
             'tracker' => $this->tracker($memo, $parties, $route),
             'endorsements' => $this->endorsements($memo),
-            'specimen' => [
-                'on_file' => ($specimen = $this->specimens->active($actor->realUser())) !== null,
-                'image_url' => $specimen ? route('ememo.my-signature.image', ['v' => $specimen->id]) : null,
-                'upload_url' => route('ememo.my-signature', ['back' => parse_url(route('ememo.show', $memo), PHP_URL_PATH)]),
-            ],
+            'specimen' => $this->specimens->summary($actor->realUser(), parse_url(route('ememo.show', $memo), PHP_URL_PATH) ?: null),
             'return_targets' => $gate->allows('returnForCorrection', $memo) ? $this->dispatch->returnTargets($memo, $actor) : null,
             'phrases' => MemoMinutePhrase::query()->where('active', true)->orderBy('sort_order')->orderBy('text')->limit(12)->pluck('text')->all(),
             'clocks' => $memo->clocks()->with(['party', 'organizationalUnit'])->orderBy('id')->get()->map(fn (MemoClock $clock) => [
@@ -296,12 +290,7 @@ class MemoPresenter
                 'corrected_by' => $correctedBy->get($message->id, []),
                 'answers' => $message->answers_message_id,
                 'answered' => $message->kind === MemoMessageKind::Query ? in_array($message->id, $answered, true) : null,
-                'attachments' => $message->attachments->map(fn (MemoAttachment $attachment) => [
-                    'id' => $attachment->id,
-                    'name' => $attachment->original_name,
-                    'size' => $this->size($attachment->size_bytes),
-                    'download_url' => route('ememo.attachments.download', [$memo, $attachment]),
-                ])->values()->all(),
+                'attachments' => $message->attachments->map(fn (MemoAttachment $attachment) => $this->attachment($memo, $attachment))->values()->all(),
                 'minute' => $message->minute === null ? null : [
                     'action' => MemoAction::tryFrom($message->minute->action_type)?->label() ?? $message->minute->action_type,
                     'due' => $message->minute->due_at?->timezone($tz)->format('j M Y'),
@@ -514,6 +503,26 @@ class MemoPresenter
     private function dateTime(?CarbonInterface $date): ?string
     {
         return $date?->timezone(config('ememo.timezone'))->format('j M Y, H:i');
+    }
+
+    /**
+     * A file as the lists and the in-app previewer show it.
+     *
+     * @return array{id: int, name: string, size: string, extension: string, added_at: ?string, download_url: string, preview: array{kind: string, url: ?string}}
+     */
+    private function attachment(Memo $memo, MemoAttachment $attachment): array
+    {
+        $kind = $this->previews->kind($attachment);
+
+        return [
+            'id' => $attachment->id,
+            'name' => $attachment->original_name,
+            'size' => $this->size($attachment->size_bytes),
+            'extension' => strtolower(pathinfo((string) $attachment->original_name, PATHINFO_EXTENSION)),
+            'added_at' => $this->dateTime($attachment->created_at),
+            'download_url' => route('ememo.attachments.download', [$memo, $attachment]),
+            'preview' => ['kind' => $kind, 'url' => $kind === 'none' ? null : route('ememo.attachments.preview', [$memo, $attachment])],
+        ];
     }
 
     private function size(int $bytes): string

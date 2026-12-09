@@ -82,7 +82,9 @@ try {
             break;
 
         case 'rollback':
-            Artisan::call('migrate:rollback', ['--step' => 6, '--force' => true]);
+            // Every migration from the memos tables onward, however many later ones there are.
+            $steps = count(array_filter(glob(database_path('migrations/*.php')), fn (string $file) => basename($file) >= '2026_12_09_000002'));
+            Artisan::call('migrate:rollback', ['--step' => $steps, '--force' => true]);
             $gone = ! Schema::hasTable('memos') && ! Schema::hasColumn('principal_delegates', 'memo_scopes')
                 && ! Schema::hasColumn('notifications', 'related_memo_id') && ! Schema::hasColumn('user_positions', 'acting_reason') && ! Schema::hasTable('memo_versions');
             Artisan::call('migrate', ['--force' => true]);

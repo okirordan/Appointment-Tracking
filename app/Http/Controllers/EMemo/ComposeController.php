@@ -23,6 +23,7 @@ use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoDraftService;
 use App\Services\EMemo\MemoOfficeDirectory;
 use App\Services\EMemo\MemoPresenter;
+use App\Services\EMemo\MemoSpecimenService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,6 +37,7 @@ class ComposeController extends Controller
         private MemoOfficeDirectory $offices,
         private EMemoSettings $settings,
         private MemoPresenter $presenter,
+        private MemoSpecimenService $specimens,
     ) {}
 
     public function create(Request $request): Response
@@ -72,6 +74,8 @@ class ComposeController extends Controller
 
         return [
             'author' => $this->author($request->user()),
+            // The originator's specimen goes on the FROM line when they submit; it can be added from the sign dialog.
+            'specimen' => $this->specimens->summary($actor->realUser(), $request->getPathInfo()),
             'draft' => $memo === null ? null : $this->draft($memo),
             'detail' => $memo === null ? null : $this->presenter->detail($memo, $request->user()),
             'options' => [

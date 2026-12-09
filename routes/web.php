@@ -136,6 +136,7 @@ Route::middleware('auth')->group(function () {
         Route::post('memos/{memo}/recall', [MemoActionController::class, 'recall'])->name('actions.recall');
         Route::post('memos/{memo}/copy', [MemoActionController::class, 'copy'])->name('actions.copy');
         Route::get('memos/{memo}/attachments/{attachment}', [MemoAttachmentController::class, 'download'])->name('attachments.download');
+        Route::get('memos/{memo}/attachments/{attachment}/preview', [MemoAttachmentController::class, 'preview'])->name('attachments.preview');
         Route::post('memos/{memo}/messages', [MemoWorkController::class, 'message'])->middleware('throttle:30,1')->name('actions.message');
         Route::post('memos/{memo}/minute', [MemoWorkController::class, 'minute'])->name('actions.minute');
         Route::get('memos/{memo}/minute/due', [MemoWorkController::class, 'minuteDue'])->name('minute.due');

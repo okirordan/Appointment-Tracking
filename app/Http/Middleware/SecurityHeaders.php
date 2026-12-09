@@ -19,7 +19,7 @@ class SecurityHeaders
 
         $response = $next($request);
 
-        $isEvidencePreview = $request->routeIs('evidence.preview', 'mail.attachments.preview');
+        $isEvidencePreview = $request->routeIs('evidence.preview', 'mail.attachments.preview', 'ememo.attachments.preview');
 
         $response->headers->set('X-Frame-Options', $isEvidencePreview ? 'SAMEORIGIN' : 'DENY');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
@@ -33,6 +33,8 @@ class SecurityHeaders
         $response->headers->set('Content-Security-Policy', implode('; ', $isEvidencePreview ? [
             "default-src 'none'",
             "style-src 'unsafe-inline'",
+            // Pictures inside a previewed Word document are embedded as data URIs.
+            'img-src data:',
             "frame-ancestors 'self'",
         ] : [
             "default-src 'self'",

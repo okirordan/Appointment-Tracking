@@ -2189,3 +2189,611 @@
         grid-column: 1;
     }
 }
+
+/* ── Specimen signature added from a dialog ─────────────────────────── */
+.em-specimen-add {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    background: var(--control-surface);
+    font-size: var(--text-sm);
+}
+.em-specimen-add.is-needed {
+    border-color: var(--warn);
+    background: var(--warn-soft);
+}
+.em-specimen-add-lead {
+    margin: 0;
+    color: var(--body);
+}
+.em-specimen-add-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.em-specimen-drop {
+    flex: 1 1 220px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--label);
+    cursor: pointer;
+}
+.em-specimen-drop:hover,
+.em-specimen-add input:focus-visible + .em-specimen-drop {
+    border-color: var(--pri400);
+}
+.em-specimen-drop svg {
+    width: 22px;
+    height: 22px;
+    flex: none;
+}
+.em-specimen-drop img {
+    height: 36px;
+    width: auto;
+    max-width: 140px;
+    object-fit: contain;
+}
+.em-specimen-drop span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ── Date and time in memo lists ────────────────────────────────────── */
+.em-when-col {
+    width: 150px;
+    white-space: nowrap;
+}
+.em-when {
+    display: grid;
+    gap: 1px;
+    line-height: 1.25;
+}
+.em-when-label {
+    color: var(--label);
+    font-size: var(--text-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.em-when time {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--title);
+}
+.em-when-day {
+    font-weight: 600;
+}
+.em-when-time {
+    font-variant-numeric: tabular-nums;
+    color: var(--body);
+}
+.em-when-sub {
+    color: var(--label);
+    font-size: var(--text-xs);
+}
+.em-when-none {
+    color: var(--label);
+}
+
+/* ── Attachment cards ───────────────────────────────────────────────── */
+.em-memo-files {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+.ememo .em-memo-files h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 10px;
+}
+.em-memo-files h3 svg {
+    width: 16px;
+    height: 16px;
+}
+.em-file-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.em-file-cards.is-compact {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    margin-top: 8px;
+}
+.em-file-card {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--card);
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+.em-file-card:hover {
+    border-color: var(--pri400);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--title) 10%, transparent);
+}
+.em-file-open {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+}
+.em-file-open:focus-visible {
+    outline: 2px solid var(--pri400);
+    outline-offset: -2px;
+    border-radius: var(--radius-md);
+}
+.em-file-text {
+    display: grid;
+    min-width: 0;
+}
+.em-file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--title);
+    font-weight: 600;
+    font-size: var(--text-sm);
+}
+.em-file-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--label);
+    font-size: var(--text-xs);
+}
+.em-file-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding-right: 6px;
+}
+.em-file-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 7px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--label);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+    text-decoration: none;
+}
+.em-file-action:hover {
+    background: var(--hover);
+    color: var(--title);
+}
+.em-file-action svg {
+    width: 15px;
+    height: 15px;
+}
+.em-file-remove:hover {
+    color: var(--err);
+}
+.em-file-cards.is-compact .em-file-action span {
+    display: none;
+}
+
+/* The file badge: an icon with the extension, tinted by kind. */
+.em-file-icon {
+    position: relative;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 40px;
+    border-radius: 7px;
+    background: var(--pri-soft);
+    color: var(--pri);
+}
+.em-file-icon svg {
+    width: 18px;
+    height: 18px;
+    margin-top: -8px;
+}
+.em-file-ext {
+    position: absolute;
+    bottom: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.em-file-pdf {
+    background: var(--err-soft);
+    color: var(--err);
+}
+.em-file-document,
+.em-file-doc {
+    background: var(--info-soft);
+    color: var(--pri);
+}
+.em-file-sheet {
+    background: var(--succ-soft);
+    color: var(--succ);
+}
+.em-file-image {
+    background: var(--warn-soft);
+    color: var(--warn);
+}
+.em-file-icon-lg {
+    width: 64px;
+    height: 72px;
+    border-radius: 12px;
+}
+.em-file-icon-lg svg {
+    width: 30px;
+    height: 30px;
+    margin-top: -12px;
+}
+.em-file-icon-lg .em-file-ext {
+    bottom: 8px;
+    font-size: 11px;
+}
+
+/* ── Attachment viewer ──────────────────────────────────────────────── */
+/* A neutral dark stage in both themes, so pages and pictures read clearly. */
+.em-viewer-backdrop {
+    position: fixed;
+    inset: 0;
+    /* Above the app title bar (100) and dialogs. */
+    z-index: 200;
+    background: rgba(14, 14, 16, 0.88);
+    backdrop-filter: blur(6px);
+    animation: em-viewer-fade 0.16s ease-out;
+}
+.em-viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 201;
+    display: grid;
+    grid-template-rows: auto 1fr auto auto;
+    color: #f4f3f0;
+    animation: em-viewer-rise 0.2s ease-out;
+}
+.em-viewer:focus {
+    outline: none;
+}
+.em-viewer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 16px;
+    background: rgba(0, 0, 0, 0.35);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.em-viewer-file {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+.em-viewer-names {
+    display: grid;
+    min-width: 0;
+}
+.em-viewer-title {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+}
+.em-viewer-meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 12px;
+}
+.em-viewer-tools {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+}
+.em-viewer-count {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.em-viewer-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.07);
+}
+.em-viewer-btn,
+.em-viewer-zoom {
+    display: inline-grid;
+    place-items: center;
+    min-width: 34px;
+    height: 34px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: rgba(255, 255, 255, 0.86);
+    font: inherit;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    text-decoration: none;
+}
+.em-viewer-zoom {
+    min-width: 52px;
+}
+.em-viewer-btn svg {
+    width: 18px;
+    height: 18px;
+}
+.em-viewer-btn:hover,
+.em-viewer-zoom:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
+.em-viewer-btn:focus-visible,
+.em-viewer-zoom:focus-visible,
+.em-viewer-nav:focus-visible,
+.em-viewer-thumb:focus-visible {
+    outline: 2px solid #f2c14e;
+    outline-offset: 1px;
+}
+.em-viewer-close:hover {
+    background: rgba(220, 70, 60, 0.85);
+}
+.em-viewer-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 0;
+    padding: 18px 72px;
+    overflow: hidden;
+}
+.em-viewer-frame {
+    width: min(1100px, 100%);
+    height: 100%;
+    border: 0;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.em-viewer-page {
+    background: #eceae4;
+}
+.em-viewer-canvas {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    touch-action: none;
+    cursor: zoom-in;
+}
+.em-viewer-canvas.is-zoomed {
+    cursor: grab;
+}
+.em-viewer-canvas.is-zoomed:active {
+    cursor: grabbing;
+}
+.em-viewer-canvas img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 4px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    transition:
+        transform 0.18s ease,
+        opacity 0.2s ease;
+    user-select: none;
+}
+.em-viewer-canvas img.is-loading {
+    opacity: 0;
+}
+.em-viewer-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 10px;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 13px;
+    pointer-events: none;
+}
+.em-viewer-loading svg {
+    width: 30px;
+    height: 30px;
+    animation: em-viewer-spin 0.9s linear infinite;
+}
+.em-viewer-empty {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    max-width: 420px;
+    padding: 32px 28px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    text-align: center;
+}
+.em-viewer-empty h2 {
+    margin: 6px 0 0;
+    color: #fff;
+    font-size: 18px;
+}
+.em-viewer-empty p {
+    margin: 0 0 8px;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 14px;
+}
+.em-viewer-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    cursor: pointer;
+}
+.em-viewer-nav:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+.em-viewer-nav svg {
+    width: 22px;
+    height: 22px;
+}
+.em-viewer-prev {
+    left: 14px;
+}
+.em-viewer-next {
+    right: 14px;
+}
+.em-viewer-strip {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px 12px;
+    overflow-x: auto;
+    background: rgba(0, 0, 0, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.em-viewer-thumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    max-width: 220px;
+    padding: 6px 10px 6px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.8);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.em-viewer-thumb span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.em-viewer-thumb .em-file-icon {
+    width: 28px;
+    height: 32px;
+}
+.em-viewer-thumb .em-file-icon svg {
+    width: 14px;
+    height: 14px;
+}
+.em-viewer-thumb .em-file-ext {
+    font-size: 7px;
+    bottom: 3px;
+}
+.em-viewer-thumb:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+.em-viewer-thumb.is-current {
+    border-color: #f2c14e;
+    background: rgba(242, 193, 78, 0.14);
+    color: #fff;
+}
+.em-viewer-hint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 0;
+    padding: 0 0 10px;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 12px;
+}
+.em-viewer-hint svg {
+    width: 13px;
+    height: 13px;
+}
+@keyframes em-viewer-fade {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes em-viewer-rise {
+    from {
+        opacity: 0;
+        transform: scale(0.985);
+    }
+}
+@keyframes em-viewer-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .em-viewer,
+    .em-viewer-backdrop,
+    .em-viewer-canvas img {
+        animation: none;
+        transition: none;
+    }
+}
+@media (max-width: 760px) {
+    .em-viewer-bar {
+        flex-wrap: wrap;
+        padding: 8px 10px;
+    }
+    .em-viewer-tools {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .em-viewer-stage {
+        padding: 8px;
+    }
+    .em-viewer-nav {
+        top: auto;
+        bottom: 14px;
+        margin-top: 0;
+    }
+    .em-viewer-strip {
+        justify-content: flex-start;
+    }
+    .em-when-col {
+        width: auto;
+    }
+}

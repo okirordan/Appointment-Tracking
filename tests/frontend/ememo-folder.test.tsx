@@ -44,23 +44,38 @@ const row = (overrides: Partial<MemoRow>): MemoRow => ({
 vi.mock('@/hooks/use-confirm', () => ({ useConfirm: () => vi.fn() }));
 
 describe('e-Memo folder (prototype layout)', () => {
-    it('lists Status, Subject, From, With and Days, filters in one row, and exports with the current filters', () => {
+    it('lists Status, Subject, From, With and the date and time, filters in one row, and exports with the current filters', () => {
         render(
             <MemoFolder
                 folder={{ key: 'inbox', label: 'Inbox', hint: 'Memos addressed to your office.' }}
                 filters={{ tag: 'red' }}
-                rows={[row({ subject: 'ICT monitoring report', type: 'Loose Minute', days: 3, attachments: 2, with: 'C/LEIT' })]}
+                rows={[
+                    row({
+                        subject: 'ICT monitoring report',
+                        type: 'Loose Minute',
+                        attachments: 2,
+                        with: 'C/LEIT',
+                        when: {
+                            label: 'Received',
+                            day: 'Sun 6 Dec 2026',
+                            date: 'Sun 6 Dec 2026',
+                            time: '14:20',
+                            iso: '2026-12-06T14:20:00+03:00',
+                            ago: '3 days ago',
+                        },
+                    }),
+                ]}
                 pagination={{ total: 1, page: 1, last_page: 1, from: 1, to: 1 }}
                 savedFilters={[]}
                 options={{ tags: [{ value: 'red', label: 'Overdue' }], priorities: [], types: [], actions: [] }}
             />,
         );
 
-        expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Status', 'Subject', 'From', 'With', 'Days']);
+        expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Status', 'Subject', 'From', 'With', 'Date & time']);
         const cells = screen.getAllByRole('cell');
         expect(cells[1].textContent).toContain('Loose Minute');
         expect(cells[1].textContent).toContain('2 attachments');
-        expect(cells[4].textContent).toBe('3 days');
+        expect(cells[4].textContent).toBe('ReceivedSun 6 Dec 202614:203 days ago');
         expect(screen.getByText(/1 memo · Memos addressed/)).toBeTruthy();
 
         // Priority, type, action and date sit behind "More filters".

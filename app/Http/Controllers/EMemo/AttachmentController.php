@@ -8,11 +8,14 @@ use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
 use App\Services\EMemo\EMemoSettings;
 use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\MemoAttachmentPreviewer;
 use App\Services\EMemo\MemoDraftService;
 use App\Services\EMemo\MemoHistory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -26,6 +29,7 @@ class AttachmentController extends Controller
         private MemoDraftService $drafts,
         private MemoHistory $history,
         private EMemoSettings $settings,
+        private MemoAttachmentPreviewer $previews,
     ) {}
 
     public function store(Request $request, Memo $memo): RedirectResponse
@@ -64,6 +68,31 @@ class AttachmentController extends Controller
             'Content-Type' => $attachment->mime,
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * Read an attachment in the app without downloading it: PDFs and images
+     * inline, Word documents and spreadsheets as a formatted read-only page.
+     * Authorised exactly like a download.
+     */
+    public function preview(Memo $memo, MemoAttachment $attachment): Response|StreamedResponse
+    {
+        $this->authorize('downloadAttachment', [$memo, $attachment]);
+        $disk = Storage::disk($attachment->disk);
+        abort_unless($disk->exists($attachment->path), 404);
+        $kind = $this->previews->kind($attachment);
+        abort_if($kind === 'none', 415, 'This file type cannot be previewed. Download it instead.');
+
+        $private = ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store'];
+        if ($kind === 'document' || $kind === 'sheet') {
+            return response($this->previews->html($attachment), 200, ['Content-Type' => 'text/html; charset=UTF-8', ...$private]);
+        }
+
+        return $disk->response($attachment->path, $attachment->original_name, [
+            'Content-Type' => $attachment->mime,
+            'Content-Disposition' => HeaderUtils::makeDisposition('inline', $attachment->original_name, 'attachment.'.pathinfo((string) $attachment->original_name, PATHINFO_EXTENSION)),
+            ...$private,
         ]);
     }
 }

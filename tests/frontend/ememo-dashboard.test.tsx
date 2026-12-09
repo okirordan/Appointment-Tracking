@@ -71,7 +71,7 @@ describe('e-Memo dashboard (prototype layout)', () => {
 
         expect(screen.getByRole('heading', { name: 'Good morning, Commissioner LEIT' })).toBeTruthy();
         expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/ememo.folders.show');
-        expect(screen.getByRole('columnheader', { name: 'Days' })).toBeTruthy();
+        expect(screen.getByRole('columnheader', { name: 'Date & time' })).toBeTruthy();
         expect(screen.getByText('Office of the PS')).toBeTruthy();
         expect(screen.getByText('0145 · at gateway')).toBeTruthy();
         expect(screen.getByText('1 day')).toBeTruthy();

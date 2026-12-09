@@ -1,5 +1,6 @@
 import Modal from '@/components/ats/modal';
 import OfficePicker from '@/components/ememo/office-picker';
+import SpecimenPanel from '@/components/ememo/specimen-panel';
 import { decisionNeedsNote, decisionNoteLabel, minuteDueHint } from '@/lib/ememo';
 import { cn } from '@/lib/utils';
 import type { MemoDetail, Office } from '@/types/ememo';
@@ -332,22 +333,12 @@ export function TaskDialog({ memo, processing, errors, onCancel, onSubmit }: Dia
  */
 export function SignaturePreview({ specimen, error }: { specimen: MemoDetail['specimen']; error?: string }) {
     return (
-        <div className="em-sign-preview" role={error ? 'alert' : undefined}>
-            {specimen.on_file && specimen.image_url ? (
-                <>
-                    <img src={specimen.image_url} alt="Your specimen signature" />
-                    <span>Your signature, with today’s date and time, is added to this minute. A minute cannot be edited once submitted.</span>
-                </>
-            ) : (
-                <span>
-                    {error ?? 'You have no specimen signature on file.'}{' '}
-                    <a className="em-link" href={specimen.upload_url}>
-                        Upload my signature
-                    </a>{' '}
-                    before you act on this memo.
-                </span>
-            )}
-        </div>
+        <SpecimenPanel
+            specimen={specimen}
+            error={error}
+            reload={['memo']}
+            note="Your signature, with today’s date and time, is added to this minute. A minute cannot be edited once submitted."
+        />
     );
 }
 

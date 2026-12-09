@@ -1,4 +1,6 @@
 import Modal from '@/components/ats/modal';
+import SpecimenPanel from '@/components/ememo/specimen-panel';
+import type { Specimen } from '@/types/ememo';
 import { useState, type FormEvent } from 'react';
 
 interface Props {
@@ -6,41 +8,81 @@ interface Props {
     reference?: string | null;
     error?: string;
     confirmError?: string;
+    /** The originator's specimen signature, applied to the FROM line. */
+    specimen?: Specimen;
+    /** Page props to refresh after a signature is added from this dialog. */
+    reload?: string[];
+    signatureError?: string;
+    /** Anything else that stopped the submission, so it is never silent. */
+    problems?: string[];
     processing: boolean;
     onCancel: () => void;
     onSign: (credential: string) => void;
 }
 
 /** FR-2.2: confirm the signature by re-entering the password or an authenticator code. */
-export default function SignDialog({ office, error, confirmError, processing, onCancel, onSign }: Props) {
+export default function SignDialog({
+    office,
+    error,
+    confirmError,
+    specimen,
+    reload = [],
+    signatureError,
+    problems = [],
+    processing,
+    onCancel,
+    onSign,
+}: Props) {
     const [credential, setCredential] = useState('');
     const [confirmed, setConfirmed] = useState(false);
     const [touched, setTouched] = useState(false);
+    const blocked = specimen !== undefined && specimen.required && !specimen.on_file;
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
         setTouched(true);
-        if (credential === '' || !confirmed) return;
+        if (credential === '' || !confirmed || blocked) return;
         onSign(credential);
     };
 
     return (
         <Modal
             title="Sign and submit"
-            description="Your stored signature will be applied to this memo. Re-enter your password or the code from your authenticator app."
+            description="Your specimen signature goes on the FROM line with today’s date. Re-enter your password or the code from your authenticator app."
             onClose={onCancel}
             footer={
                 <>
                     <button type="button" className="em-btn" onClick={onCancel}>
                         Cancel
                     </button>
-                    <button type="submit" form="ememo-sign-form" className="em-btn em-btn-primary" disabled={processing}>
+                    <button type="submit" form="ememo-sign-form" className="em-btn em-btn-primary" disabled={processing || blocked}>
                         {processing ? 'Submitting…' : 'Sign & submit'}
                     </button>
                 </>
             }
         >
             <form id="ememo-sign-form" className="ememo em-dialog-form" onSubmit={submit} noValidate>
+                {problems.length > 0 && (
+                    <div className="em-note em-note-bad" role="alert">
+                        {problems.length === 1 ? (
+                            problems[0]
+                        ) : (
+                            <ul>
+                                {problems.map((problem) => (
+                                    <li key={problem}>{problem}</li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+                )}
+                {specimen && (
+                    <SpecimenPanel
+                        specimen={specimen}
+                        error={signatureError}
+                        reload={reload}
+                        note="This signature is placed on the FROM line with today’s date and time."
+                    />
+                )}
                 <div className="em-field">
                     <label htmlFor="ememo-credential">Password or authenticator code</label>
                     <input

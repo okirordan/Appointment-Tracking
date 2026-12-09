@@ -1,4 +1,5 @@
 import Modal from '@/components/ats/modal';
+import { AttachmentCards } from '@/components/ememo/attachment-viewer';
 import EMemoLayout from '@/components/ememo/layout';
 import ThreadPanel from '@/components/ememo/memo-thread';
 import { AdviceDialog, BringUpDialog, DecisionDialog, MinuteDialog, SignaturePreview, TaskDialog } from '@/components/ememo/memo-work-dialogs';
@@ -77,7 +78,8 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             forceFormData: withFiles,
             onSuccess: () => setDialog(null),
             onError: (errs) => {
-                if (!keepOpenOn.some((key) => errs[key])) setDialog(null);
+                // A missing specimen signature is fixed inside the dialog, so it stays open for that too.
+                if (![...keepOpenOn, 'signature'].some((key) => errs[key])) setDialog(null);
             },
             onFinish: () => setProcessing(false),
         });
@@ -384,18 +386,12 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     {/* body_html is cleaned on the server (allow-listed formatting tags only). */}
                     <div className="em-body" dangerouslySetInnerHTML={{ __html: memo.body_html }} />
                     {memo.attachments.length > 0 && (
-                        <ul className="em-attachments-list" aria-label="Attachments">
-                            {memo.attachments.map((attachment) => (
-                                <li key={attachment.id}>
-                                    <Paperclip aria-hidden="true" />
-                                    <a href={attachment.download_url}>{attachment.name}</a>
-                                    <small>
-                                        {attachment.size}
-                                        {attachment.added_by ? ` · added by ${attachment.added_by}` : ''}
-                                    </small>
-                                </li>
-                            ))}
-                        </ul>
+                        <section className="em-memo-files" aria-labelledby="em-memo-files">
+                            <h3 id="em-memo-files">
+                                <Paperclip aria-hidden="true" /> Attachments ({memo.attachments.length})
+                            </h3>
+                            <AttachmentCards files={memo.attachments} />
+                        </section>
                     )}
                     {memo.date && <MinutesSection memo={memo} />}
                 </article>
@@ -543,12 +539,20 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     office={memo.address.from}
                     error={errors.credential}
                     confirmError={errors.confirm}
+                    specimen={memo.specimen}
+                    reload={['memo']}
+                    signatureError={errors.signature}
+                    problems={Object.entries(errors)
+                        .filter(([key]) => !['credential', 'confirm', 'signature'].includes(key))
+                        .map(([, message]) => message)}
                     processing={processing}
                     onCancel={() => setDialog(null)}
                     onSign={(credential) =>
                         post(route('ememo.dispatch', memo.uuid), { credential, confirm: true, lock_version: memo.lock_version }, [
                             'credential',
                             'confirm',
+                            'memo',
+                            'position_id',
                         ])
                     }
                 />

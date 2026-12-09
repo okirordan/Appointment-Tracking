@@ -1,4 +1,4 @@
-import { Paperclip } from '@/components/icons';
+import { AttachmentCards } from '@/components/ememo/attachment-viewer';
 import { composerRule } from '@/lib/ememo';
 import type { MemoThread, ThreadMessage } from '@/types/ememo';
 import { router, usePage } from '@inertiajs/react';
@@ -46,17 +46,7 @@ export default function ThreadPanel({ uuid, thread }: { uuid: string; thread: Me
                                 </p>
                             )}
                             <p className="em-message-body">{message.body}</p>
-                            {message.attachments.length > 0 && (
-                                <ul className="em-attachments-list">
-                                    {message.attachments.map((file) => (
-                                        <li key={file.id}>
-                                            <Paperclip aria-hidden="true" />
-                                            <a href={file.download_url}>{file.name}</a>
-                                            <small>{file.size}</small>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
+                            <AttachmentCards files={message.attachments} label="Files with this message" compact />
                             <div className="em-message-foot">
                                 {message.corrected_by.length > 0 && <span className="em-pill em-pill-warn">Corrected below</span>}
                                 {message.answered === false && <span className="em-pill em-pill-warn">Awaiting answer</span>}

@@ -30,12 +30,20 @@ export interface Labelled<V = string> {
 
 export type TagValue = 'grey' | 'green' | 'orange' | 'red';
 
-export interface MemoAttachmentItem {
+/** A file on a memo or a thread message, with what the in-app previewer needs. */
+export interface PreviewableFile {
     id: number;
     name: string;
     size: string;
-    added_by: string | null;
+    extension: string;
+    added_at: string | null;
+    added_by?: string | null;
     download_url: string;
+    preview: { kind: 'pdf' | 'image' | 'document' | 'sheet' | 'none'; url: string | null };
+}
+
+export interface MemoAttachmentItem extends PreviewableFile {
+    added_by: string | null;
     remove_url: string | null;
 }
 
@@ -86,7 +94,7 @@ export interface MemoDetail {
     route: RouteStop[];
     tracker: MemoTracker;
     endorsements: MemoEndorsementItem[];
-    specimen: { on_file: boolean; image_url: string | null; upload_url: string };
+    specimen: Specimen;
     return_targets: { previous: string | null; originator: string } | null;
     phrases: string[];
     clocks: { office: string; kind: string; due: string | null; state: string; tag: Labelled<TagValue> }[];
@@ -227,6 +235,18 @@ export interface MemoRow {
     bring_up_on?: string | null;
     days?: number | null;
     waiting_days?: number | null;
+    when?: MemoWhen | null;
+}
+
+/** When a memo in a list was received, sent, saved or closed, in the ministry's time zone. */
+export interface MemoWhen {
+    label: 'Received' | 'Sent' | 'Saved' | 'Closed';
+    /** Today, Yesterday, or the full date. */
+    day: string;
+    date: string;
+    time: string;
+    iso: string;
+    ago: string;
 }
 
 export interface RailFolder {
@@ -252,7 +272,7 @@ export interface ThreadMessage {
     corrected_by: number[];
     answers: number | null;
     answered: boolean | null;
-    attachments: { id: number; name: string; size: string; download_url: string }[];
+    attachments: PreviewableFile[];
     minute: { action: string; due: string | null; to: string[]; task: string | null } | null;
 }
 
@@ -264,4 +284,13 @@ export interface MemoThread {
     direct_offices: { id: number; label: string }[];
     open_queries: Option<number>[];
     own_messages: Option<number>[];
+}
+
+/** The signed-in officer's specimen signature, as the sign and act dialogs need it. */
+export interface Specimen {
+    on_file: boolean;
+    required: boolean;
+    image_url: string | null;
+    upload_url: string;
+    store_url: string;
 }

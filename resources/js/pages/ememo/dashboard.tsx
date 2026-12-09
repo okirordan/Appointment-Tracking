@@ -1,5 +1,6 @@
 import EMemoLayout from '@/components/ememo/layout';
 import MemoTable from '@/components/ememo/memo-table';
+import MemoWhen from '@/components/ememo/memo-when';
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
 import { Plus, Search } from '@/components/icons';
 import { daysLabel, shortReference } from '@/lib/ememo';
@@ -104,8 +105,8 @@ export default function EMemoDashboard({ greeting, canCompose, query, results, c
                                         <th scope="col">Status</th>
                                         <th scope="col">Subject</th>
                                         <th scope="col">From</th>
-                                        <th scope="col" className="em-num">
-                                            Days
+                                        <th scope="col" className="em-when-col">
+                                            Date &amp; time
                                         </th>
                                     </tr>
                                 </thead>
@@ -133,7 +134,9 @@ export default function EMemoDashboard({ greeting, canCompose, query, results, c
                                                 </div>
                                             </td>
                                             <td className={row.unread ? 'em-strong' : undefined}>{row.from ?? '—'}</td>
-                                            <td className="em-num">{row.days ?? '—'}</td>
+                                            <td className="em-when-col">
+                                                <MemoWhen when={row.when} />
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>

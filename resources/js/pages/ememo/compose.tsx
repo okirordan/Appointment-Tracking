@@ -1,19 +1,21 @@
+import { AttachmentCards } from '@/components/ememo/attachment-viewer';
 import EMemoLayout from '@/components/ememo/layout';
 import OfficePicker from '@/components/ememo/office-picker';
 import RichTextEditor from '@/components/ememo/rich-text-editor';
 import SignDialog from '@/components/ememo/sign-dialog';
 import ThruRows, { thruRow, type ThruRow } from '@/components/ememo/thru-rows';
-import { Paperclip, Save, Send, Trash2, UploadCloud } from '@/components/icons';
+import { Save, Send, Trash2, UploadCloud } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
 import { csrfHeaders } from '@/lib/csrf';
 import { chainThru, lineToAdd, routeLine, subjectCounter, typeNote } from '@/lib/ememo';
 import { pushToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import type { DraftData, MemoDetail, Office, Option, ThruStop } from '@/types/ememo';
+import type { DraftData, MemoDetail, Office, Option, Specimen, ThruStop } from '@/types/ememo';
 import { router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 
 interface Props {
+    specimen: Specimen;
     draft: DraftData | null;
     detail: MemoDetail | null;
     options: {
@@ -58,12 +60,28 @@ interface Saved {
 type Errors = Record<string, string>;
 
 /** Today in the browser's calendar, for the due-date picker's minimum. */
+// Errors shown beside a form field; anything else from a submission is shown in the sign dialog.
+const FORM_FIELDS = [
+    'type',
+    'category_id',
+    'from_position_id',
+    'to',
+    'thru',
+    'cc',
+    'subject',
+    'body_html',
+    'requested_due_on',
+    'subject_file_id',
+    'file',
+];
+const SIGN_FIELDS = ['credential', 'confirm', 'signature'];
+
 function todayIso(): string {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-export default function Compose({ draft, detail, options, limits, author }: Props) {
+export default function Compose({ draft, detail, options, limits, author, specimen }: Props) {
     const confirm = useConfirm();
     const pageErrors = usePage().props.errors as Errors;
     const [form, setForm] = useState<FormState>(() => ({
@@ -265,7 +283,14 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
             {
                 preserveScroll: true,
                 onError: (errs) => {
-                    if (!errs.credential && !errs.confirm) setSigning(false);
+                    // Signing problems stay in the dialog; a field problem closes it so the field can be fixed.
+                    const fields = Object.keys(errs).filter((key) => FORM_FIELDS.includes(key));
+                    if (fields.length > 0) {
+                        setSigning(false);
+                        pushToast('error', 'Please check the highlighted fields.');
+                    } else if (Object.keys(errs).some((key) => !SIGN_FIELDS.includes(key))) {
+                        pushToast('error', 'The memo was not submitted. See the message in the dialog.');
+                    }
                 },
                 onFinish: () => setProcessing(false),
             },
@@ -497,28 +522,17 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                         <div className="em-field">
                             <span className="em-label">Attachments</span>
                             <div className="em-attachments">
-                                {attachments.map((attachment) => (
-                                    <div key={attachment.id} className="em-attachment">
-                                        <Paperclip aria-hidden="true" />
-                                        <a href={attachment.download_url}>{attachment.name}</a>
-                                        <small>{attachment.size}</small>
-                                        {attachment.remove_url && (
-                                            <button
-                                                type="button"
-                                                className="em-link"
-                                                onClick={() =>
-                                                    router.delete(attachment.remove_url!, {
-                                                        preserveScroll: true,
-                                                        preserveState: true,
-                                                        only: ['detail', 'flash', 'errors'],
-                                                    })
-                                                }
-                                            >
-                                                Remove
-                                            </button>
-                                        )}
-                                    </div>
-                                ))}
+                                <AttachmentCards
+                                    files={attachments}
+                                    onRemove={(attachment) =>
+                                        attachment.remove_url &&
+                                        router.delete(attachment.remove_url, {
+                                            preserveScroll: true,
+                                            preserveState: true,
+                                            only: ['detail', 'flash', 'errors'],
+                                        })
+                                    }
+                                />
                                 <div
                                     className={cn('em-drop', dragging && 'em-drop-active')}
                                     onDragOver={(event) => {
@@ -640,6 +654,12 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                     office={fromLabel}
                     error={pageErrors.credential}
                     confirmError={pageErrors.confirm}
+                    specimen={specimen}
+                    reload={['specimen']}
+                    signatureError={pageErrors.signature}
+                    problems={Object.entries(pageErrors)
+                        .filter(([key]) => !FORM_FIELDS.includes(key) && !SIGN_FIELDS.includes(key))
+                        .map(([, message]) => message)}
                     processing={processing}
                     onCancel={() => setSigning(false)}
                     onSign={(credential) => void onSign(credential)}
