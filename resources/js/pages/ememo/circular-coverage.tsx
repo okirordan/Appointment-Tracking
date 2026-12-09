@@ -1,4 +1,5 @@
 import EMemoLayout from '@/components/ememo/layout';
+import { cn } from '@/lib/utils';
 import type { CoverageData } from '@/types/ememo';
 import { Link } from '@inertiajs/react';
 
@@ -31,7 +32,7 @@ export default function CircularCoverage({ memo, coverage }: Props) {
                     <strong>{coverage.acknowledged}</strong>
                     <span>Acknowledged</span>
                 </li>
-                <li className={`em-card em-stat${coverage.pending > 0 ? 'em-stat-warn' : ''}`}>
+                <li className={cn('em-card em-stat', coverage.pending > 0 && 'em-stat-warn')}>
                     <strong>{coverage.pending}</strong>
                     <span>Pending</span>
                 </li>

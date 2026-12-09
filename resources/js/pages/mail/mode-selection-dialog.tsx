@@ -1,4 +1,5 @@
 import Modal from '@/components/ats/modal';
+import { cn } from '@/lib/utils';
 import { useState } from 'react';
 import type { ModePreferences } from './mode-preferences-api';
 import type { MailMode } from './navigation';
@@ -112,7 +113,7 @@ export default function ModeSelectionDialog({
             <fieldset className="mode-cards">
                 <legend className="sr-only">Select a working mode</legend>
                 {(['basic', 'full'] as const).map((mode) => (
-                    <label key={mode} className={`mode-card${selected === mode ? 'is-selected' : ''}`}>
+                    <label key={mode} className={cn('mode-card', selected === mode && 'is-selected')}>
                         <span className="mode-card-heading">
                             <input type="radio" name="working-mode" value={mode} checked={selected === mode} onChange={() => setSelected(mode)} />
                             <strong>{mode === 'basic' ? 'Basic Mode' : 'Full Mode'}</strong>

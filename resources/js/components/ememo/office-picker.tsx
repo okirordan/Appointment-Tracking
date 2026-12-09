@@ -1,4 +1,5 @@
 import { X } from '@/components/icons';
+import { cn } from '@/lib/utils';
 import type { Office } from '@/types/ememo';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
@@ -102,9 +103,9 @@ export default function OfficePicker({
     return (
         <div className="em-field em-office-picker">
             <label htmlFor={id}>{label}</label>
-            <div className={`em-chips${error ? 'em-invalid' : ''}`}>
+            <div className={cn('em-chips', error && 'em-invalid')}>
                 {offices.map((office, index) => (
-                    <span key={office.id} className={`em-chip${office.tone === 'thru' ? 'em-chip-thru' : ''}`}>
+                    <span key={office.id} className={cn('em-chip', office.tone === 'thru' && 'em-chip-thru')}>
                         {numbered && <b aria-hidden="true">{index + 1}</b>}
                         {office.label}
                         {!office.locked && !disabled && (

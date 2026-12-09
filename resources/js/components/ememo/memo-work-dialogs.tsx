@@ -1,6 +1,7 @@
 import Modal from '@/components/ats/modal';
 import OfficePicker from '@/components/ememo/office-picker';
 import { decisionNeedsNote, decisionNoteLabel, minuteDueHint } from '@/lib/ememo';
+import { cn } from '@/lib/utils';
 import type { MemoDetail, Office } from '@/types/ememo';
 import { useEffect, useState } from 'react';
 
@@ -160,7 +161,7 @@ export function MinuteDialog({ memo, processing, errors, onCancel, onSubmit, can
                             onChange={(event) => setDueOn(event.target.value)}
                             aria-describedby="em-minute-due-hint"
                         />
-                        <span className={`em-hint${due?.clamped ? 'em-hint-warn' : ''}`} id="em-minute-due-hint" aria-live="polite">
+                        <span className={cn('em-hint', due?.clamped && 'em-hint-warn')} id="em-minute-due-hint" aria-live="polite">
                             {minuteDueHint(due)}
                         </span>
                         <span className="em-error" role={errors.due_on ? 'alert' : undefined}>

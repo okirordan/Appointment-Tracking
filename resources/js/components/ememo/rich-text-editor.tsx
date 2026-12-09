@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { TableKit } from '@tiptap/extension-table';
 import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -49,7 +50,7 @@ export default function RichTextEditor({ id, value, onChange, labelledBy, descri
     }, [editor, value]);
 
     return (
-        <div className={`em-editor${invalid ? 'em-invalid' : ''}`}>
+        <div className={cn('em-editor', invalid && 'em-invalid')}>
             {editor && <Toolbar editor={editor} disabled={disabled} />}
             <EditorContent editor={editor} />
         </div>

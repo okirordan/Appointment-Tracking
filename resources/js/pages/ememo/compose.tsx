@@ -8,6 +8,7 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { csrfHeaders } from '@/lib/csrf';
 import { mergeThru, missingSkipReasons, pruneSkips, routePreview, subjectCounter, typeNote } from '@/lib/ememo';
 import { pushToast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 import type { DraftData, MemoDetail, Office, Option, ThruSkip, ThruStop } from '@/types/ememo';
 import { router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
@@ -492,7 +493,7 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                 aria-invalid={allErrors.subject || counter.over ? true : undefined}
                                 onChange={(event) => set('subject', event.target.value)}
                             />
-                            <span className={`em-hint${counter.remaining <= 20 ? 'em-hint-warn' : ''}`} id="em-subject-count" aria-live="polite">
+                            <span className={cn('em-hint', counter.remaining <= 20 && 'em-hint-warn')} id="em-subject-count" aria-live="polite">
                                 {counter.label}
                             </span>
                             <span className="em-error" id="em-subject-error">

@@ -6,6 +6,7 @@ import OfficePicker from '@/components/ememo/office-picker';
 import SignDialog from '@/components/ememo/sign-dialog';
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
 import { ChevronDown, ClipboardList, Copy, Forward, Paperclip, Pencil, Printer, RotateCcw, Send } from '@/components/icons';
+import { cn } from '@/lib/utils';
 import type { MemoDetail, Office } from '@/types/ememo';
 import type { RequestPayload } from '@inertiajs/core';
 import { Link, router, usePage } from '@inertiajs/react';
@@ -54,7 +55,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
 
     const primary: ReactNode[] = [];
     const button = (key: Exclude<Dialog, null>, label: ReactNode, main = true) => (
-        <button key={key} type="button" className={`em-btn${main ? 'em-btn-primary' : ''}`} onClick={() => setDialog(key)}>
+        <button key={key} type="button" className={cn('em-btn', main && 'em-btn-primary')} onClick={() => setDialog(key)}>
             {label}
         </button>
     );
