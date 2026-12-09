@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\EMemoController;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoSavedFilter;
+use App\Services\AuditLogger;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoBringUpService;
 use App\Services\EMemo\MemoFolders;
@@ -18,11 +19,18 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Memo folders with filters and saved filters (FR-10.1, FR-10.4). */
 class FolderController extends Controller
 {
     private const FILTER_KEYS = ['q', 'tag', 'priority', 'type', 'action', 'since'];
+
+    /** An export holds at most this many pages of 25 rows. */
+    private const EXPORT_PAGES = 200;
 
     public function __construct(
         private MemoActorResolver $actors,
@@ -79,6 +87,60 @@ class FolderController extends Controller
                 'types' => array_map(fn (MemoType $type) => ['value' => $type->value, 'label' => $type->label()], MemoType::cases()),
                 'actions' => array_map(fn (MemoAction $action) => ['value' => $action->value, 'label' => $action->label()], MemoAction::cases()),
             ],
+        ]);
+    }
+
+    /**
+     * The folder as an Excel sheet (prototype "Export", FR-12): the rows the
+     * person can see, with the same filters. Subjects, references and offices
+     * only, never memo bodies or attachments. Every export is logged.
+     */
+    public function export(Request $request, string $folder, AuditLogger $audit): StreamedResponse
+    {
+        abort_unless(MemoFolders::exists($folder), 404);
+        $this->authorize('viewAny', Memo::class);
+        $actor = $this->actors->for($request->user(), $request);
+        $filters = array_filter($request->only(self::FILTER_KEYS), fn ($value) => is_string($value) && trim($value) !== '');
+        [$label] = MemoFolders::FOLDERS[$folder];
+
+        $rows = [];
+        for ($page = 1; $page <= self::EXPORT_PAGES; $page++) {
+            $chunk = $this->folders->page($folder, $actor, $filters, $page);
+            foreach ($chunk->items() as $memo) {
+                $rows[] = $this->folders->row($memo, $folder);
+            }
+            if ($page >= $chunk->lastPage()) {
+                break;
+            }
+        }
+        $audit->log('ememo', "Exported the {$label} folder to Excel", $request->user(), null, null, [
+            'folder' => $folder, 'filters' => $filters, 'rows' => count($rows),
+        ]);
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle(mb_substr($label, 0, 31));
+        $headings = ['Reference', 'Subject', 'Type', 'From', 'With', 'Status', 'Deadline', 'Priority', 'Sent', 'Due', 'Days'];
+        foreach ($headings as $column => $heading) {
+            $sheet->setCellValueExplicit([$column + 1, 1], $heading, DataType::TYPE_STRING);
+        }
+        $sheet->getStyle('A1:K1')->getFont()->setBold(true);
+        foreach ($rows as $index => $row) {
+            $cells = [
+                $row['reference'] ?? 'Draft', $row['subject'], $row['type'], $row['from'] ?? '', $row['with'] ?? '',
+                $row['status']['label'], $row['tag']['label'], $row['priority']['label'], $row['date'] ?? '', $row['due'] ?? '', $row['days'] ?? '',
+            ];
+            foreach ($cells as $column => $value) {
+                $sheet->setCellValueExplicit([$column + 1, $index + 2], $value, is_int($value) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
+            }
+        }
+        foreach (range('A', 'K') as $column) {
+            $sheet->getColumnDimension($column)->setAutoSize(true);
+        }
+        $sheet->freezePane('A2');
+
+        return response()->streamDownload(fn () => (new Xlsx($spreadsheet))->save('php://output'), 'ememo-'.$folder.'-'.now()->format('Ymd-Hi').'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 

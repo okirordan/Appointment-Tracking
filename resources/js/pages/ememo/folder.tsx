@@ -1,8 +1,9 @@
 import EMemoLayout from '@/components/ememo/layout';
 import MemoTable from '@/components/ememo/memo-table';
-import { Search, Trash2 } from '@/components/icons';
+import { Download, Filter, Search, Trash2 } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
 import { activeFilters } from '@/lib/ememo';
+import { cn } from '@/lib/utils';
 import type { MemoRow, Option } from '@/types/ememo';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
@@ -25,6 +26,7 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
     const [draft, setDraft] = useState<Filters>(filters);
     const [saveName, setSaveName] = useState('');
     const [saving, setSaving] = useState(false);
+    const [more, setMore] = useState(['priority', 'type', 'action', 'since'].some((key) => filters[key as keyof Filters]));
     const applied = activeFilters(filters);
     const url = route('ememo.folders.show', folder.key);
 
@@ -32,11 +34,13 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
         event?.preventDefault();
         router.get(url, activeFilters(next), { preserveScroll: true, preserveState: true });
     };
-    const select = (key: keyof Filters, list: Option[], label: string) => (
+    const select = (key: keyof Filters, list: Option[], label: string, any: string) => (
         <div className="em-field">
-            <label htmlFor={`em-filter-${key}`}>{label}</label>
+            <label htmlFor={`em-filter-${key}`} className="sr-only">
+                {label}
+            </label>
             <select id={`em-filter-${key}`} value={draft[key] ?? ''} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}>
-                <option value="">Any</option>
+                <option value="">{any}</option>
                 {list.map((option) => (
                     <option key={option.value} value={option.value}>
                         {option.label}
@@ -51,35 +55,43 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
             <div className="em-page-head">
                 <div>
                     <h1>{folder.label}</h1>
-                    <p className="em-sub">{folder.hint}</p>
+                    <p className="em-sub">
+                        {pagination.total} memo{pagination.total === 1 ? '' : 's'}
+                        {folder.hint ? ` · ${folder.hint}` : ''}
+                    </p>
+                </div>
+                <div className="em-actions">
+                    <a className="em-btn" href={route('ememo.folders.export', { folder: folder.key, ...applied })}>
+                        <Download aria-hidden="true" /> Export
+                    </a>
                 </div>
             </div>
 
             <form className="em-card em-filters" role="search" aria-label={`Filter ${folder.label}`} onSubmit={(event) => apply(draft, event)}>
                 <div className="em-field em-filter-q">
-                    <label htmlFor="em-filter-q">Subject, reference or sender</label>
+                    <label htmlFor="em-filter-q" className="sr-only">
+                        Filter by subject, office or reference
+                    </label>
                     <input
                         id="em-filter-q"
-                        type="text"
+                        type="search"
+                        placeholder="Filter by subject, office or reference"
                         maxLength={100}
                         value={draft.q ?? ''}
                         onChange={(event) => setDraft({ ...draft, q: event.target.value })}
                     />
                 </div>
-                {select('tag', options.tags, 'Deadline')}
-                {select('priority', options.priorities, 'Priority')}
-                {select('type', options.types, 'Type')}
-                {select('action', options.actions, 'Action')}
-                <div className="em-field">
-                    <label htmlFor="em-filter-since">Sent since</label>
-                    <input
-                        id="em-filter-since"
-                        type="date"
-                        value={draft.since ?? ''}
-                        onChange={(event) => setDraft({ ...draft, since: event.target.value })}
-                    />
-                </div>
+                {select('tag', options.tags, 'Status', 'Any status')}
                 <div className="em-actions em-filter-actions">
+                    <button
+                        type="button"
+                        className="em-btn em-btn-sm"
+                        aria-expanded={more}
+                        aria-controls="em-more-filters"
+                        onClick={() => setMore(!more)}
+                    >
+                        <Filter aria-hidden="true" /> More filters
+                    </button>
                     <button type="submit" className="em-btn em-btn-primary">
                         <Search aria-hidden="true" /> Apply
                     </button>
@@ -95,6 +107,23 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
                             Clear
                         </button>
                     )}
+                </div>
+                <div id="em-more-filters" className={cn('em-extra-filters', more && 'em-extra-filters-open')} hidden={!more}>
+                    {select('priority', options.priorities, 'Priority', 'All priorities')}
+                    {select('type', options.types, 'Type', 'All types')}
+                    {select('action', options.actions, 'Action', 'Any action')}
+                    <div className="em-field">
+                        <label htmlFor="em-filter-since" className="sr-only">
+                            Sent since
+                        </label>
+                        <input
+                            id="em-filter-since"
+                            type="date"
+                            title="Sent since"
+                            value={draft.since ?? ''}
+                            onChange={(event) => setDraft({ ...draft, since: event.target.value })}
+                        />
+                    </div>
                 </div>
             </form>
 
@@ -171,7 +200,9 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
             )}
 
             <section className="em-card em-list" aria-labelledby="em-folder-results">
-                <h2 id="em-folder-results">{pagination.total === 0 ? 'No memos' : `${pagination.from}–${pagination.to} of ${pagination.total}`}</h2>
+                <h2 id="em-folder-results" className={cn(pagination.last_page <= 1 && 'em-sr')}>
+                    {pagination.total === 0 ? 'No memos' : `${pagination.from}–${pagination.to} of ${pagination.total}`}
+                </h2>
                 {rows.length === 0 ? (
                     <p className="em-muted">
                         {Object.keys(applied).length > 0 ? 'No memo in this folder matches these filters.' : 'This folder is empty.'}

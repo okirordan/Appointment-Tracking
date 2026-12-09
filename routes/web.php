@@ -104,6 +104,7 @@ Route::middleware('auth')->group(function () {
         Route::get('ememo/inbox', [FolderController::class, 'inbox'])->name('ememo.inbox');
     });
     Route::prefix('ememo')->name('ememo.')->middleware(['ememo.enabled', 'ememo.rail'])->group(function () {
+        Route::get('folders/{folder}/export', [FolderController::class, 'export'])->middleware('throttle:10,1')->name('folders.export');
         Route::get('folders/{folder}', [FolderController::class, 'show'])->name('folders.show');
         Route::post('filters', [FolderController::class, 'storeFilter'])->name('filters.store');
         Route::delete('filters/{filter}', [FolderController::class, 'destroyFilter'])->name('filters.destroy');

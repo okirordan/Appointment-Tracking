@@ -1567,3 +1567,36 @@
     height: 14px;
     color: var(--label);
 }
+
+/* Folder filters, matching the prototype: one row, extras behind "More filters" */
+.ememo .em-filters {
+    grid-template-columns: minmax(0, 1fr) 180px auto;
+    align-items: center;
+}
+.em-extra-filters {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+.em-extra-filters[hidden] {
+    display: none;
+}
+@media (max-width: 720px) {
+    .ememo .em-filters,
+    .em-extra-filters {
+        grid-template-columns: 1fr;
+    }
+}
+.em-row-subject {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.em-folder-table td:first-child {
+    white-space: nowrap;
+}
+.ememo table.em-folder-table {
+    min-width: 0;
+}

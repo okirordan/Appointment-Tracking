@@ -1,9 +1,15 @@
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
 import { Paperclip } from '@/components/icons';
+import { daysLabel } from '@/lib/ememo';
+import { cn } from '@/lib/utils';
 import type { MemoRow } from '@/types/ememo';
 import { Link } from '@inertiajs/react';
 
-/** The memo list used by folders and the dashboard. Unread rows are bold and say so in words. */
+/**
+ * The memo list used by folders and the dashboard, laid out as in the
+ * prototype: Status, Subject, From, With, Days. Unread rows are bold and say
+ * so in words.
+ */
 export default function MemoTable({
     rows,
     caption,
@@ -13,7 +19,7 @@ export default function MemoTable({
     caption: string;
     dateColumn?: 'date' | 'due' | 'bring_up_on';
 }) {
-    const dateLabel = { date: 'Date', due: 'Due', bring_up_on: 'Bring up on' }[dateColumn];
+    const dateNote = { date: null, due: 'Due', bring_up_on: 'Brings up' }[dateColumn];
 
     return (
         <div className="em-table-wrap">
@@ -21,47 +27,58 @@ export default function MemoTable({
                 <caption className="em-sr">{caption}</caption>
                 <thead>
                     <tr>
+                        <th scope="col">Status</th>
                         <th scope="col">Subject</th>
                         <th scope="col">From</th>
                         <th scope="col">With</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">{dateLabel}</th>
+                        <th scope="col" className="em-num">
+                            Days
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
                     {rows.map((row) => (
-                        <tr key={row.uuid} className={row.unread ? 'em-unread' : undefined}>
+                        <tr key={row.uuid} className={cn(row.unread && 'em-unread')}>
                             <td>
-                                <Link href={row.url} className="em-row-link">
-                                    {row.unread && <span className="em-sr">Unread: </span>}
-                                    {row.subject}
-                                </Link>
+                                <TagPill tag={row.tag} />
+                                <div className="em-row-meta">{row.status.label}</div>
+                                {row.paused && <span className="em-pill">Clock paused</span>}
+                            </td>
+                            <td>
+                                <div className="em-row-subject">
+                                    <ConfidentialPill show={row.confidential} /> <PriorityPill priority={row.priority} />{' '}
+                                    <Link href={row.url} className="em-row-link">
+                                        {row.unread && <span className="em-sr">Unread: </span>}
+                                        {row.subject}
+                                    </Link>
+                                </div>
                                 <div className="em-row-meta">
-                                    <span className="em-ref">{row.reference ?? 'Draft'}</span> · {row.type} <PriorityPill priority={row.priority} />{' '}
-                                    <ConfidentialPill show={row.confidential} />
-                                    {row.flagged && <span className="em-pill">Flagged</span>}
+                                    <span className="em-ref">{row.reference ?? 'Draft'}</span>
+                                    {row.type !== 'Internal Memo' && <> · {row.type}</>}
                                     {(row.attachments ?? 0) > 0 && (
                                         <span className="em-row-files">
+                                            {' · '}
                                             <Paperclip aria-hidden="true" />
-                                            <span className="em-sr">Attachments: </span>
-                                            {row.attachments}
+                                            {row.attachments} attachment{row.attachments === 1 ? '' : 's'}
                                         </span>
+                                    )}
+                                    {dateNote && row[dateColumn] && (
+                                        <>
+                                            {' · '}
+                                            {dateNote} {row[dateColumn]}
+                                        </>
+                                    )}
+                                    {row.flagged && (
+                                        <>
+                                            {' '}
+                                            <span className="em-pill">Flagged</span>
+                                        </>
                                     )}
                                 </div>
                             </td>
                             <td>{row.from ?? '—'}</td>
                             <td>{row.with ?? '—'}</td>
-                            <td>
-                                {row.status.label}
-                                {row.tag.value !== 'grey' && (
-                                    <>
-                                        {' '}
-                                        <TagPill tag={row.tag} />
-                                    </>
-                                )}
-                                {row.paused && <span className="em-pill">Clock paused</span>}
-                            </td>
-                            <td>{row[dateColumn] ?? '—'}</td>
+                            <td className="em-num">{row.days != null ? daysLabel(row.days) : '—'}</td>
                         </tr>
                     ))}
                 </tbody>

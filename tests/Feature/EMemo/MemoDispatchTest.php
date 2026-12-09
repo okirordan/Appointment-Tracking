@@ -19,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Fortify;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Feature\EMemo\Concerns\UsesEMemoOffices;
 use Tests\TestCase;
@@ -254,6 +255,27 @@ class MemoDispatchTest extends TestCase
         // Without a date the priority's turnaround applies.
         $plain = $this->sendAs($this->hrmHead, $this->cHrm, [$this->cLeit]);
         $this->assertNotEquals($clock->due_at, $plain->clocks()->where('kind', MemoClockKind::Holder->value)->value('due_at'));
+    }
+
+    public function test_a_folder_exports_to_excel_with_subjects_only_and_is_logged(): void
+    {
+        $this->sendAs($this->hrmHead, $this->cHrm, [$this->cLeit]);
+
+        $response = $this->actingAs($this->commissioner)->get(route('ememo.folders.export', ['folder' => 'inbox']));
+        $response->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $path = tempnam(sys_get_temp_dir(), 'ememo').'.xlsx';
+        file_put_contents($path, $response->streamedContent());
+        $sheet = IOFactory::load($path)->getActiveSheet();
+        @unlink($path);
+
+        $this->assertSame('Subject', $sheet->getCell('B1')->getValue());
+        $this->assertSame('Requisition for two biometric attendance systems', $sheet->getCell('B2')->getValue());
+        $cells = collect($sheet->toArray())->flatten()->implode(' ');
+        $this->assertStringNotContainsString('face recognition', $cells, 'An export never carries the memo body.');
+        $this->assertSame(1, AuditLog::query()->where('category', 'ememo')->where('action', 'Exported the Inbox folder to Excel')
+            ->where('actor_user_id', $this->commissioner->id)->count());
+
+        $this->actingAs($this->commissioner)->get(route('ememo.folders.export', ['folder' => 'nonsense']))->assertNotFound();
     }
 
     public function test_the_addressee_can_return_or_forward(): void

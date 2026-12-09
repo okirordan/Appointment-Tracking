@@ -36,6 +36,7 @@ export { FileCheck2 } from './file-check2';
 export { FileEdit } from './file-edit';
 export { FileSpreadsheet } from './file-spreadsheet';
 export { FileText } from './file-text';
+export { Filter } from './filter';
 export { FolderKanban } from './folder-kanban';
 export { FolderOpen } from './folder-open';
 export { FolderPlus } from './folder-plus';
