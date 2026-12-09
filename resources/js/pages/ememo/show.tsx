@@ -49,6 +49,9 @@ type Dialog =
     | 'link-file';
 type Tab = 'thread' | 'route' | 'history';
 
+/** DATE and REF are issued once, when the originator first submits the memo. */
+const DRAFT_ISSUE = 'Draft – issued on submission';
+
 export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const errors = usePage().props.errors as Record<string, string>;
     const [dialog, setDialog] = useState<Dialog>(null);
@@ -127,19 +130,30 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     if (can.edit)
         primary.push(
             <Link key="edit" className="em-btn em-btn-primary" href={route('ememo.drafts.edit', memo.uuid)}>
-                <Pencil aria-hidden="true" /> {memo.status.value === 'under_review' ? 'Review and edit' : 'Continue editing'}
+                <Pencil aria-hidden="true" />{' '}
+                {memo.status.value === 'returned'
+                    ? 'Revise and resubmit'
+                    : memo.status.value === 'under_review'
+                      ? 'Review and edit'
+                      : 'Continue editing'}
             </Link>,
         );
     if (can.dispatch && !can.edit)
         primary.push(
             <button key="sign" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('sign')}>
-                <Send aria-hidden="true" /> Sign &amp; send
+                <Send aria-hidden="true" /> {memo.status.value === 'returned' ? 'Resubmit' : 'Submit memo'}
             </button>,
         );
     if (can.endorse)
         primary.push(
             <button key="endorse" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('endorse')}>
-                Endorse and send on
+                <Forward aria-hidden="true" /> Forward / endorse
+            </button>,
+        );
+    if (can.return)
+        primary.push(
+            <button key="return" type="button" className="em-btn" onClick={() => setDialog('return')}>
+                <RotateCcw aria-hidden="true" /> Return for revision
             </button>,
         );
     if (can.minute)
@@ -182,9 +196,8 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
         );
 
     const more: { label: string; run: () => void; danger?: boolean }[] = [];
-    if (can.dispatch && can.edit) more.push({ label: 'Sign & send', run: () => setDialog('sign') });
+    if (can.dispatch && can.edit) more.push({ label: memo.status.value === 'returned' ? 'Resubmit' : 'Submit memo', run: () => setDialog('sign') });
     if (can.return_to_drafter) more.push({ label: 'Return to drafter', run: () => setDialog('return-to-drafter') });
-    if (can.return) more.push({ label: 'Return for correction', run: () => setDialog('return') });
     if (can.print) more.push({ label: 'Print', run: () => window.open(route('ememo.print', memo.uuid), '_blank', 'noopener') });
     if (can.print)
         more.push({ label: 'Download PDF', run: () => window.open(`${route('ememo.print', memo.uuid)}?format=pdf`, '_blank', 'noopener') });
@@ -319,7 +332,13 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                         {memo.address.thru.length > 0 && (
                             <>
                                 <dt>THRU:</dt>
-                                <dd>{memo.address.thru.join(' → ')}</dd>
+                                <dd>
+                                    <ol className="em-thru">
+                                        {memo.address.thru.map((office, index) => (
+                                            <li key={`${index}-${office}`}>{office}</li>
+                                        ))}
+                                    </ol>
+                                </dd>
                             </>
                         )}
                         {memo.address.cc.length > 0 && (
@@ -331,9 +350,17 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                         <dt>FROM:</dt>
                         <dd>{memo.address.from ?? '—'}</dd>
                         <dt>DATE:</dt>
-                        <dd>{memo.date ?? 'Not yet dispatched'}</dd>
+                        <dd>{memo.date ?? DRAFT_ISSUE}</dd>
                         <dt>REF:</dt>
-                        <dd className="em-ref">{memo.reference ?? 'Issued on dispatch'}</dd>
+                        <dd className="em-ref">{memo.reference ?? DRAFT_ISSUE}</dd>
+                        {memo.revision && (
+                            <>
+                                <dt>REVISION:</dt>
+                                <dd>
+                                    Version {memo.revision.version}, resubmitted {memo.revision.date}
+                                </dd>
+                            </>
+                        )}
                     </dl>
                     <h2 className="em-subjline">{memo.subject || '(No subject yet)'}</h2>
                     {/* body_html is cleaned on the server (allow-listed formatting tags only). */}
@@ -473,12 +500,35 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                                 {memo.history.map((entry) => (
                                     <li key={entry.sequence}>
                                         <strong>{entry.event}</strong>
-                                        <span>{entry.actor}</span>
+                                        <span>
+                                            {entry.actor}
+                                            {entry.post && `, ${entry.post}`}
+                                        </span>
                                         <time>{entry.when}</time>
-                                        {entry.detail && <small>{entry.detail}</small>}
+                                        {(entry.detail || entry.version) && (
+                                            <small>
+                                                {[entry.version ? `Version ${entry.version}` : null, entry.detail].filter(Boolean).join(' · ')}
+                                            </small>
+                                        )}
                                     </li>
                                 ))}
                             </ol>
+                            {memo.versions.length > 0 && (
+                                <section className="em-versions" aria-labelledby="em-versions-title">
+                                    <h3 id="em-versions-title">Versions</h3>
+                                    {memo.versions.map((version) => (
+                                        <details key={version.version} open={version.version === memo.version && memo.versions.length === 1}>
+                                            <summary>
+                                                Version {version.version} · {version.submitted_by} · {version.submitted_at}
+                                            </summary>
+                                            <p className="em-subjline">{version.subject}</p>
+                                            {/* Stored as cleaned when submitted (allow-listed formatting tags only). */}
+                                            <div className="em-body" dangerouslySetInnerHTML={{ __html: version.body_html }} />
+                                            {version.attachments.length > 0 && <small>Attachments: {version.attachments.join(', ')}</small>}
+                                        </details>
+                                    ))}
+                                </section>
+                            )}
                         </div>
                     )}
                 </aside>
@@ -501,10 +551,10 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             )}
             {dialog === 'endorse' && (
                 <TextDialog
-                    title="Endorse and send on"
-                    description="The memo moves to the next office on its route. Your endorsement is recorded in the memo history."
-                    label="Note (optional)"
-                    submitLabel="Endorse"
+                    title="Forward / endorse"
+                    description="The memo moves to the next officer in the chain, or to the addressee. Your minute is recorded in the audit trail."
+                    label="Minute or comment (optional)"
+                    submitLabel="Forward"
                     optional
                     processing={processing}
                     error={errors.note}
@@ -514,9 +564,9 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             )}
             {dialog === 'return' && (
                 <TextDialog
-                    title="Return for correction"
-                    description="The memo goes back to the sender, who corrects it in a new draft linked to this one. All clocks on this memo stop."
-                    label="What needs correcting?"
+                    title="Return for revision"
+                    description="The memo goes straight back to the originator, who revises and resubmits it. It keeps its date and reference."
+                    label="Reason (for example: revise, more information required)"
                     submitLabel="Return memo"
                     processing={processing}
                     error={errors.reason}

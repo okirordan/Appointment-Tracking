@@ -1,4 +1,4 @@
-import { mergeThru, missingSkipReasons, pruneSkips, routePreview, subjectCounter, tagTone, typeNote } from '@/lib/ememo';
+import { chainThru, lineToAdd, routeLine, routePreview, subjectCounter, tagTone, typeNote } from '@/lib/ememo';
 import type { ThruStop } from '@/types/ememo';
 import { describe, expect, it } from 'vitest';
 
@@ -22,31 +22,25 @@ describe('e-Memo compose helpers', () => {
         expect(typeNote('internal_memo')).toBeNull();
     });
 
-    it('keeps the submission PS stop last and drops removed suggestions', () => {
-        const merged = mergeThru(line, [{ id: 9, label: 'C/HRM' }], [{ position_id: 3, label: 'AC/ICT', reason: 'On leave' }]);
-        expect(merged.map((stop) => stop.label)).toEqual(['C/LEIT', 'C/HRM', 'PS/ES']);
-        expect(merged[1].source).toBe('manual');
+    it('routes strictly through the officers chosen, in the order entered, with the PS last', () => {
+        const chain = chainThru(line, [
+            { id: 9, label: 'SITO' },
+            { id: 2, label: 'C/LEIT' },
+        ]);
+        // The reporting line is not imposed: AC/ICT was not chosen, so it is not visited.
+        expect(chain.map((stop) => stop.label)).toEqual(['SITO', 'C/LEIT', 'PS/ES']);
+        expect(chain[0].source).toBe('manual');
+        expect(chainThru(line, [{ id: 1, label: 'PS/ES' }]).map((stop) => stop.id)).toEqual([1]);
     });
 
-    it('does not duplicate a suggested office added by hand', () => {
-        expect(mergeThru(line, [{ id: 2, label: 'C/LEIT' }], []).map((stop) => stop.id)).toEqual([3, 2, 1]);
+    it('offers the reporting line officers not yet in the chain', () => {
+        expect(lineToAdd(line, [{ id: 2 }]).map((stop) => stop.label)).toEqual(['AC/ICT']);
     });
 
-    it('requires a reason for every removed suggestion (BR-02)', () => {
-        const skips = [
-            { position_id: 3, label: 'AC/ICT', reason: '  ' },
-            { position_id: 2, label: 'C/LEIT', reason: 'Agreed by phone' },
-        ];
-        expect(missingSkipReasons(skips).map((skip) => skip.label)).toEqual(['AC/ICT']);
-    });
-
-    it('forgets removals that no longer match the suggestion', () => {
-        const skips = [
-            { position_id: 3, label: 'AC/ICT', reason: 'x' },
-            { position_id: 1, label: 'PS/ES', reason: 'y' },
-            { position_id: 7, label: 'Old', reason: 'z' },
-        ];
-        expect(pruneSkips(skips, line).map((skip) => skip.position_id)).toEqual([3]);
+    it('spells out the route from the form', () => {
+        expect(routeLine([{ label: 'SITO' }, { label: 'PITO' }], [{ label: 'C/LEIT' }])).toBe('you → SITO → PITO → C/LEIT');
+        expect(routeLine([], [{ label: 'C/LEIT' }])).toBe('you → C/LEIT');
+        expect(routeLine([{ label: 'SITO' }], [])).toBeNull();
     });
 
     it('describes the route in plain steps', () => {

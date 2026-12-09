@@ -63,7 +63,16 @@ export interface MemoDetail {
     closed_at: string | null;
     awaiting: string | null;
     letterhead: { line_1: string; line_2: string | null; address: string | null };
-    address: { to: string[]; thru: string[]; cc: string[]; from: string | null };
+    address: {
+        to: string[];
+        thru: string[];
+        cc: string[];
+        from: string | null;
+        from_parts: { name: string | null; rank: string | null; office: string | null };
+    };
+    version: number;
+    revision: { version: number; date: string | null } | null;
+    versions: { version: number; subject: string; body_html: string; attachments: string[]; submitted_by: string; submitted_at: string | null }[];
     signature: {
         mode: 'own' | 'for' | null;
         office: string | null;
@@ -76,7 +85,15 @@ export interface MemoDetail {
     attachments: MemoAttachmentItem[];
     route: RouteStop[];
     clocks: { office: string; kind: string; due: string | null; state: string; tag: Labelled<TagValue> }[];
-    history: { sequence: number; event: string; actor: string; when: string | null; detail: string | null }[];
+    history: {
+        sequence: number;
+        event: string;
+        actor: string;
+        post: string | null;
+        version: number | null;
+        when: string | null;
+        detail: string | null;
+    }[];
     parent: { uuid: string; reference: string } | null;
     lock_version: number;
     thread: MemoThread | null;

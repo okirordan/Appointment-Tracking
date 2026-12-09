@@ -26,7 +26,7 @@ export default function SignDialog({ office, error, confirmError, processing, on
 
     return (
         <Modal
-            title="Confirm signature"
+            title="Sign and submit"
             description="Your stored signature will be applied to this memo. Re-enter your password or the code from your authenticator app."
             onClose={onCancel}
             footer={
@@ -35,7 +35,7 @@ export default function SignDialog({ office, error, confirmError, processing, on
                         Cancel
                     </button>
                     <button type="submit" form="ememo-sign-form" className="em-btn em-btn-primary" disabled={processing}>
-                        {processing ? 'Signing…' : 'Sign & dispatch'}
+                        {processing ? 'Submitting…' : 'Sign & submit'}
                     </button>
                 </>
             }

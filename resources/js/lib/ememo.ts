@@ -1,4 +1,4 @@
-import type { Office, TagValue, ThruSkip, ThruStop } from '@/types/ememo';
+import type { Office, TagValue, ThruStop } from '@/types/ememo';
 
 /** FR-1.2: a memo subject is at most 250 characters. */
 export const SUBJECT_LIMIT = 250;
@@ -27,30 +27,29 @@ export function typeNote(type: string): string | null {
 }
 
 /**
- * The Thru chain shown on the compose form: suggested stops from the
- * reporting line (minus any the drafter removed with a reason), then stops
- * the drafter added, then the submission's PS/ES stop, which is always last.
+ * The Thru chain exactly as the originator entered it. Offices that must be
+ * passed (a submission through the PS, a category rule) are added: rule
+ * stops first, then the chosen officers in order, the PS last.
  */
-export function mergeThru(suggested: ThruStop[], manual: Office[], skips: ThruSkip[]): ThruStop[] {
-    const skipped = new Set(skips.map((skip) => skip.position_id));
-    const suggestedIds = new Set(suggested.map((stop) => stop.id));
-    const line = suggested.filter((stop) => stop.source !== 'submission' && !skipped.has(stop.id));
-    const extra: ThruStop[] = manual
-        .filter((office) => !suggestedIds.has(office.id))
+export function chainThru(suggested: ThruStop[], chosen: Office[]): ThruStop[] {
+    const required = suggested.filter((stop) => stop.required);
+    const requiredIds = new Set(required.map((stop) => stop.id));
+    const picked: ThruStop[] = chosen
+        .filter((office) => !requiredIds.has(office.id))
         .map((office) => ({ id: office.id, label: office.label, required: false, source: 'manual' }));
-    const last = suggested.filter((stop) => stop.source === 'submission');
-    return [...line, ...extra, ...last];
+    return [...required.filter((stop) => stop.source !== 'submission'), ...picked, ...required.filter((stop) => stop.source === 'submission')];
 }
 
-/** Removals still waiting for the reason BR-02 requires. */
-export function missingSkipReasons(skips: ThruSkip[]): ThruSkip[] {
-    return skips.filter((skip) => skip.reason.trim() === '');
+/** Officers on the originator's reporting line not yet in the chain: offered as a quick add, never imposed. */
+export function lineToAdd(suggested: ThruStop[], chain: { id: number }[]): ThruStop[] {
+    const inChain = new Set(chain.map((stop) => stop.id));
+    return suggested.filter((stop) => !stop.required && !inChain.has(stop.id));
 }
 
-/** Keep only the removals that still apply to the current suggestion. */
-export function pruneSkips(skips: ThruSkip[], suggested: ThruStop[]): ThruSkip[] {
-    const optional = new Set(suggested.filter((stop) => !stop.required).map((stop) => stop.id));
-    return skips.filter((skip) => optional.has(skip.position_id));
+/** "you → SITO → PITO → Commissioner", from the form's current selections. */
+export function routeLine(thru: { label: string }[], to: { label: string }[]): string | null {
+    if (to.length === 0) return null;
+    return ['you', ...thru.map((stop) => stop.label), to.map((office) => office.label).join(' and ')].join(' → ');
 }
 
 /** Plain-language step list for the route preview card. */

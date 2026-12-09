@@ -1,4 +1,3 @@
-import Modal from '@/components/ats/modal';
 import EMemoLayout from '@/components/ememo/layout';
 import OfficePicker from '@/components/ememo/office-picker';
 import RichTextEditor from '@/components/ememo/rich-text-editor';
@@ -6,10 +5,10 @@ import SignDialog from '@/components/ememo/sign-dialog';
 import { Paperclip, Save, Send, Trash2, UploadCloud } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
 import { csrfHeaders } from '@/lib/csrf';
-import { mergeThru, missingSkipReasons, pruneSkips, subjectCounter, typeNote } from '@/lib/ememo';
+import { chainThru, lineToAdd, routeLine, subjectCounter, typeNote } from '@/lib/ememo';
 import { pushToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import type { DraftData, MemoDetail, Office, Option, ThruSkip, ThruStop } from '@/types/ememo';
+import type { DraftData, MemoDetail, Office, Option, ThruStop } from '@/types/ememo';
 import { router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 
@@ -27,7 +26,7 @@ interface Props {
         subject_files: Option<number>[];
     };
     limits: { subject: number; attachment_kb: number; attachment_types: string[] };
-    author: { name: string; position: string | null };
+    author: { name: string; position: string | null; office: string | null };
 }
 
 interface FormState {
@@ -85,7 +84,6 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
         cc: draft?.cc ?? [],
     }));
     const [manualThru, setManualThru] = useState<Office[]>(draft?.thru ?? []);
-    const [skips, setSkips] = useState<ThruSkip[]>(draft?.thru_skips ?? []);
     const [suggestion, setSuggestion] = useState<{ thru: ThruStop[]; gateway: string | null; due: string | null }>({
         thru: [],
         gateway: null,
@@ -94,7 +92,6 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
     const [saved, setSaved] = useState<Saved | null>(draft ? { uuid: draft.uuid, lock_version: draft.lock_version, saved_at: draft.saved_at } : null);
     const [saving, setSaving] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
-    const [skipping, setSkipping] = useState<ThruStop | null>(null);
     const [signing, setSigning] = useState(false);
     const [processing, setProcessing] = useState(false);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -103,20 +100,20 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
     savedRef.current = saved;
 
     const allErrors: Errors = { ...pageErrors, ...errors };
-    const thru = useMemo(() => mergeThru(suggestion.thru, manualThru, skips), [suggestion.thru, manualThru, skips]);
+    // The chain is the originator's: the officers they chose, strictly in the order they entered them.
+    const thru = useMemo(() => chainThru(suggestion.thru, manualThru), [suggestion.thru, manualThru]);
+    const lineSuggestion = useMemo(() => lineToAdd(suggestion.thru, thru), [suggestion.thru, thru]);
+    const route_ = routeLine(thru, form.to);
+    // A returned memo is revised before resubmission: its route stays as submitted.
+    const revising = detail?.status.value === 'returned';
     const fromOption = options.from.find((office) => office.value === form.from_position_id) ?? null;
     const fromLabel = fromOption?.label ?? null;
-    // The writer never picks a signatory: their own office signs when it can, otherwise the
-    // nearest senior office on their line receives the draft and signs it there. That office
-    // is never one the memo is addressed to.
+    // FROM is always the writer: their own office (substantive post first), never chosen from a list of others.
     useEffect(() => {
-        const addressed = new Set(form.to.map((office) => office.id));
-        const current = options.from.find((office) => office.value === form.from_position_id);
-        if (current && (current.mine || !addressed.has(current.value))) return;
-        const next = options.from.find((office) => office.mine) ?? options.from.find((office) => !addressed.has(office.value)) ?? options.from[0];
-        if (next && next.value !== form.from_position_id) set('from_position_id', next.value);
+        if (options.from.some((office) => office.value === form.from_position_id)) return;
+        if (options.from[0]) set('from_position_id', options.from[0].value);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [form.to, form.from_position_id]);
+    }, [form.from_position_id]);
     const counter = subjectCounter(form.subject, limits.subject);
     const note = typeNote(form.type);
     const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -128,9 +125,8 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
             to: form.to.map((office) => office.id),
             cc: form.confidential ? [] : form.cc.map((office) => office.id),
             thru: thru.map((stop) => stop.id),
-            thru_skips: skips.map((skip) => ({ position_id: skip.position_id, reason: skip.reason })),
         }),
-        [form, thru, skips],
+        [form, thru],
     );
 
     // Thru suggestion, gateway and due date follow the address block (FR-3.2).
@@ -152,7 +148,6 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
             .then((data) => {
                 if (!data) return;
                 setSuggestion(data);
-                setSkips((current) => pruneSkips(current, data.thru));
             })
             .catch(() => undefined);
         return () => controller.abort();
@@ -252,23 +247,6 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
         if (await save('manual')) pushToast('success', 'Draft saved to your drafts.');
     };
 
-    const checkSkips = () => {
-        const missing = missingSkipReasons(skips);
-        if (missing.length > 0) {
-            setErrors((current) => ({ ...current, thru_skips: `Give a reason for removing ${missing[0].label} (BR-02).` }));
-            return false;
-        }
-        return true;
-    };
-
-    const onSendForReview = async () => {
-        if (!checkSkips()) return;
-        const result = await save('manual');
-        if (!result) return;
-        setProcessing(true);
-        router.post(route('ememo.drafts.review', result.uuid), {}, { onFinish: () => setProcessing(false) });
-    };
-
     const onSign = async (credential: string) => {
         const result = await save('manual');
         if (!result) {
@@ -329,11 +307,9 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
     const removeThru = (id: number) => {
         const stop = thru.find((item) => item.id === id);
         if (!stop || stop.required) return;
-        if (stop.source === 'manual') setManualThru((current) => current.filter((office) => office.id !== id));
-        else setSkipping(stop);
+        setManualThru((current) => current.filter((office) => office.id !== id));
     };
 
-    const canSign = fromOption?.mine ?? false;
     const attachments = detail?.attachments ?? [];
 
     return (
@@ -353,9 +329,10 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                     {allErrors.memo}
                 </div>
             )}
-            {detail?.status.value === 'under_review' && (
+            {revising && (
                 <div className="em-note">
-                    You are reviewing this draft as the signatory office. Edit it, then sign and send, or return it to the drafter from the memo page.
+                    This memo was returned to you for revision. Revise the text and resubmit it: it keeps its date and reference ({detail?.reference}
+                    ), becomes version {(detail?.version ?? 1) + 1}, and goes on along the same route.
                 </div>
             )}
 
@@ -378,10 +355,16 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                                 <span className="em-label" id="em-author-label">
                                     From
                                 </span>
-                                <p className="em-static" aria-labelledby="em-author-label">
+                                <p className="em-static" aria-labelledby="em-author-label" aria-describedby="em-author-hint">
                                     <strong>{author.name}</strong>
                                     {author.position && <span> · {author.position}</span>}
+                                    {author.office && <span> · {author.office}</span>}
                                 </p>
+                                <span className="em-hint" id="em-author-hint">
+                                    {route_
+                                        ? `Route: ${route_}. Each officer in the chain endorses it or returns it to you.`
+                                        : 'This memo goes from you, through the officers you select below, to the addressee. Each officer in the chain endorses it or returns it to you.'}
+                                </span>
                                 {allErrors.from_position_id && <span className="em-error">{allErrors.from_position_id}</span>}
                             </div>
                         </div>
@@ -399,9 +382,10 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                             offices={form.to}
                             numbered
                             placeholder="Type an office title, e.g. C/HRM"
+                            disabled={revising}
                             searchUrl={route('ememo.offices.search')}
                             exclude={[
-                                ...(canSign && form.from_position_id ? [form.from_position_id] : []),
+                                ...(form.from_position_id ? [form.from_position_id] : []),
                                 ...thru.map((stop) => stop.id),
                                 ...form.cc.map((office) => office.id),
                             ]}
@@ -420,44 +404,41 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                             offices={thru.map((stop) => ({ id: stop.id, label: stop.label, locked: stop.required, tone: 'thru' as const }))}
                             numbered
                             placeholder="Add a Thru office"
+                            disabled={revising}
                             searchUrl={route('ememo.offices.search')}
                             exclude={[
                                 ...(form.from_position_id ? [form.from_position_id] : []),
                                 ...form.to.map((office) => office.id),
                                 ...form.cc.map((office) => office.id),
                             ]}
-                            onAdd={(office) => {
-                                setSkips((current) => current.filter((skip) => skip.position_id !== office.id));
-                                setManualThru((current) => [...current, office]);
-                            }}
+                            onAdd={(office) => setManualThru((current) => [...current, office])}
                             onRemove={removeThru}
-                            hint="Suggested from your reporting line. Removing a suggested office needs a reason, which that office can see."
-                            error={allErrors.thru ?? allErrors.thru_skips}
+                            hint="Add the officers it passes through, in order, starting with your immediate supervisor. Leave out any level that is not filled. It goes to each in turn."
+                            error={allErrors.thru}
                         />
-                        {skips.length > 0 && (
-                            <ul className="em-skips" aria-label="Thru offices removed">
-                                {skips.map((skip) => (
-                                    <li key={skip.position_id}>
-                                        <span>
-                                            Removed <b>{skip.label}</b>: {skip.reason || <em>reason needed</em>}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            className="em-link"
-                                            onClick={() => setSkips((current) => current.filter((item) => item.position_id !== skip.position_id))}
-                                        >
-                                            Put back
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
+                        {lineSuggestion.length > 0 && !revising && (
+                            <p className="em-hint em-line-add">
+                                Your reporting line: {lineSuggestion.map((stop) => stop.label).join(' → ')}.{' '}
+                                <button
+                                    type="button"
+                                    className="em-link"
+                                    onClick={() =>
+                                        setManualThru((current) => [
+                                            ...current,
+                                            ...lineSuggestion.map((stop) => ({ id: stop.id, label: stop.label })),
+                                        ])
+                                    }
+                                >
+                                    Add {lineSuggestion.length === 1 ? 'it' : 'them'} to the chain
+                                </button>
+                            </p>
                         )}
                         <OfficePicker
                             id="em-cc"
                             label="Cc"
                             offices={form.cc}
                             placeholder={form.confidential ? 'Not available for confidential memos' : 'Add a copied office'}
-                            disabled={form.confidential}
+                            disabled={form.confidential || revising}
                             searchUrl={route('ememo.offices.search')}
                             exclude={[
                                 ...(form.from_position_id ? [form.from_position_id] : []),
@@ -614,7 +595,7 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                                     type="checkbox"
                                     role="switch"
                                     checked={form.allow_cc_comment}
-                                    disabled={form.confidential}
+                                    disabled={form.confidential || revising}
                                     onChange={(event) => set('allow_cc_comment', event.target.checked)}
                                 />
                                 <span>Allow Cc offices to comment</span>
@@ -647,38 +628,14 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                             <button type="button" className="em-btn" onClick={() => void onSaveDraft()} disabled={saving}>
                                 <Save aria-hidden="true" /> Save draft
                             </button>
-                            {canSign ? (
-                                <button
-                                    type="button"
-                                    className="em-btn em-btn-primary"
-                                    onClick={() => checkSkips() && setSigning(true)}
-                                    disabled={processing}
-                                >
-                                    <Send aria-hidden="true" /> Sign &amp; send
-                                </button>
-                            ) : (
-                                <button type="button" className="em-btn em-btn-primary" onClick={() => void onSendForReview()} disabled={processing}>
-                                    <Send aria-hidden="true" /> Send for review
-                                </button>
-                            )}
+                            <button type="button" className="em-btn em-btn-primary" onClick={() => setSigning(true)} disabled={processing}>
+                                <Send aria-hidden="true" /> {revising ? 'Resubmit' : 'Submit memo'}
+                            </button>
                         </div>
                     </div>
                 </form>
             </div>
 
-            {skipping && (
-                <SkipDialog
-                    stop={skipping}
-                    onCancel={() => setSkipping(null)}
-                    onConfirm={(reason) => {
-                        setSkips((current) => [
-                            ...current.filter((skip) => skip.position_id !== skipping.id),
-                            { position_id: skipping.id, label: skipping.label, reason },
-                        ]);
-                        setSkipping(null);
-                    }}
-                />
-            )}
             {signing && (
                 <SignDialog
                     office={fromLabel}
@@ -739,60 +696,5 @@ function SelectField({
                 </span>
             )}
         </div>
-    );
-}
-
-/** BR-02: removing a suggested Thru office needs a reason, which that office will see. */
-export function SkipDialog({ stop, onCancel, onConfirm }: { stop: ThruStop; onCancel: () => void; onConfirm: (reason: string) => void }) {
-    const [reason, setReason] = useState('');
-    const [touched, setTouched] = useState(false);
-    const invalid = reason.trim() === '';
-
-    return (
-        <Modal
-            title={`Remove ${stop.label} from the Thru chain?`}
-            description={`Removing a level breaks the usual chain. Your reason is recorded and visible to ${stop.label}.`}
-            onClose={onCancel}
-            footer={
-                <>
-                    <button type="button" className="em-btn" onClick={onCancel}>
-                        Keep it
-                    </button>
-                    <button type="submit" form="em-skip-form" className="em-btn em-btn-primary">
-                        Remove level
-                    </button>
-                </>
-            }
-        >
-            <form
-                id="em-skip-form"
-                className="ememo em-dialog-form"
-                noValidate
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    setTouched(true);
-                    if (!invalid) onConfirm(reason.trim());
-                }}
-            >
-                <div className="em-field">
-                    <label htmlFor="em-skip-reason">
-                        Reason <span className="em-req">*</span>
-                    </label>
-                    <textarea
-                        id="em-skip-reason"
-                        rows={3}
-                        value={reason}
-                        maxLength={1000}
-                        autoFocus
-                        aria-invalid={touched && invalid ? true : undefined}
-                        aria-describedby="em-skip-error"
-                        onChange={(event) => setReason(event.target.value)}
-                    />
-                    <span className="em-error" id="em-skip-error" role={touched && invalid ? 'alert' : undefined}>
-                        {touched && invalid ? 'Give a reason for removing this level.' : ''}
-                    </span>
-                </div>
-            </form>
-        </Modal>
     );
 }

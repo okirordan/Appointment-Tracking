@@ -24,7 +24,7 @@
         .flag td { height: 5px; padding: 0; }
         .mtype { margin: 6px 0 12px; text-align: center; font-size: 13pt; font-weight: bold; letter-spacing: .14em; text-decoration: underline; }
         .hdr { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-        .hdr th { width: 70px; padding: 3px 8px 3px 0; text-align: left; vertical-align: top; font-weight: bold; }
+        .hdr th { width: 86px; padding: 3px 8px 3px 0; text-align: left; vertical-align: top; font-weight: bold; }
         .hdr td { padding: 3px 0; vertical-align: top; }
         .ref { font-family: 'DejaVu Sans Mono', 'Source Code Pro', monospace; font-size: 10.5pt; }
         .rule { border: 0; border-top: 1.5px solid #1f1d1a; margin: 6px 0 10px; }
@@ -79,11 +79,12 @@
 
         <table class="hdr">
             <tr><th scope="row">TO:</th><td>{{ implode('; ', $memo['address']['to']) ?: '—' }}</td></tr>
-            @if($memo['address']['thru'])<tr><th scope="row">THRU:</th><td>{{ implode(' → ', $memo['address']['thru']) }}</td></tr>@endif
+            @foreach($memo['address']['thru'] as $office)<tr><th scope="row">{{ $loop->first ? 'THRU:' : '' }}</th><td>{{ $loop->iteration }}. {{ $office }}</td></tr>@endforeach
             @if($memo['address']['cc'])<tr><th scope="row">CC:</th><td>{{ implode('; ', $memo['address']['cc']) }}</td></tr>@endif
             <tr><th scope="row">FROM:</th><td>{{ $memo['address']['from'] ?? '—' }}</td></tr>
-            <tr><th scope="row">DATE:</th><td>{{ $memo['date'] ?? 'Not yet dispatched' }}</td></tr>
-            <tr><th scope="row">REF:</th><td class="ref">{{ $memo['reference'] ?? 'Issued on dispatch' }}</td></tr>
+            <tr><th scope="row">DATE:</th><td>{{ $memo['date'] ?? 'Draft – issued on submission' }}</td></tr>
+            <tr><th scope="row">REF:</th><td class="ref">{{ $memo['reference'] ?? 'Draft – issued on submission' }}</td></tr>
+            @if($memo['revision'])<tr><th scope="row">REVISION:</th><td>Version {{ $memo['revision']['version'] }}, resubmitted {{ $memo['revision']['date'] }}</td></tr>@endif
         </table>
         <hr class="rule">
 

@@ -32,14 +32,11 @@ const props = {
         categories: [],
         letterheads: [],
         templates: [],
-        from: [
-            { value: 4, label: 'C/LEIT', mine: false, holder: 'Grace Achieng' },
-            { value: 5, label: 'AC/ICT', mine: false, holder: null },
-        ],
+        from: [{ value: 6, label: 'ITO', mine: true, holder: 'Daniel Okello' }],
         subject_files: [],
     },
     limits: { subject: 250, attachment_kb: 20480, attachment_types: ['pdf'] },
-    author: { name: 'Daniel Okello', position: 'IT Officer' },
+    author: { name: 'Daniel Okello', position: 'IT Officer', office: 'Information Technology' },
 };
 
 describe('Compose (simplified form)', () => {
@@ -50,19 +47,19 @@ describe('Compose (simplified form)', () => {
             expect(screen.queryByLabelText(gone)).toBeNull();
         }
         expect(screen.getByLabelText(/Memo type/)).toBeTruthy();
-        // From is the person writing and their post. Nobody picks a signatory here: the senior
-        // officer signs when the draft reaches them.
-        expect(screen.getByLabelText('From').textContent).toBe('Daniel Okello · IT Officer');
+        // From is the person writing: name, rank and office, read-only. Nobody reviews and signs on their behalf.
+        expect(screen.getByLabelText('From').textContent).toBe('Daniel Okello · IT Officer · Information Technology');
         expect(screen.queryByLabelText(/Signed by/)).toBeNull();
         expect(screen.queryByText(/signs it/)).toBeNull();
+        expect(screen.queryByText(/Grace Achieng|C\/LEIT reviews/)).toBeNull();
+        expect(screen.getByText(/This memo goes from you, through the officers you select below, to the addressee/)).toBeTruthy();
         // No preview side panel: the form has the full width.
         expect(screen.queryByText('Route preview')).toBeNull();
         expect(screen.getByLabelText('Due date')).toBeTruthy();
 
-        // The writer's own office cannot sign, so the draft goes for review.
-
-        expect(screen.getByRole('button', { name: 'Send for review' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Sign & send/ })).toBeNull();
+        // The originator submits their own memo; there is no review step.
+        expect(screen.getByRole('button', { name: 'Submit memo' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Send for review/ })).toBeNull();
 
         if (process.env.EMEMO_PREVIEW) {
             const css = readdirSync('public/build/assets')
@@ -74,5 +71,40 @@ describe('Compose (simplified form)', () => {
                 `<!doctype html><html><head>${css}</head><body>${renderToStaticMarkup(<Compose {...props} />)}</body></html>`,
             );
         }
+    });
+
+    it('spells out the route the originator chose under From', () => {
+        const draft = {
+            uuid: 'd1',
+            status: 'draft',
+            lock_version: 1,
+            type: 'internal_memo',
+            category_id: null,
+            letterhead_id: null,
+            template_id: null,
+            from_position_id: 6,
+            priority: 'normal',
+            action_required: 'for_action',
+            confidential: false,
+            allow_cc_comment: false,
+            require_acknowledgement: false,
+            requested_due_on: null,
+            subject_file_id: null,
+            subject: 'Laptops',
+            body_html: '<p>x</p>',
+            to: [{ id: 1, label: 'C/LEIT' }],
+            thru: [
+                { id: 3, label: 'SITO' },
+                { id: 4, label: 'PITO' },
+                { id: 5, label: 'AC/ICT' },
+            ],
+            cc: [],
+            thru_skips: [],
+            saved_at: null,
+        };
+        render(<Compose {...props} draft={draft} />);
+        expect(
+            screen.getByText('Route: you → SITO → PITO → AC/ICT → C/LEIT. Each officer in the chain endorses it or returns it to you.'),
+        ).toBeTruthy();
     });
 });
