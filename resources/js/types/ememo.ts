@@ -1,0 +1,124 @@
+export interface Option<V = string> {
+    value: V;
+    label: string;
+}
+
+export interface Office {
+    id: number;
+    label: string;
+    title?: string;
+    unit?: string | null;
+}
+
+export interface ThruStop {
+    id: number;
+    label: string;
+    required: boolean;
+    source: 'line' | 'category' | 'submission' | 'manual';
+}
+
+export interface ThruSkip {
+    position_id: number;
+    label: string;
+    reason: string;
+}
+
+export interface Labelled<V = string> {
+    value: V;
+    label: string;
+}
+
+export type TagValue = 'grey' | 'green' | 'orange' | 'red';
+
+export interface MemoAttachmentItem {
+    id: number;
+    name: string;
+    size: string;
+    added_by: string | null;
+    download_url: string;
+    remove_url: string | null;
+}
+
+export interface RouteStop {
+    label: string;
+    role: string;
+    state: string;
+    note: string | null;
+}
+
+export interface MemoDetail {
+    uuid: string;
+    reference: string | null;
+    type: Labelled & { heading: string };
+    category: string | null;
+    status: Labelled;
+    tag: Labelled<TagValue>;
+    priority: Labelled;
+    action: Labelled;
+    confidential: boolean;
+    subject: string;
+    body_html: string;
+    date: string | null;
+    due: string | null;
+    closed_at: string | null;
+    awaiting: string | null;
+    letterhead: { line_1: string; line_2: string | null; address: string | null };
+    address: { to: string[]; thru: string[]; cc: string[]; from: string | null };
+    signature: {
+        mode: 'own' | 'for' | null;
+        office: string | null;
+        signed_by: string | null;
+        signed_for: string | null;
+        signed_at: string | null;
+        image_url: string | null;
+        statement: string;
+    } | null;
+    attachments: MemoAttachmentItem[];
+    route: RouteStop[];
+    clocks: { office: string; kind: string; due: string | null; state: string; tag: Labelled<TagValue> }[];
+    history: { sequence: number; event: string; actor: string; when: string | null; detail: string | null }[];
+    parent: { uuid: string; reference: string } | null;
+    lock_version: number;
+    can: Record<
+        'edit' | 'discard' | 'send_for_review' | 'return_to_drafter' | 'dispatch' | 'endorse' | 'return' | 'forward' | 'recall' | 'copy' | 'print',
+        boolean
+    >;
+}
+
+export interface DraftData {
+    uuid: string;
+    status: string;
+    lock_version: number;
+    type: string;
+    category_id: number | null;
+    letterhead_id: number | null;
+    template_id: number | null;
+    from_position_id: number | null;
+    priority: string;
+    action_required: string;
+    confidential: boolean;
+    allow_cc_comment: boolean;
+    require_acknowledgement: boolean;
+    subject: string;
+    body_html: string;
+    to: Office[];
+    thru: Office[];
+    cc: Office[];
+    thru_skips: ThruSkip[];
+    saved_at: string | null;
+}
+
+export interface MemoRow {
+    uuid: string;
+    url: string;
+    reference: string | null;
+    subject: string;
+    from: string | null;
+    type: string;
+    status: Labelled;
+    tag: Labelled<TagValue>;
+    priority: Labelled;
+    confidential: boolean;
+    date: string | null;
+    due: string | null;
+}

@@ -1,0 +1,77 @@
+import type { Office, TagValue, ThruSkip, ThruStop } from '@/types/ememo';
+
+/** FR-1.2: a memo subject is at most 250 characters. */
+export const SUBJECT_LIMIT = 250;
+
+export function subjectCounter(subject: string, limit = SUBJECT_LIMIT): { remaining: number; over: boolean; label: string } {
+    const remaining = limit - [...subject].length;
+    return {
+        remaining,
+        over: remaining < 0,
+        label: remaining < 0 ? `${-remaining} over the limit` : `${remaining} of ${limit} characters left`,
+    };
+}
+
+/** The note shown under the compose form for memo types with special handling. */
+export function typeNote(type: string): string | null {
+    switch (type) {
+        case 'circular':
+            return 'Circular: send to many offices at once. Each office acknowledges receipt; there is no action clock unless you choose “For action”.';
+        case 'submission':
+            return 'Submission to the Minister: PS/ES is added as a Thru stop that cannot be removed, and the Office of the PS records the Minister’s decision.';
+        case 'loose_minute':
+            return 'Loose minute: a short note between offices, numbered in its own series.';
+        default:
+            return null;
+    }
+}
+
+/**
+ * The Thru chain shown on the compose form: suggested stops from the
+ * reporting line (minus any the drafter removed with a reason), then stops
+ * the drafter added, then the submission's PS/ES stop, which is always last.
+ */
+export function mergeThru(suggested: ThruStop[], manual: Office[], skips: ThruSkip[]): ThruStop[] {
+    const skipped = new Set(skips.map((skip) => skip.position_id));
+    const suggestedIds = new Set(suggested.map((stop) => stop.id));
+    const line = suggested.filter((stop) => stop.source !== 'submission' && !skipped.has(stop.id));
+    const extra: ThruStop[] = manual
+        .filter((office) => !suggestedIds.has(office.id))
+        .map((office) => ({ id: office.id, label: office.label, required: false, source: 'manual' }));
+    const last = suggested.filter((stop) => stop.source === 'submission');
+    return [...line, ...extra, ...last];
+}
+
+/** Removals still waiting for the reason BR-02 requires. */
+export function missingSkipReasons(skips: ThruSkip[]): ThruSkip[] {
+    return skips.filter((skip) => skip.reason.trim() === '');
+}
+
+/** Keep only the removals that still apply to the current suggestion. */
+export function pruneSkips(skips: ThruSkip[], suggested: ThruStop[]): ThruSkip[] {
+    const optional = new Set(suggested.filter((stop) => !stop.required).map((stop) => stop.id));
+    return skips.filter((skip) => optional.has(skip.position_id));
+}
+
+/** Plain-language step list for the route preview card. */
+export function routePreview(input: {
+    from: string | null;
+    thru: { label: string }[];
+    gateway: string | null;
+    to: { label: string }[];
+    action: string;
+}): { label: string; role: string }[] {
+    const steps: { label: string; role: string }[] = [];
+    steps.push({ label: input.from ?? 'Choose the office this memo is from', role: 'Signs' });
+    input.thru.forEach((stop) => steps.push({ label: stop.label, role: 'Thru' }));
+    if (input.gateway) steps.push({ label: input.gateway, role: 'Gateway' });
+    const toRole = input.action === 'for_approval' ? 'Decides' : 'Receives';
+    if (input.to.length === 0) steps.push({ label: 'Add at least one To office', role: toRole });
+    input.to.forEach((office) => steps.push({ label: office.label, role: toRole }));
+    return steps;
+}
+
+/** Status colours always come with words (never colour alone). */
+export function tagTone(tag: TagValue): 'neutral' | 'good' | 'warn' | 'bad' {
+    return ({ grey: 'neutral', green: 'good', orange: 'warn', red: 'bad' } as const)[tag];
+}

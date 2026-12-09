@@ -1,0 +1,543 @@
+import Modal from '@/components/ats/modal';
+import EMemoLayout from '@/components/ememo/layout';
+import OfficePicker from '@/components/ememo/office-picker';
+import SignDialog from '@/components/ememo/sign-dialog';
+import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
+import { ChevronDown, Copy, Forward, Paperclip, Pencil, Printer, RotateCcw, Send } from '@/components/icons';
+import type { MemoDetail, Office } from '@/types/ememo';
+import { Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+
+type Dialog = null | 'sign' | 'endorse' | 'return' | 'forward' | 'recall' | 'return-to-drafter';
+
+export default function ShowMemo({ memo }: { memo: MemoDetail }) {
+    const errors = usePage().props.errors as Record<string, string>;
+    const [dialog, setDialog] = useState<Dialog>(null);
+    const [tab, setTab] = useState<'route' | 'history'>('route');
+    const [processing, setProcessing] = useState(false);
+    const can = memo.can;
+
+    const post = (url: string, data: Record<string, string | number | boolean | null>, keepOpenOn: string[] = []) => {
+        setProcessing(true);
+        router.post(url, data, {
+            preserveScroll: true,
+            onSuccess: () => setDialog(null),
+            onError: (errs) => {
+                if (!keepOpenOn.some((key) => errs[key])) setDialog(null);
+            },
+            onFinish: () => setProcessing(false),
+        });
+    };
+
+    const primary: ReactNode[] = [];
+    if (can.edit)
+        primary.push(
+            <Link key="edit" className="em-btn em-btn-primary" href={route('ememo.drafts.edit', memo.uuid)}>
+                <Pencil aria-hidden="true" /> {memo.status.value === 'under_review' ? 'Review and edit' : 'Continue editing'}
+            </Link>,
+        );
+    if (can.dispatch && !can.edit)
+        primary.push(
+            <button key="sign" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('sign')}>
+                <Send aria-hidden="true" /> Sign and send
+            </button>,
+        );
+    if (can.endorse)
+        primary.push(
+            <button key="endorse" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('endorse')}>
+                Endorse and send on
+            </button>,
+        );
+    if (can.forward)
+        primary.push(
+            <button key="forward" type="button" className="em-btn" onClick={() => setDialog('forward')}>
+                <Forward aria-hidden="true" /> Forward
+            </button>,
+        );
+    if (can.copy)
+        primary.push(
+            <button key="copy" type="button" className="em-btn em-btn-primary" onClick={() => router.post(route('ememo.actions.copy', memo.uuid))}>
+                <Copy aria-hidden="true" /> Copy to a new draft
+            </button>,
+        );
+
+    const more: { label: string; run: () => void; danger?: boolean }[] = [];
+    if (can.dispatch && can.edit) more.push({ label: 'Sign and send', run: () => setDialog('sign') });
+    if (can.return_to_drafter) more.push({ label: 'Return to drafter', run: () => setDialog('return-to-drafter') });
+    if (can.return) more.push({ label: 'Return for correction', run: () => setDialog('return') });
+    if (can.print) more.push({ label: 'Print', run: () => window.open(route('ememo.print', memo.uuid), '_blank', 'noopener') });
+    if (can.print)
+        more.push({ label: 'Download PDF', run: () => window.open(`${route('ememo.print', memo.uuid)}?format=pdf`, '_blank', 'noopener') });
+    more.push({ label: 'View memo history', run: () => setTab('history') });
+    if (can.recall) more.push({ label: 'Recall memo', run: () => setDialog('recall'), danger: true });
+    if (can.discard) more.push({ label: 'Discard draft', run: () => router.delete(route('ememo.drafts.destroy', memo.uuid)), danger: true });
+
+    return (
+        <EMemoLayout title={memo.reference ?? memo.subject ?? 'Memo'} active="ememo-dashboard">
+            <nav className="em-crumbs" aria-label="Breadcrumb">
+                <Link href={route('ememo.dashboard')}>e-Memo</Link> › {memo.type.label} › <span className="em-ref">{memo.reference ?? 'Draft'}</span>
+            </nav>
+
+            <div className="em-status-bar">
+                <TagPill tag={memo.tag} />
+                <strong>{memo.status.label}</strong>
+                {memo.awaiting && <span className="em-muted">· {memo.awaiting}</span>}
+                <span className="em-status-pills">
+                    <span className="em-pill">{memo.action.label}</span>
+                    <PriorityPill priority={memo.priority} />
+                    <ConfidentialPill show={memo.confidential} />
+                    {memo.due && <span className="em-pill">Due {memo.due}</span>}
+                </span>
+            </div>
+
+            {errors.memo && (
+                <div className="em-note em-note-bad" role="alert">
+                    {errors.memo}
+                </div>
+            )}
+            {memo.parent && (
+                <div className="em-note">
+                    Correction of <Link href={route('ememo.show', memo.parent.uuid)}>{memo.parent.reference}</Link>.
+                </div>
+            )}
+
+            <div className="em-actions em-toolbar">
+                {primary}
+                {more.length > 0 && <MoreMenu items={more} />}
+            </div>
+
+            <div className="em-memo-layout">
+                <article className="em-paper" aria-label="Memo">
+                    {memo.confidential && (
+                        <div className="em-watermark" aria-hidden="true">
+                            CONFIDENTIAL
+                        </div>
+                    )}
+                    {memo.closed_at && (
+                        <div className="em-stamp" aria-hidden="true">
+                            CLOSED
+                            <br />
+                            {memo.closed_at}
+                        </div>
+                    )}
+                    <header className="em-letterhead">
+                        <img src="/images/moes-crest.jpg" alt="Coat of arms of the Republic of Uganda" />
+                        <p className="em-country">The Republic of Uganda</p>
+                        <p className="em-ministry">{memo.letterhead.line_1}</p>
+                        {memo.letterhead.line_2 && <p>{memo.letterhead.line_2}</p>}
+                        {memo.letterhead.address && <p className="em-address">{memo.letterhead.address}</p>}
+                    </header>
+                    <div className="em-flag" aria-hidden="true">
+                        <i />
+                        <i />
+                        <i />
+                    </div>
+                    <p className="em-mtype">{memo.type.heading}</p>
+                    <dl className="em-hdr">
+                        <dt>TO:</dt>
+                        <dd>{memo.address.to.join('; ') || '—'}</dd>
+                        {memo.address.thru.length > 0 && (
+                            <>
+                                <dt>THRU:</dt>
+                                <dd>{memo.address.thru.join(' → ')}</dd>
+                            </>
+                        )}
+                        {memo.address.cc.length > 0 && (
+                            <>
+                                <dt>CC:</dt>
+                                <dd>{memo.address.cc.join('; ')}</dd>
+                            </>
+                        )}
+                        <dt>FROM:</dt>
+                        <dd>{memo.address.from ?? '—'}</dd>
+                        <dt>DATE:</dt>
+                        <dd>{memo.date ?? 'Not yet dispatched'}</dd>
+                        <dt>REF:</dt>
+                        <dd className="em-ref">{memo.reference ?? 'Issued on dispatch'}</dd>
+                    </dl>
+                    <h2 className="em-subjline">{memo.subject || '(No subject yet)'}</h2>
+                    {/* body_html is cleaned on the server (allow-listed formatting tags only). */}
+                    <div className="em-body" dangerouslySetInnerHTML={{ __html: memo.body_html }} />
+                    <div className="em-sig">
+                        {memo.signature ? (
+                            <>
+                                {memo.signature.image_url && (
+                                    <img src={memo.signature.image_url} alt={`Signature of ${memo.signature.signed_by ?? 'the signatory'}`} />
+                                )}
+                                <strong>{memo.signature.office}</strong>
+                                <span>
+                                    {memo.signature.statement} · {memo.signature.signed_at}
+                                </span>
+                            </>
+                        ) : (
+                            <span className="em-pill">Signature applied on dispatch</span>
+                        )}
+                    </div>
+                    {memo.attachments.length > 0 && (
+                        <ul className="em-attachments-list" aria-label="Attachments">
+                            {memo.attachments.map((attachment) => (
+                                <li key={attachment.id}>
+                                    <Paperclip aria-hidden="true" />
+                                    <a href={attachment.download_url}>{attachment.name}</a>
+                                    <small>
+                                        {attachment.size}
+                                        {attachment.added_by ? ` · added by ${attachment.added_by}` : ''}
+                                    </small>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </article>
+
+                <aside className="em-card em-side-panel">
+                    <div className="em-tabs" role="tablist" aria-label="Memo details">
+                        <button
+                            type="button"
+                            role="tab"
+                            id="em-tab-route"
+                            aria-selected={tab === 'route'}
+                            aria-controls="em-panel-route"
+                            onClick={() => setTab('route')}
+                        >
+                            Route
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            id="em-tab-history"
+                            aria-selected={tab === 'history'}
+                            aria-controls="em-panel-history"
+                            onClick={() => setTab('history')}
+                        >
+                            History
+                        </button>
+                    </div>
+                    {tab === 'route' ? (
+                        <div role="tabpanel" id="em-panel-route" aria-labelledby="em-tab-route" className="em-panel">
+                            <ol className="em-route">
+                                {memo.route.map((stop, index) => (
+                                    <li key={`${stop.role}-${index}`} className={`em-stop em-stop-${stop.state}`}>
+                                        <strong>{stop.label}</strong>
+                                        <span>
+                                            {stop.role} · {stopState(stop.state)}
+                                        </span>
+                                        {stop.note && <small>{stop.note}</small>}
+                                    </li>
+                                ))}
+                            </ol>
+                            <h3>Clocks on this memo</h3>
+                            {memo.clocks.length === 0 ? (
+                                <p className="em-muted">No clock has started yet.</p>
+                            ) : (
+                                <div className="em-table-wrap">
+                                    <table className="em-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Office</th>
+                                                <th scope="col">Step</th>
+                                                <th scope="col">Due</th>
+                                                <th scope="col">Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {memo.clocks.map((clock, index) => (
+                                                <tr key={index}>
+                                                    <td>{clock.office}</td>
+                                                    <td>{clock.kind}</td>
+                                                    <td>{clock.due}</td>
+                                                    <td>{clock.state === 'Open' ? <TagPill tag={clock.tag} /> : clock.state}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    ) : (
+                        <div role="tabpanel" id="em-panel-history" aria-labelledby="em-tab-history" className="em-panel">
+                            <p className="em-hint">This history can only be added to. Nobody can change or delete it, administrators included.</p>
+                            <ol className="em-history">
+                                {memo.history.map((entry) => (
+                                    <li key={entry.sequence}>
+                                        <strong>{entry.event}</strong>
+                                        <span>{entry.actor}</span>
+                                        <time>{entry.when}</time>
+                                        {entry.detail && <small>{entry.detail}</small>}
+                                    </li>
+                                ))}
+                            </ol>
+                        </div>
+                    )}
+                </aside>
+            </div>
+
+            {dialog === 'sign' && (
+                <SignDialog
+                    office={memo.address.from}
+                    error={errors.credential}
+                    confirmError={errors.confirm}
+                    processing={processing}
+                    onCancel={() => setDialog(null)}
+                    onSign={(credential) =>
+                        post(route('ememo.dispatch', memo.uuid), { credential, confirm: true, lock_version: memo.lock_version }, [
+                            'credential',
+                            'confirm',
+                        ])
+                    }
+                />
+            )}
+            {dialog === 'endorse' && (
+                <TextDialog
+                    title="Endorse and send on"
+                    description="The memo moves to the next office on its route. Your endorsement is recorded in the memo history."
+                    label="Note (optional)"
+                    submitLabel="Endorse"
+                    optional
+                    processing={processing}
+                    error={errors.note}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(note) => post(route('ememo.actions.endorse', memo.uuid), { note }, ['note'])}
+                />
+            )}
+            {dialog === 'return' && (
+                <TextDialog
+                    title="Return for correction"
+                    description="The memo goes back to the sender, who corrects it in a new draft linked to this one. All clocks on this memo stop."
+                    label="What needs correcting?"
+                    submitLabel="Return memo"
+                    processing={processing}
+                    error={errors.reason}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(reason) => post(route('ememo.actions.return', memo.uuid), { reason }, ['reason'])}
+                />
+            )}
+            {dialog === 'return-to-drafter' && (
+                <TextDialog
+                    title="Return to the drafter"
+                    description="The draft goes back to the officer who prepared it, with your note."
+                    label="What should change?"
+                    submitLabel="Return draft"
+                    processing={processing}
+                    error={errors.note}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(note) => post(route('ememo.drafts.return', memo.uuid), { note }, ['note'])}
+                />
+            )}
+            {dialog === 'recall' && (
+                <TextDialog
+                    title="Recall this memo?"
+                    description="Recall is only possible until a recipient opens the memo. You can then copy it to a new draft."
+                    label="Reason for the recall"
+                    submitLabel="Recall memo"
+                    danger
+                    processing={processing}
+                    error={errors.reason}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(reason) => post(route('ememo.actions.recall', memo.uuid), { reason }, ['reason'])}
+                />
+            )}
+            {dialog === 'forward' && (
+                <ForwardDialog
+                    processing={processing}
+                    errors={errors}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(data) => post(route('ememo.actions.forward', memo.uuid), data, ['position_id', 'note'])}
+                />
+            )}
+        </EMemoLayout>
+    );
+}
+
+function stopState(state: string): string {
+    return ({ done: 'Done', current: 'Now', pending: 'Waiting', skipped: 'Removed', returned: 'Returned' } as Record<string, string>)[state] ?? state;
+}
+
+function MoreMenu({ items }: { items: { label: string; run: () => void; danger?: boolean }[] }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const close = (event: MouseEvent | KeyboardEvent) => {
+            if (event instanceof KeyboardEvent ? event.key === 'Escape' : !ref.current?.contains(event.target as Node)) setOpen(false);
+        };
+        document.addEventListener('mousedown', close);
+        document.addEventListener('keydown', close);
+        return () => {
+            document.removeEventListener('mousedown', close);
+            document.removeEventListener('keydown', close);
+        };
+    }, [open]);
+
+    return (
+        <div className="em-more" ref={ref}>
+            <button type="button" className="em-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+                More <ChevronDown aria-hidden="true" />
+            </button>
+            {open && (
+                <div className="em-menu" role="menu">
+                    {items.map((item) => (
+                        <button
+                            key={item.label}
+                            type="button"
+                            role="menuitem"
+                            className={item.danger ? 'em-danger' : undefined}
+                            onClick={() => {
+                                setOpen(false);
+                                item.run();
+                            }}
+                        >
+                            {item.label === 'Print' && <Printer aria-hidden="true" />}
+                            {item.label.startsWith('Return') && <RotateCcw aria-hidden="true" />}
+                            {item.label}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function TextDialog({
+    title,
+    description,
+    label,
+    submitLabel,
+    optional,
+    danger,
+    processing,
+    error,
+    onCancel,
+    onSubmit,
+}: {
+    title: string;
+    description: string;
+    label: string;
+    submitLabel: string;
+    optional?: boolean;
+    danger?: boolean;
+    processing: boolean;
+    error?: string;
+    onCancel: () => void;
+    onSubmit: (text: string) => void;
+}) {
+    const [text, setText] = useState('');
+    const [touched, setTouched] = useState(false);
+    const missing = !optional && text.trim() === '';
+    const shown = error ?? (touched && missing ? 'This is required.' : '');
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        setTouched(true);
+        if (!missing) onSubmit(text.trim());
+    };
+
+    return (
+        <Modal
+            title={title}
+            description={description}
+            onClose={onCancel}
+            footer={
+                <>
+                    <button type="button" className="em-btn" onClick={onCancel}>
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        form="em-text-dialog"
+                        className={`em-btn ${danger ? 'em-btn-danger' : 'em-btn-primary'}`}
+                        disabled={processing}
+                    >
+                        {submitLabel}
+                    </button>
+                </>
+            }
+        >
+            <form id="em-text-dialog" className="ememo em-dialog-form" onSubmit={submit} noValidate>
+                <div className="em-field">
+                    <label htmlFor="em-text-dialog-input">
+                        {label} {!optional && <span className="em-req">*</span>}
+                    </label>
+                    <textarea
+                        id="em-text-dialog-input"
+                        rows={3}
+                        maxLength={1000}
+                        value={text}
+                        autoFocus
+                        aria-invalid={shown ? true : undefined}
+                        aria-describedby="em-text-dialog-error"
+                        onChange={(event) => setText(event.target.value)}
+                    />
+                    <span className="em-error" id="em-text-dialog-error" role={shown ? 'alert' : undefined}>
+                        {shown}
+                    </span>
+                </div>
+            </form>
+        </Modal>
+    );
+}
+
+function ForwardDialog({
+    processing,
+    errors,
+    onCancel,
+    onSubmit,
+}: {
+    processing: boolean;
+    errors: Record<string, string>;
+    onCancel: () => void;
+    onSubmit: (data: { position_id: number; note: string }) => void;
+}) {
+    const [office, setOffice] = useState<Office | null>(null);
+    const [note, setNote] = useState('');
+    const [touched, setTouched] = useState(false);
+
+    return (
+        <Modal
+            title="Forward to another office"
+            description="The office gets its own clock. Attachments go with the memo."
+            onClose={onCancel}
+            footer={
+                <>
+                    <button type="button" className="em-btn" onClick={onCancel}>
+                        Cancel
+                    </button>
+                    <button type="submit" form="em-forward-form" className="em-btn em-btn-primary" disabled={processing}>
+                        Forward
+                    </button>
+                </>
+            }
+        >
+            <form
+                id="em-forward-form"
+                className="ememo em-dialog-form"
+                noValidate
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    setTouched(true);
+                    if (office) onSubmit({ position_id: office.id, note: note.trim() });
+                }}
+            >
+                <OfficePicker
+                    id="em-forward-office"
+                    label={
+                        <>
+                            Office <span className="em-req">*</span>
+                        </>
+                    }
+                    offices={office ? [office] : []}
+                    placeholder={office ? '' : 'Type an office title'}
+                    searchUrl={route('ememo.offices.search')}
+                    disabled={false}
+                    onAdd={(chosen) => setOffice(chosen)}
+                    onRemove={() => setOffice(null)}
+                    error={errors.position_id ?? (touched && !office ? 'Choose the office to forward to.' : undefined)}
+                />
+                <div className="em-field">
+                    <label htmlFor="em-forward-note">Note (optional)</label>
+                    <textarea id="em-forward-note" rows={2} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
+                </div>
+            </form>
+        </Modal>
+    );
+}
