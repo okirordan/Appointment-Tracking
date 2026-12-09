@@ -106,9 +106,12 @@ export interface MemoDetail {
         | 'acknowledge'
         | 'coverage'
         | 'close'
-        | 'reopen',
+        | 'reopen'
+        | 'link_file',
         boolean
     >;
+    subject_file: { id: number; code: string; title: string; folio: number | null } | null;
+    subject_files: Option<number>[];
     decisions: MemoDecisionItem[];
     decision_outcomes: Option[];
     acknowledgement: { mine_pending: boolean; acknowledged: number; addressed: number; coverage_url: string | null } | null;

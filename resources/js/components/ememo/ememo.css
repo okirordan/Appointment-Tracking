@@ -1600,3 +1600,14 @@
 .ememo table.em-folder-table {
     min-width: 0;
 }
+.em-file-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    align-self: center;
+}
+.em-file-pill svg {
+    width: 13px;
+    height: 13px;
+}

@@ -5,7 +5,22 @@ import { AdviceDialog, BringUpDialog, DecisionDialog, MinuteDialog, TaskDialog }
 import OfficePicker from '@/components/ememo/office-picker';
 import SignDialog from '@/components/ememo/sign-dialog';
 import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-pill';
-import { ChevronDown, ClipboardList, Copy, Forward, Paperclip, Pencil, Printer, RotateCcw, Send } from '@/components/icons';
+import {
+    Archive,
+    ChevronDown,
+    ClipboardList,
+    Copy,
+    FolderOpen,
+    Forward,
+    Landmark,
+    MessageSquareText,
+    Paperclip,
+    Pencil,
+    Printer,
+    RotateCcw,
+    Send,
+    ShieldCheck,
+} from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { MemoDetail, Office } from '@/types/ememo';
 import type { RequestPayload } from '@inertiajs/core';
@@ -30,7 +45,8 @@ type Dialog =
     | 'gateway-return'
     | 'flag-urgent'
     | 'close'
-    | 'reopen';
+    | 'reopen'
+    | 'link-file';
 type Tab = 'thread' | 'route' | 'history';
 
 export default function ShowMemo({ memo }: { memo: MemoDetail }) {
@@ -60,11 +76,42 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
         </button>
     );
     if (can.gateway) {
-        primary.push(button('place', 'Place before principal'));
-        primary.push(button('advice', 'Route for advice', false));
-        primary.push(button('gateway-return', 'Return to sender', false));
+        primary.push(
+            button(
+                'place',
+                <>
+                    <ShieldCheck aria-hidden="true" /> Place before principal
+                </>,
+            ),
+        );
+        primary.push(
+            button(
+                'advice',
+                <>
+                    <MessageSquareText aria-hidden="true" /> Route for advice
+                </>,
+                false,
+            ),
+        );
+        primary.push(
+            button(
+                'gateway-return',
+                <>
+                    <RotateCcw aria-hidden="true" /> Return to sender
+                </>,
+                false,
+            ),
+        );
     }
-    if (can.decide) primary.push(button('decision', 'Record decision'));
+    if (can.decide)
+        primary.push(
+            button(
+                'decision',
+                <>
+                    <Landmark aria-hidden="true" /> Record decision
+                </>,
+            ),
+        );
     if (can.minister_decision) primary.push(button('minister-decision', 'Record the Minister’s decision'));
     if (can.acknowledge)
         primary.push(
@@ -97,7 +144,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
         );
     if (can.minute)
         primary.push(
-            <button key="minute" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('minute')}>
+            <button key="minute" type="button" className={cn('em-btn', !can.decide && 'em-btn-primary')} onClick={() => setDialog('minute')}>
                 <ClipboardList aria-hidden="true" /> Minute
             </button>,
         );
@@ -107,8 +154,26 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                 <Forward aria-hidden="true" /> Forward
             </button>,
         );
-    if (can.close) primary.push(button('close', 'Close memo', false));
-    if (can.reopen) primary.push(button('reopen', 'Reopen', false));
+    if (can.close)
+        primary.push(
+            button(
+                'close',
+                <>
+                    <Archive aria-hidden="true" /> Close memo
+                </>,
+                false,
+            ),
+        );
+    if (can.reopen)
+        primary.push(
+            button(
+                'reopen',
+                <>
+                    <RotateCcw aria-hidden="true" /> Reopen
+                </>,
+                false,
+            ),
+        );
     if (can.copy)
         primary.push(
             <button key="copy" type="button" className="em-btn em-btn-primary" onClick={() => router.post(route('ememo.actions.copy', memo.uuid))}>
@@ -135,6 +200,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             label: memo.personal.flagged ? 'Remove flag' : 'Flag for follow-up',
             run: () => router.post(route('ememo.actions.flag', memo.uuid), {}, { preserveScroll: true }),
         });
+    if (can.link_file) more.push({ label: 'Link subject file', run: () => setDialog('link-file') });
     if (can.gateway && !memo.flagged_urgent) more.push({ label: 'Flag urgent', run: () => setDialog('flag-urgent') });
     if (memo.acknowledgement?.coverage_url) {
         const coverage = memo.acknowledgement.coverage_url;
@@ -210,6 +276,14 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             <div className="em-actions em-toolbar">
                 {primary}
                 {more.length > 0 && <MoreMenu items={more} />}
+                {memo.date && (
+                    <span className="em-pill em-file-pill" title={memo.subject_file?.title}>
+                        <FolderOpen aria-hidden="true" />{' '}
+                        {memo.subject_file
+                            ? `${memo.subject_file.code}${memo.subject_file.folio ? ` · Folio ${memo.subject_file.folio}` : ''}`
+                            : 'Not yet filed'}
+                    </span>
+                )}
             </div>
 
             <div className="em-memo-layout">
@@ -623,6 +697,16 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     onSubmit={(reason) => post(route('ememo.actions.reopen', memo.uuid), { reason }, ['reason'])}
                 />
             )}
+            {dialog === 'link-file' && (
+                <LinkFileDialog
+                    current={memo.subject_file?.id ?? null}
+                    files={memo.subject_files}
+                    processing={processing}
+                    error={errors.subject_file_id}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(id) => post(route('ememo.actions.subject-file', memo.uuid), { subject_file_id: id }, ['subject_file_id'])}
+                />
+            )}
             {dialog === 'forward' && (
                 <ForwardDialog
                     processing={processing}
@@ -632,6 +716,81 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                 />
             )}
         </EMemoLayout>
+    );
+}
+
+/** Prototype "Link subject file": the holder picks an open file; Records give it a folio later. */
+function LinkFileDialog({
+    current,
+    files,
+    processing,
+    error,
+    onCancel,
+    onSubmit,
+}: {
+    current: number | null;
+    files: { value: number; label: string }[];
+    processing: boolean;
+    error?: string;
+    onCancel: () => void;
+    onSubmit: (id: number | null) => void;
+}) {
+    const [value, setValue] = useState<string>(current ? String(current) : '');
+
+    return (
+        <Modal
+            title="Link to subject file"
+            description="Subject file from the MoES file plan."
+            onClose={onCancel}
+            footer={
+                <>
+                    <button type="button" className="em-btn" onClick={onCancel}>
+                        Cancel
+                    </button>
+                    <button type="submit" form="em-link-file-form" className="em-btn em-btn-primary" disabled={processing || value === ''}>
+                        Link file
+                    </button>
+                </>
+            }
+        >
+            <form
+                id="em-link-file-form"
+                className="ememo em-dialog-form"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    onSubmit(value ? Number(value) : null);
+                }}
+            >
+                <div className="em-field">
+                    <label htmlFor="em-link-file">
+                        Subject file <span className="em-req">*</span>
+                    </label>
+                    <select
+                        id="em-link-file"
+                        value={value}
+                        onChange={(event) => setValue(event.target.value)}
+                        aria-invalid={error ? true : undefined}
+                    >
+                        <option value="">Choose a file</option>
+                        {files.map((file) => (
+                            <option key={file.value} value={file.value}>
+                                {file.label}
+                            </option>
+                        ))}
+                    </select>
+                    <span className="em-hint">
+                        {files.length === 0
+                            ? 'No open subject file is available. Ask Records to open one.'
+                            : 'The memo takes the next folio number on the file and inherits its retention class.'}
+                    </span>
+                    {error && (
+                        <span className="em-error" role="alert">
+                            {error}
+                        </span>
+                    )}
+                </div>
+            </form>
+        </Modal>
     );
 }
 

@@ -134,6 +134,7 @@ Route::middleware('auth')->group(function () {
         Route::get('memos/{memo}/minute/due', [MemoWorkController::class, 'minuteDue'])->name('minute.due');
         Route::post('memos/{memo}/task', [MemoWorkController::class, 'task'])->name('actions.task');
         Route::post('memos/{memo}/bring-up', [MemoWorkController::class, 'bringUp'])->name('actions.bring-up');
+        Route::post('memos/{memo}/subject-file', [MemoWorkController::class, 'linkSubjectFile'])->name('actions.subject-file');
         Route::delete('memos/{memo}/bring-up', [MemoWorkController::class, 'cancelBringUp'])->name('actions.bring-up.cancel');
         Route::post('memos/{memo}/flag', [MemoWorkController::class, 'flag'])->name('actions.flag');
         Route::post('memos/{memo}/decision', [DecisionController::class, 'decide'])->middleware('throttle:10,1')->name('actions.decision');

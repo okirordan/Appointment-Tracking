@@ -278,6 +278,32 @@ class MemoDispatchTest extends TestCase
         $this->actingAs($this->commissioner)->get(route('ememo.folders.export', ['folder' => 'nonsense']))->assertNotFound();
     }
 
+    public function test_the_holder_links_a_subject_file_and_it_is_in_the_history(): void
+    {
+        $memo = $this->sendAs($this->hrmHead, $this->cHrm, [$this->cLeit]);
+        $open = SubjectFile::query()->create(['code' => 'LEIT/TMIS/01', 'title' => 'TMIS', 'status' => 'open']);
+        $secret = SubjectFile::query()->create(['code' => 'HRM/DISC/01', 'title' => 'Discipline', 'status' => 'open', 'confidential' => true]);
+
+        // Only the holder may link; the sender cannot.
+        $this->actingAs($this->hrmHead)->post(route('ememo.actions.subject-file', $memo), ['subject_file_id' => $open->id])->assertForbidden();
+        // A confidential file takes only a confidential memo.
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.subject-file', $memo), ['subject_file_id' => $secret->id])
+            ->assertSessionHasErrors('subject_file_id');
+
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.subject-file', $memo), ['subject_file_id' => $open->id])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($open->id, $memo->fresh()->subject_file_id);
+        $this->assertSame(1, $memo->fresh()->folio_number, 'the memo takes the next folio on the file');
+        $this->assertSame(2, $open->fresh()->next_folio);
+        $this->assertTrue($memo->history()->where('event', MemoEventType::Filed->value)->exists());
+        // Once it has a folio, only Records may move it.
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.subject-file', $memo), ['subject_file_id' => $open->id])->assertForbidden();
+
+        // A file chosen in the draft gives the folio at dispatch.
+        $drafted = $this->sendAs($this->hrmHead, $this->cHrm, [$this->cLeit], ['subject_file_id' => $open->id]);
+        $this->assertSame(2, $drafted->fresh()->folio_number);
+    }
+
     public function test_the_addressee_can_return_or_forward(): void
     {
         $memo = $this->sendAs($this->commissioner, $this->cLeit, [$this->cHrm]);

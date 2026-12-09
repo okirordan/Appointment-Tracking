@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\EMemo;
 
 use App\Enums\EMemo\MemoAction;
+use App\Enums\EMemo\MemoEventType;
 use App\Http\Controllers\Controller;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoRead;
+use App\Models\SubjectFile;
 use App\Models\User;
 use App\Services\EMemo\EMemoSettings;
 use App\Services\EMemo\MemoActor;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoBringUpService;
+use App\Services\EMemo\MemoFilingService;
+use App\Services\EMemo\MemoHistory;
 use App\Services\EMemo\MemoMinuteService;
 use App\Services\EMemo\MemoTaskLinkService;
 use App\Services\EMemo\MemoThreadService;
@@ -124,6 +128,22 @@ class MemoWorkController extends Controller
         $bringUp = $bringUps->set($memo, $this->actor($request), $data);
 
         return back()->with('success', 'Bring-up set for '.$bringUp->bring_up_on->format('j M Y').'.');
+    }
+
+    /** Link the memo to a subject file. A confidential file takes only a confidential memo. */
+    public function linkSubjectFile(Request $request, Memo $memo, MemoHistory $history, MemoFilingService $filing): RedirectResponse
+    {
+        $this->authorize('linkSubjectFile', $memo);
+        $data = $request->validate([
+            'subject_file_id' => ['required', 'integer', Rule::exists('subject_files', 'id')->where('status', 'open')
+                ->when(! $memo->confidential, fn ($rule) => $rule->where('confidential', 0))],
+        ], ['subject_file_id.required' => 'Choose a subject file.', 'subject_file_id.exists' => 'That subject file is closed or not available for this memo.']);
+
+        $file = SubjectFile::query()->findOrFail($data['subject_file_id']);
+        $folio = $filing->file($memo, $file);
+        $history->record($memo, MemoEventType::Filed, $this->actor($request)->user, ['subject_file' => "{$file->code} · Folio {$folio}"]);
+
+        return back()->with('success', "Filed on {$file->code} as folio {$folio}.");
     }
 
     public function cancelBringUp(Request $request, Memo $memo, MemoBringUpService $bringUps): RedirectResponse

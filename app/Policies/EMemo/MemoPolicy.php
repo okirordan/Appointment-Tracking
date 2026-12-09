@@ -270,6 +270,16 @@ class MemoPolicy
         return $this->minute($user, $memo) && $user->can('create', Task::class);
     }
 
+    /**
+     * The holder files an open memo on a subject file, which gives it a folio
+     * (prototype "Link subject file", FR-8.2). Once it has a folio only Records
+     * may move it.
+     */
+    public function linkSubjectFile(User $user, Memo $memo): bool
+    {
+        return $memo->folio_number === null && $this->minute($user, $memo);
+    }
+
     /** FR-5.5: anyone the memo has reached may set it aside until a date. */
     public function bringUp(User $user, Memo $memo): bool
     {

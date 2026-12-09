@@ -153,7 +153,7 @@ export function MinuteDialog({ memo, processing, errors, onCancel, onSubmit, can
                 </div>
                 {clocked && (
                     <div className="em-field">
-                        <label htmlFor="em-minute-due">Due by</label>
+                        <label htmlFor="em-minute-due">Due date</label>
                         <input
                             id="em-minute-due"
                             type="date"
@@ -170,9 +170,9 @@ export function MinuteDialog({ memo, processing, errors, onCancel, onSubmit, can
                     </div>
                 )}
                 {clocked && canTask && (
-                    <label className="em-check">
-                        <input type="checkbox" checked={createTask} onChange={(event) => setCreateTask(event.target.checked)} /> Also create a linked
-                        ATS assignment for the officers
+                    <label className="em-switch">
+                        <input type="checkbox" role="switch" checked={createTask} onChange={(event) => setCreateTask(event.target.checked)} /> Also
+                        create a linked ATS assignment for the officers
                     </label>
                 )}
                 {errors.create_task && (
@@ -194,7 +194,7 @@ export function BringUpDialog({ processing, errors, onCancel, onSubmit }: Omit<D
 
     return (
         <Modal
-            title="Bring up this memo"
+            title="Bring-up (BU)"
             description="The memo returns to your Needs my action folder on the date you choose."
             onClose={onCancel}
             footer={<Footer form="em-bring-up-form" label="Set bring-up" processing={processing} onCancel={onCancel} />}
@@ -259,8 +259,8 @@ export function TaskDialog({ memo, processing, errors, onCancel, onSubmit }: Dia
 
     return (
         <Modal
-            title="Create a linked ATS assignment"
-            description="Progress on the assignment is posted to this memo’s thread as Feedback."
+            title="Create ATS assignment"
+            description="The source memo link is added both ways. Progress posts back to this memo as Feedback."
             onClose={onCancel}
             footer={<Footer form="em-task-form" label="Create assignment" processing={processing} onCancel={onCancel} />}
         >
@@ -304,7 +304,7 @@ export function TaskDialog({ memo, processing, errors, onCancel, onSubmit }: Dia
                     error={errors.assigned_to_user_ids ?? (touched && people.length === 0 ? 'Choose at least one officer.' : undefined)}
                 />
                 <div className="em-field">
-                    <label htmlFor="em-task-description">Instructions (optional)</label>
+                    <label htmlFor="em-task-description">Description (optional)</label>
                     <textarea
                         id="em-task-description"
                         rows={3}

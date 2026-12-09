@@ -14,6 +14,7 @@ use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoParty;
 use App\Models\EMemo\MemoRead;
 use App\Models\Position;
+use App\Models\SubjectFile;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,7 @@ class MemoDispatchService
         private MemoHistory $history,
         private MemoOfficeDirectory $offices,
         private EMemoSettings $settings,
+        private MemoFilingService $filing,
     ) {}
 
     /**
@@ -86,6 +88,17 @@ class MemoDispatchService
             $actingIn = $this->actingIn($actor, $signatory);
             $this->history->record($memo, MemoEventType::Signed, $actor->user, ['mode' => $signer['mode'], 'method' => $this->signing->method()], $signatory, $actingIn);
             $this->history->record($memo, MemoEventType::Dispatched, $actor->user, ['reference' => $reference], $signatory, $actingIn);
+
+            // A subject file chosen in the draft gives the memo its folio now, if the file is still open.
+            if ($memo->subject_file_id !== null && $memo->folio_number === null) {
+                $file = SubjectFile::query()->whereKey($memo->subject_file_id)->where('status', 'open')->first();
+                if ($file !== null) {
+                    $folio = $this->filing->file($memo, $file);
+                    $this->history->record($memo, MemoEventType::Filed, $actor->user, ['subject_file' => "{$file->code} · Folio {$folio}"]);
+                } else {
+                    $memo->forceFill(['subject_file_id' => null])->save();
+                }
+            }
 
             foreach ($memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Skipped->value)->with('position')->get() as $skipped) {
                 $this->history->record($memo, MemoEventType::ThruSkipped, $actor->user, ['office' => $skipped->label_snapshot, 'reason' => $skipped->skip_reason], $skipped->position);

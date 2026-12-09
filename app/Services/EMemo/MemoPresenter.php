@@ -19,6 +19,7 @@ use App\Models\EMemo\MemoMinutePhrase;
 use App\Models\EMemo\MemoParty;
 use App\Models\EMemo\MemoRead;
 use App\Models\EMemo\MemoTaskLink;
+use App\Models\SubjectFile;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
@@ -168,7 +169,15 @@ class MemoPresenter
                 'coverage' => $gate->allows('viewCoverage', $memo),
                 'close' => $gate->allows('close', $memo),
                 'reopen' => $gate->allows('reopen', $memo),
+                'link_file' => $canLinkFile = $gate->allows('linkSubjectFile', $memo),
             ],
+            'subject_file' => $memo->subjectFile === null ? null : [
+                'id' => $memo->subjectFile->id, 'code' => $memo->subjectFile->code, 'title' => $memo->subjectFile->title, 'folio' => $memo->folio_number,
+            ],
+            'subject_files' => $canLinkFile ? SubjectFile::query()->where('status', 'open')
+                ->when(! $memo->confidential, fn ($files) => $files->where('confidential', false))
+                ->orderBy('code')->limit(500)->get(['id', 'code', 'title'])
+                ->map(fn (SubjectFile $file) => ['value' => $file->id, 'label' => "{$file->code} · {$file->title}"])->all() : [],
             'decisions' => $memo->decisions()->orderBy('id')->get()->map(fn (MemoDecision $decision) => [
                 'for' => $decision->decision_for === 'minister' ? 'Minister’s decision' : 'Decision',
                 'outcome' => ['value' => $decision->outcome->value, 'label' => $decision->outcome->label()],
@@ -332,6 +341,7 @@ class MemoPresenter
             isset($meta['office']) ? (string) $meta['office'] : null,
             isset($meta['to']) ? 'To '.$meta['to'] : null,
             isset($meta['attachment']) ? (string) $meta['attachment'] : null,
+            isset($meta['subject_file']) ? 'Subject file '.$meta['subject_file'] : null,
             isset($meta['gateway']) ? (string) $meta['gateway'] : null,
             isset($meta['on_behalf_of']) ? 'On behalf of '.$meta['on_behalf_of'] : null,
             isset($meta['outcome']) ? 'Decision: '.$meta['outcome'] : null,
