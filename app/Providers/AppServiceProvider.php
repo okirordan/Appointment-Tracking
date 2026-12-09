@@ -30,6 +30,8 @@ use App\Policies\EMemo\MemoPolicy;
 use App\Pulse\WindowsServerMetrics;
 use App\Services\AuditLogger;
 use App\Services\DiagnosticRecorder;
+use App\Services\EMemo\Signing\ImageReauthSignatureProvider;
+use App\Services\EMemo\Signing\SignatureProvider;
 use App\Services\ImpersonationService;
 use App\Services\Mail\MailModePreferences;
 use App\Services\MailSearchReindexDispatcher;
@@ -60,7 +62,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // e-Memo signing: signature image plus re-authentication (decision D1).
+        $this->app->bind(SignatureProvider::class, ImageReauthSignatureProvider::class);
     }
 
     public function boot(): void

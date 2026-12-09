@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Services\EMemo;
+
+use App\Enums\EMemo\MemoAction;
+use App\Enums\EMemo\MemoClockKind;
+use App\Enums\EMemo\MemoEventType;
+use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoPartyState;
+use App\Enums\EMemo\MemoStatus;
+use App\Enums\EMemo\MemoType;
+use App\Exceptions\EMemo\MemoConflictException;
+use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoParty;
+use App\Models\EMemo\MemoRead;
+use App\Models\Position;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Moves a memo along its route (E2, E3): sign and dispatch, Thru
+ * endorsements, delivery through a gateway or straight to the addressed
+ * offices, return for correction, forward and recall. Every step writes the
+ * memo history and opens or closes the matching clocks.
+ */
+class MemoDispatchService
+{
+    /** Parties whose first opening blocks a recall (FR-3.6). */
+    private const RECIPIENT_ROLES = [
+        MemoPartyRole::To, MemoPartyRole::Thru, MemoPartyRole::Cc, MemoPartyRole::Forwardee,
+        MemoPartyRole::Minutee, MemoPartyRole::Adviser,
+    ];
+
+    public function __construct(
+        private MemoDraftService $drafts,
+        private MemoSigningService $signing,
+        private MemoReferenceService $references,
+        private MemoRoutingService $routing,
+        private MemoClockService $clocks,
+        private MemoHistory $history,
+        private MemoOfficeDirectory $offices,
+    ) {}
+
+    /**
+     * Sign and dispatch (FR-2.1–2.3). Re-authentication happens first and is
+     * throttled; then, in one transaction, the reference is issued, the
+     * signature applied, the text locked and the memo routed.
+     */
+    public function dispatch(Memo $memo, MemoActor $actor, string $credential, ?int $lockVersion = null, ?string $ip = null): Memo
+    {
+        $this->signing->reauthenticate($actor->realUser(), $credential, $ip);
+
+        return DB::transaction(function () use ($memo, $actor, $lockVersion) {
+            $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            if (! $memo->status->isPreDispatch()) {
+                throw ValidationException::withMessages(['memo' => 'This memo has already been dispatched.']);
+            }
+            if ($lockVersion !== null && $lockVersion !== $memo->lock_version) {
+                throw new MemoConflictException($memo);
+            }
+            $this->drafts->assertComplete($memo);
+
+            $signer = $this->signing->signatoryFor($actor, $memo);
+            if ($signer === null) {
+                throw new AuthorizationException('You may not sign for this office.');
+            }
+
+            $reference = $this->references->issue($memo);
+            $memo->forceFill([
+                'signed_by_user_id' => $signer['signed_by']->id,
+                'signed_for_user_id' => $signer['signed_for']?->id,
+                'signature_id' => $signer['signature']?->id,
+                'signature_mode' => $signer['mode'],
+                'signature_method' => $this->signing->method(),
+                'signed_at' => now(),
+                'dispatched_at' => now(),
+                'lock_version' => $memo->lock_version + 1,
+            ])->save();
+            $memo->forceFill(['search_text' => $this->searchText($memo)])->save();
+
+            $this->clocks->complete($memo, [MemoClockKind::Review], outcome: 'signed');
+            $signatory = $memo->signatoryPosition;
+            $actingIn = $this->actingIn($actor, $signatory);
+            $this->history->record($memo, MemoEventType::Signed, $actor->user, ['mode' => $signer['mode'], 'method' => $this->signing->method()], $signatory, $actingIn);
+            $this->history->record($memo, MemoEventType::Dispatched, $actor->user, ['reference' => $reference], $signatory, $actingIn);
+
+            foreach ($memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Skipped->value)->with('position')->get() as $skipped) {
+                $this->history->record($memo, MemoEventType::ThruSkipped, $actor->user, ['office' => $skipped->label_snapshot, 'reason' => $skipped->skip_reason], $skipped->position);
+            }
+
+            // Copied offices receive the memo on dispatch.
+            $memo->parties()->where('role', MemoPartyRole::Cc->value)->update(['state' => MemoPartyState::Current->value]);
+
+            $this->advance($memo, $actor);
+
+            return $memo->refresh();
+        });
+    }
+
+    /** FR-3.3: the current Thru office endorses and the memo moves on. */
+    public function endorse(Memo $memo, MemoActor $actor, ?string $note = null): Memo
+    {
+        return DB::transaction(function () use ($memo, $actor, $note) {
+            $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            $party = $this->currentThru($memo);
+            if ($memo->status !== MemoStatus::AtThru || $party === null || ! $actor->holds($party->position_id)) {
+                throw ValidationException::withMessages(['memo' => 'This memo is not waiting for your endorsement.']);
+            }
+
+            $party->forceFill(['state' => MemoPartyState::Done])->save();
+            $this->clocks->complete($memo, [MemoClockKind::Thru], $party->position_id, 'endorsed');
+            $this->history->record($memo, MemoEventType::Endorsed, $actor->user, array_filter(['note' => $note]), $party->position, $this->actingIn($actor, $party->position));
+            $this->advance($memo, $actor);
+
+            return $memo->refresh();
+        });
+    }
+
+    /** The current holder or Thru office sends the memo back to the sender for correction. */
+    public function returnForCorrection(Memo $memo, MemoActor $actor, string $reason): Memo
+    {
+        return DB::transaction(function () use ($memo, $actor, $reason) {
+            $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            $party = $this->actionableParty($memo, $actor);
+            if ($party === null) {
+                throw ValidationException::withMessages(['memo' => 'Only the office currently holding the memo can return it.']);
+            }
+
+            $party->forceFill(['state' => MemoPartyState::Returned])->save();
+            $memo->forceFill(['status' => MemoStatus::Returned, 'lock_version' => $memo->lock_version + 1])->save();
+            $this->clocks->complete($memo, outcome: 'returned');
+            $this->history->record($memo, MemoEventType::Returned, $actor->user, ['reason' => $reason], $party->position, $this->actingIn($actor, $party->position));
+
+            return $memo;
+        });
+    }
+
+    /** Send the memo on to another office, which gets its own clock. Attachments go with it. */
+    public function forward(Memo $memo, MemoActor $actor, Position $to, ?string $note = null): Memo
+    {
+        return DB::transaction(function () use ($memo, $actor, $to, $note) {
+            $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            $party = $this->actionableParty($memo, $actor);
+            if ($party === null || $party->role === MemoPartyRole::Thru) {
+                throw ValidationException::withMessages(['memo' => 'Only an addressed office holding the memo can forward it.']);
+            }
+            if (! $to->active) {
+                throw ValidationException::withMessages(['position_id' => 'That office is no longer active.']);
+            }
+            $already = $memo->parties()->whereIn('role', [MemoPartyRole::To->value, MemoPartyRole::Forwardee->value])
+                ->where('position_id', $to->id)->whereIn('state', [MemoPartyState::Current->value, MemoPartyState::Pending->value])->exists();
+            if ($already) {
+                throw ValidationException::withMessages(['position_id' => 'That office already holds this memo.']);
+            }
+
+            $forwardee = MemoParty::query()->create([
+                'memo_id' => $memo->id,
+                'role' => MemoPartyRole::Forwardee,
+                'sequence' => (int) $memo->parties()->where('role', MemoPartyRole::Forwardee->value)->max('sequence') + 1,
+                'position_id' => $to->id,
+                'state' => MemoPartyState::Current,
+                'label_snapshot' => $this->offices->label($to),
+                'unit_snapshot' => $to->organizationalUnit?->name,
+            ]);
+            $this->clocks->start($memo, MemoClockKind::Holder, party: $forwardee);
+            $this->history->record($memo, MemoEventType::Forwarded, $actor->user, array_filter(['to' => $forwardee->label_snapshot, 'note' => $note]), $party->position, $this->actingIn($actor, $party->position));
+
+            return $memo->refresh();
+        });
+    }
+
+    /** FR-3.6: the sender may recall a dispatched memo until any recipient opens it. */
+    public function recall(Memo $memo, MemoActor $actor, string $reason): Memo
+    {
+        return DB::transaction(function () use ($memo, $actor, $reason) {
+            $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            if (! $memo->isDispatched() || ! $memo->status->isOpen()) {
+                throw ValidationException::withMessages(['memo' => 'Only an open, dispatched memo can be recalled.']);
+            }
+
+            $opened = $memo->parties()
+                ->whereIn('role', array_map(fn (MemoPartyRole $role) => $role->value, self::RECIPIENT_ROLES))
+                ->whereNotNull('first_opened_at')
+                ->orderBy('first_opened_at')
+                ->first();
+            if ($opened !== null) {
+                $when = $opened->first_opened_at->timezone(config('ememo.timezone'))->format('j M Y, H:i');
+                throw ValidationException::withMessages(['memo' => "Recall is no longer possible: {$opened->label_snapshot} opened the memo on {$when}."]);
+            }
+
+            $memo->forceFill(['status' => MemoStatus::Recalled, 'lock_version' => $memo->lock_version + 1])->save();
+            $memo->parties()->whereIn('state', [MemoPartyState::Current->value, MemoPartyState::Pending->value])
+                ->where('role', '!=', MemoPartyRole::From->value)
+                ->update(['state' => MemoPartyState::Returned->value]);
+            $this->clocks->complete($memo, outcome: 'recalled');
+            $origin = $memo->originPosition;
+            $this->history->record($memo, MemoEventType::Recalled, $actor->user, ['reason' => $reason], $origin, $this->actingIn($actor, $origin));
+
+            return $memo;
+        });
+    }
+
+    /**
+     * Record that the actor opened the memo: a read receipt for the person and
+     * an "opened" entry the first time each recipient office opens it.
+     */
+    public function markOpened(Memo $memo, MemoActor $actor): void
+    {
+        if (! $memo->isDispatched()) {
+            return;
+        }
+
+        $reader = $actor->user;
+        $read = MemoRead::query()->firstOrNew(['memo_id' => $memo->id, 'user_id' => $reader->id]);
+        $read->first_read_at ??= now();
+        $read->last_read_at = now();
+        $read->save();
+
+        $parties = $memo->parties()
+            ->whereIn('role', array_map(fn (MemoPartyRole $role) => $role->value, self::RECIPIENT_ROLES))
+            ->whereIn('state', [MemoPartyState::Current->value, MemoPartyState::Done->value])
+            ->whereNull('first_opened_at')
+            ->where(fn ($query) => $query->whereIn('position_id', $actor->positionIds())->orWhere('user_id', $reader->id))
+            ->with('position')
+            ->get();
+
+        foreach ($parties as $party) {
+            $updated = MemoParty::query()->whereKey($party->id)->whereNull('first_opened_at')
+                ->update(['first_opened_at' => now(), 'first_opened_by_user_id' => $actor->realUser()->id]);
+            if ($updated === 1) {
+                $this->history->record($memo, MemoEventType::Opened, $reader, ['office' => $party->label_snapshot], $party->position, $this->actingIn($actor, $party->position));
+            }
+        }
+    }
+
+    /**
+     * Move to the next stop: the next pending Thru office, else the gateway,
+     * else the addressed offices.
+     */
+    private function advance(Memo $memo, MemoActor $actor): void
+    {
+        $next = $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Pending->value)
+            ->orderBy('sequence')->with('position')->first();
+        if ($next !== null) {
+            $next->forceFill(['state' => MemoPartyState::Current])->save();
+            $memo->forceFill(['status' => MemoStatus::AtThru])->save();
+            $this->clocks->start($memo, MemoClockKind::Thru, party: $next);
+
+            return;
+        }
+
+        $toIds = $memo->parties()->where('role', MemoPartyRole::To->value)->orderBy('sequence')->pluck('position_id')->filter()->map(fn ($id) => (int) $id)->all();
+        $gateway = $this->routing->gatewayFor($toIds, $memo->confidential);
+        if ($gateway !== null) {
+            $memo->forceFill(['status' => MemoStatus::AtGateway])->save();
+            $this->clocks->start($memo, MemoClockKind::Gateway, unit: $gateway->gatewayUnit);
+            $this->history->record($memo, MemoEventType::EnteredGateway, $actor->user, ['gateway' => $gateway->gatewayUnit->name]);
+
+            return;
+        }
+
+        $this->deliver($memo);
+    }
+
+    /** The addressed offices receive the memo, each with its own clock. */
+    private function deliver(Memo $memo): void
+    {
+        $status = match (true) {
+            $memo->type === MemoType::Circular => MemoStatus::Acknowledging,
+            $memo->action_required === MemoAction::ForApproval => MemoStatus::ForDecision,
+            default => MemoStatus::WithHolder,
+        };
+        $memo->forceFill(['status' => $status])->save();
+
+        $clocked = $memo->type !== MemoType::Circular || $memo->action_required === MemoAction::ForAction;
+        foreach ($memo->parties()->where('role', MemoPartyRole::To->value)->orderBy('sequence')->get() as $party) {
+            $party->forceFill(['state' => MemoPartyState::Current])->save();
+            if ($clocked) {
+                $this->clocks->start($memo, MemoClockKind::Holder, party: $party);
+            }
+        }
+    }
+
+    private function currentThru(Memo $memo): ?MemoParty
+    {
+        return $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Current->value)
+            ->orderBy('sequence')->with('position')->first();
+    }
+
+    /** The party through which the actor currently holds the memo (Thru office, addressee or forwardee). */
+    private function actionableParty(Memo $memo, MemoActor $actor): ?MemoParty
+    {
+        if ($memo->status === MemoStatus::AtThru) {
+            $party = $this->currentThru($memo);
+
+            return $party !== null && $actor->holds($party->position_id) ? $party : null;
+        }
+        if (! in_array($memo->status, [MemoStatus::WithHolder, MemoStatus::Minuted, MemoStatus::ForDecision, MemoStatus::Acknowledging], true)) {
+            return null;
+        }
+
+        return $memo->parties()
+            ->whereIn('role', [MemoPartyRole::To->value, MemoPartyRole::Forwardee->value])
+            ->where('state', MemoPartyState::Current->value)
+            ->whereIn('position_id', $actor->positionIds())
+            ->orderBy('role')->orderBy('sequence')->with('position')->first();
+    }
+
+    private function searchText(Memo $memo): string
+    {
+        $labels = $memo->parties()->pluck('label_snapshot')->implode(' ');
+
+        return mb_substr(implode("\n", array_filter([$memo->reference, $memo->subject, $memo->origin_label, $labels, $memo->body_text])), 0, 60000);
+    }
+
+    private function actingIn(MemoActor $actor, ?Position $position): ?Position
+    {
+        return $position !== null && $actor->isActingIn($position->id) ? $position : null;
+    }
+}

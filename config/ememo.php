@@ -18,6 +18,12 @@ return [
     // Private disk for memo attachments, scans and signature images.
     'disk' => env('EMEMO_DISK', 'local'),
 
+    // Address line on memos whose letterhead has none of its own.
+    'letterhead_address' => env('EMEMO_LETTERHEAD_ADDRESS', 'Embassy House, King George VI Way · P.O. Box 7063, Kampala'),
+
+    // File types accepted as memo attachments (the size limit is a setting).
+    'attachment_types' => ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'],
+
     // Training data mirroring the prototype. Never runs in production.
     'demo_seed' => (bool) env('EMEMO_DEMO_SEED', false),
 ];

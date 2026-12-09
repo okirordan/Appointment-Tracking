@@ -3,20 +3,29 @@
 namespace App\Policies\EMemo;
 
 use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoPartyState;
+use App\Enums\EMemo\MemoStatus;
 use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoAttachment;
 use App\Models\User;
 use App\Services\EMemo\MemoActor;
 use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\MemoSigningService;
 use App\Services\EMemo\MemoVisibility;
 
 /**
  * Server-side e-Memo rules. Hiding a button is never enough: every route
- * and service action checks these abilities. Phase 1 covers access and the
- * decision rule; later phases add the routing and lifecycle abilities.
+ * and service action checks these abilities. Delegate sessions are narrowed
+ * by the delegation scopes: "draft" to prepare memos and "dispatch_for" to
+ * sign and move memos for the principal.
  */
 class MemoPolicy
 {
-    public function __construct(private MemoActorResolver $actors, private MemoVisibility $visibility) {}
+    public function __construct(
+        private MemoActorResolver $actors,
+        private MemoVisibility $visibility,
+        private MemoSigningService $signing,
+    ) {}
 
     /** The whole module is unavailable while the feature switch is off. */
     public function before(User $user): ?bool
@@ -67,6 +76,113 @@ class MemoPolicy
             ->exists();
     }
 
+    /** Edit a draft: the drafter, or the signatory office while it reviews. */
+    public function update(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+        if (! $actor->canView() || ! $actor->hasScope('draft')) {
+            return false;
+        }
+
+        return match ($memo->status) {
+            MemoStatus::Draft => $this->isDrafter($actor, $memo),
+            MemoStatus::UnderReview => $actor->holds($memo->signatory_position_id),
+            default => false,
+        };
+    }
+
+    public function discard(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $memo->status === MemoStatus::Draft && $actor->canView() && $actor->hasScope('draft') && $this->isDrafter($actor, $memo);
+    }
+
+    /** FR-1.4: a drafter who does not hold the signatory office sends it for review. */
+    public function sendForReview(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $this->discard($user, $memo) && ! $actor->holds($memo->signatory_position_id);
+    }
+
+    public function returnToDrafter(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $memo->status === MemoStatus::UnderReview && $actor->canView() && $actor->hasScope('draft')
+            && $actor->holds($memo->signatory_position_id);
+    }
+
+    /** Sign and dispatch: only someone entitled to sign for the signatory office. */
+    public function dispatch(User $user, Memo $memo): bool
+    {
+        if (! $memo->status->isPreDispatch()) {
+            return false;
+        }
+        $actor = $this->actor($user);
+        if ($memo->status === MemoStatus::Draft && ! $this->isDrafter($actor, $memo) && ! $actor->holds($memo->signatory_position_id)) {
+            return false;
+        }
+
+        return $this->signing->signatoryFor($actor, $memo) !== null;
+    }
+
+    /** FR-3.3: the office at the current Thru stop endorses. */
+    public function endorse(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $memo->status === MemoStatus::AtThru && $this->mayMove($actor)
+            && $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Current->value)
+                ->whereIn('position_id', $actor->positionIds())->exists();
+    }
+
+    /** Return for correction: the current Thru office, or an addressed office holding the memo. */
+    public function returnForCorrection(User $user, Memo $memo): bool
+    {
+        return $this->endorse($user, $memo) || $this->holdsAsAddressee($this->actor($user), $memo);
+    }
+
+    public function forward(User $user, Memo $memo): bool
+    {
+        return $this->holdsAsAddressee($this->actor($user), $memo);
+    }
+
+    /** FR-3.6: the sending office, while the memo is open. Whether anyone opened it is checked on recall. */
+    public function recall(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+        if (! $memo->isDispatched() || ! $memo->status->isOpen() || ! $this->mayMove($actor)) {
+            return false;
+        }
+
+        return $actor->holds($memo->origin_position_id) || $actor->holds($memo->signatory_position_id)
+            || $memo->signed_by_user_id === $actor->realUser()->id;
+    }
+
+    /** A returned or recalled memo is corrected in a new draft by the sending side. */
+    public function copyToDraft(User $user, Memo $memo): bool
+    {
+        if (! in_array($memo->status, [MemoStatus::Returned, MemoStatus::Recalled], true) || ! $this->create($user)) {
+            return false;
+        }
+        $actor = $this->actor($user);
+
+        return $this->isDrafter($actor, $memo) || $actor->holds($memo->origin_position_id) || $actor->holds($memo->signatory_position_id);
+    }
+
+    public function print(User $user, Memo $memo): bool
+    {
+        return $this->view($user, $memo);
+    }
+
+    /** Attachments are authorised on every download, through the memo. */
+    public function downloadAttachment(User $user, Memo $memo, MemoAttachment $attachment): bool
+    {
+        return $attachment->memo_id === $memo->id && $attachment->deleted_at === null && $this->view($user, $memo);
+    }
+
     /** The memo history is visible to anyone who can open the memo. */
     public function viewHistory(User $user, Memo $memo): bool
     {
@@ -82,5 +198,32 @@ class MemoPolicy
     private function actor(User $user): MemoActor
     {
         return $this->actors->for($user);
+    }
+
+    private function isDrafter(MemoActor $actor, Memo $memo): bool
+    {
+        // The person who drafted it, or the principal it was drafted for (and
+        // that principal's delegates while acting for them).
+        return in_array($memo->created_by_user_id, [$actor->realUser()->id, $actor->user->id], true)
+            || $memo->created_on_behalf_of_user_id === $actor->user->id;
+    }
+
+    /** Moving a memo for someone else needs the "dispatch for" scope in a delegate session. */
+    private function mayMove(MemoActor $actor): bool
+    {
+        return $actor->canView() && $actor->hasScope('dispatch_for');
+    }
+
+    private function holdsAsAddressee(MemoActor $actor, Memo $memo): bool
+    {
+        if (! in_array($memo->status, [MemoStatus::WithHolder, MemoStatus::Minuted, MemoStatus::ForDecision, MemoStatus::Acknowledging], true) || ! $this->mayMove($actor)) {
+            return false;
+        }
+
+        return $memo->parties()
+            ->whereIn('role', [MemoPartyRole::To->value, MemoPartyRole::Forwardee->value])
+            ->where('state', MemoPartyState::Current->value)
+            ->whereIn('position_id', $actor->positionIds())
+            ->exists();
     }
 }
