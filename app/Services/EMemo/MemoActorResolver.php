@@ -69,8 +69,9 @@ class MemoActorResolver
             $scopes = array_values(array_intersect(PrincipalDelegate::MEMO_SCOPES, (array) ($assignment?->memo_scopes ?? [])));
         }
 
-        $usable = $user->mayAuthenticate() && $user->role !== Role::Sysadmin
-            && ($user->can('ememo.use') || $this->baseRoleGrants($user, 'ememo.use'));
+        // System administrators use e-Memo as anyone else: they see only memos they are a party to.
+        $usable = $user->mayAuthenticate()
+            && ($user->role === Role::Sysadmin || $user->can('ememo.use') || $this->baseRoleGrants($user, 'ememo.use'));
 
         return new MemoActor(
             user: $user,

@@ -164,7 +164,7 @@ class MemoPolicyTest extends TestCase
             'secretary' => [Role::Secretary, true],
             'officer' => [Role::Officer, true],
             'records clerk' => [Role::Clerk, true],
-            'system administrator' => [Role::Sysadmin, false],
+            'system administrator' => [Role::Sysadmin, true],
         ];
     }
 
@@ -182,7 +182,8 @@ class MemoPolicyTest extends TestCase
         $this->assertTrue($this->actor($clerk)->registry);
         $this->assertFalse($this->actor($clerk)->admin);
         $this->assertTrue($this->actor($admin)->admin);
-        $this->assertFalse($this->actor($admin)->canView(), 'administrators never read memo content');
+        // Administrators use e-Memo like anyone else; visibility still limits them to memos they are a party to.
+        $this->assertTrue($this->actor($admin)->canView());
     }
 
     private function startDelegateSession(User $principal, User $delegate, PrincipalDelegate $assignment): void

@@ -2,7 +2,6 @@
 
 namespace App\Services\EMemo;
 
-use App\Enums\Role;
 use App\Models\User;
 
 /**
@@ -66,7 +65,7 @@ final class MemoActor
     /** May open memos at all. */
     public function canView(): bool
     {
-        return $this->usesEMemo && $this->user->role !== Role::Sysadmin && $this->hasScope('view');
+        return $this->usesEMemo && $this->hasScope('view');
     }
 
     /** Confidential access is off by default for delegates (FR-7.3). */

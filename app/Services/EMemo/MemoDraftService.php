@@ -11,13 +11,16 @@ use App\Enums\EMemo\MemoPriority;
 use App\Enums\EMemo\MemoStatus;
 use App\Enums\EMemo\MemoType;
 use App\Exceptions\EMemo\MemoConflictException;
+use App\Models\Department;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
 use App\Models\EMemo\MemoCategory;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\EMemo\MemoParty;
+use App\Models\OrganizationalUnit;
 use App\Models\Position;
 use App\Models\SecretaryOfficeAttachment;
+use App\Models\User;
 use App\Models\UserPosition;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +38,12 @@ class MemoDraftService
     /** How long one officer's run of edits counts as a single "edited" history entry. */
     private const EDIT_EVENT_WINDOW_MINUTES = 15;
 
+    /** How many signing offices above the drafter's own are offered as From. */
+    private const SIGNING_OFFICES_ABOVE = 3;
+
+    /** How far up the reporting line to look for them. */
+    private const LINE_SEARCH_DEPTH = 8;
+
     public function __construct(
         private MemoSanitizer $sanitizer,
         private MemoRoutingService $routing,
@@ -43,42 +52,88 @@ class MemoDraftService
         private MemoHistory $history,
         private MemoClockService $clocks,
         private EMemoSettings $settings,
+        private MemoSigningService $signing,
     ) {}
 
     /**
-     * Offices the actor may send a memo from: offices they hold, and the
-     * offices above them on the reporting line (an officer drafting for the
-     * Commissioner, who then reviews and signs), and for a PA the offices of
-     * the officer they are attached to.
+     * Offices the actor may send a memo from. Only offices that may sign are
+     * offered, so whatever is chosen can be signed by its holder:
+     * - offices they hold that may sign, which they sign themselves;
+     * - the nearest signing offices above them on the reporting line (an
+     *   officer drafting for the Commissioner, who reviews and signs);
+     * - for a PA, the officer they are attached to;
+     * - for a person with no office yet, the head of their unit or department.
      *
      * @return list<int>
      */
     public function fromOfficeIds(MemoActor $actor): array
     {
-        $ids = [];
-        foreach (Position::query()->whereIn('id', $actor->positionIds())->where('active', true)->get() as $position) {
-            $ids[] = $position->id;
-            $current = $position;
-            for ($depth = 0; $depth < 3 && ($current = $this->line->supervisorOf($current)) !== null; $depth++) {
-                $ids[] = $current->id;
-            }
-        }
+        $held = Position::query()->whereIn('id', $actor->positionIds())->where('active', true)->get();
+        $starts = $held->all();
 
-        // A PA or secretary attached to an office drafts for the officer they
-        // support, who reviews and signs (FR-1.4). Not in a delegate session:
-        // there the delegate already drafts as the principal.
+        // Not in a delegate session: there the delegate already drafts as the principal.
         if (! $actor->isDelegateSession()) {
             $supervisors = SecretaryOfficeAttachment::query()->current()
                 ->where('secretary_user_id', $actor->realUser()->id)
                 ->pluck('supervisor_user_id');
             if ($supervisors->isNotEmpty()) {
-                $ids = [...$ids, ...UserPosition::query()->current()->whereIn('user_id', $supervisors)
-                    ->whereHas('position', fn ($position) => $position->where('active', true))
-                    ->pluck('position_id')->map(fn ($id) => (int) $id)->all()];
+                $starts = [...$starts, ...Position::query()->where('active', true)
+                    ->whereIn('id', UserPosition::query()->current()->whereIn('user_id', $supervisors)->select('position_id'))->get()->all()];
+            }
+            if ($starts === []) {
+                $starts = $this->headOffices($actor->realUser());
+            }
+        }
+
+        $ids = [];
+        foreach ($starts as $position) {
+            $found = 0;
+            $current = $position;
+            for ($depth = 0; $current !== null && $depth < self::LINE_SEARCH_DEPTH && $found < self::SIGNING_OFFICES_ABOVE; $depth++) {
+                if ($this->signing->officeMaySign($current)) {
+                    $ids[] = $current->id;
+                    // An office the actor holds is their own; above it, count the offices offered.
+                    $found += $held->contains('id', $current->id) ? 0 : 1;
+                }
+                $current = $this->line->supervisorOf($current);
             }
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * The head office of a person's unit, or else of their department: the
+     * unit head's current offices, or the unit's top active position.
+     *
+     * @return list<Position>
+     */
+    private function headOffices(User $user): array
+    {
+        $units = array_values(array_filter([
+            $user->organizational_unit_id,
+            $user->department_id ? Department::query()->whereKey($user->department_id)->value('organizational_unit_id') : null,
+        ]));
+        foreach ($units as $unitId) {
+            $unit = OrganizationalUnit::query()->find($unitId);
+            if ($unit === null) {
+                continue;
+            }
+            $headUser = $unit->head_user_id ?? ($unit->department_id ? Department::query()->whereKey($unit->department_id)->value('head_user_id') : null);
+            if ($headUser !== null && $headUser !== $user->id) {
+                $positions = Position::query()->where('active', true)
+                    ->whereIn('id', UserPosition::query()->current()->where('user_id', $headUser)->select('position_id'))->get()->all();
+                if ($positions !== []) {
+                    return $positions;
+                }
+            }
+            $top = Position::query()->where('organizational_unit_id', $unitId)->where('active', true)->orderBy('hierarchy_level')->first();
+            if ($top !== null) {
+                return [$top];
+            }
+        }
+
+        return [];
     }
 
     /**

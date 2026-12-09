@@ -5,7 +5,9 @@ namespace Tests\Feature\EMemo;
 use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoStatus;
+use App\Enums\Role;
 use App\Models\EMemo\Memo;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -34,11 +36,28 @@ class MemoComposeTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->component('ememo/compose')
                 ->where('draft', null)
-                // Own office plus up to three supervisors, for drafting on their behalf.
+                // The IT Officer's own office is below the signing level, so it is not offered:
+                // the three signing offices above it are, for review and signature.
                 ->where('options.from', fn ($from) => collect($from)->pluck('mine', 'value')->sortKeys()->all() === collect([
-                    $this->ito->id => true, $this->pito->id => false, $this->acIct->id => false, $this->cLeit->id => false,
+                    $this->pito->id => false, $this->acIct->id => false, $this->cLeit->id => false,
                 ])->sortKeys()->all())
                 ->where('limits.subject', 250));
+    }
+
+    public function test_someone_with_no_office_drafts_for_the_head_of_their_unit(): void
+    {
+        $officer = User::factory()->role(Role::Officer)->create(['organizational_unit_id' => $this->leit->id]);
+        $this->assertTrue($officer->can('create', Memo::class));
+
+        $this->actingAs($officer)->get(route('ememo.create'))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('options.from.0.value', $this->cLeit->id)
+                ->where('options.from.0.mine', false));
+
+        // They cannot sign it; the head reviews and signs.
+        $memo = $this->draftAs($officer, $this->cLeit, [$this->cHrm]);
+        $this->actingAs($officer)->post(route('ememo.drafts.review', $memo))->assertSessionHasNoErrors();
+        $this->assertSame(MemoStatus::UnderReview, $memo->refresh()->status);
     }
 
     public function test_autosave_creates_then_updates_the_draft_and_detects_conflicts(): void

@@ -140,10 +140,14 @@ class MemoDispatchTest extends TestCase
         $this->assertNotNull($memo->refresh()->reference);
     }
 
-    public function test_an_officer_below_the_signing_level_cannot_dispatch(): void
+    public function test_an_officer_below_the_signing_level_drafts_for_a_signing_office_and_cannot_dispatch(): void
     {
-        $memo = $this->draftAs($this->itoUser, $this->ito, [$this->pito]);
+        // Their own office, which cannot sign, is not a valid From office.
+        $this->actingAs($this->itoUser)->postJson(route('ememo.drafts.store'), $this->payload($this->ito, [$this->cHrm]))
+            ->assertJsonValidationErrors('from_position_id');
 
+        // From the PITO's office they draft, and the PITO reviews and signs.
+        $memo = $this->draftAs($this->itoUser, $this->pito, [$this->cHrm]);
         $this->signAs($this->itoUser, $memo)->assertForbidden();
         $this->assertNull($memo->refresh()->reference);
     }
