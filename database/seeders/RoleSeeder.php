@@ -46,6 +46,13 @@ class RoleSeeder extends Seeder
                 'reports.view' => 'View reports and performance dashboards',
                 'reports.export' => 'Export authorized reports',
             ],
+            'ememo' => [
+                'ememo.use' => 'Use e-Memo: read, draft and act on memos for your offices',
+                'ememo.registry' => 'e-Memo registry: file memos, scan in paper memos, keep the memo register',
+                'ememo.reports' => 'View e-Memo reports within your scope (confidential memos as counts only)',
+                'ememo.reports.export' => 'Export e-Memo reports to Excel and PDF',
+                'ememo.admin' => 'Manage e-Memo settings, holidays, gateways, categories and templates',
+            ],
         ];
 
         foreach ($permissions as $group => $items) {
@@ -58,16 +65,16 @@ class RoleSeeder extends Seeder
         }
 
         $defaults = [
-            RoleEnum::Sysadmin->value => array_keys(array_merge(
+            RoleEnum::Sysadmin->value => [...array_keys(array_merge(
                 $permissions['administration'],
                 $permissions['assignments'],
                 $permissions['oversight'],
-            )),
-            RoleEnum::Ps->value => ['assignments.view.all', 'assignments.create', 'assignments.delegate', 'assignments.direct', 'assignments.review', 'assignments.approve', 'assignments.return', 'assignments.reject', 'assignments.reassign', 'assignments.escalate', 'mail.view', 'mail.manage', 'mail.assign', 'reports.view', 'reports.export'],
-            RoleEnum::Clerk->value => ['assignments.view.scope', 'assignments.create', 'assignments.delegate', 'mail.view', 'mail.manage', 'mail.assign'],
-            RoleEnum::Commissioner->value => ['assignments.view.scope', 'assignments.create', 'assignments.delegate', 'assignments.direct', 'assignments.update', 'assignments.review', 'assignments.approve', 'assignments.return', 'assignments.reject', 'assignments.reassign', 'reports.view'],
-            RoleEnum::Secretary->value => ['assignments.view.scope', 'assignments.update', 'mail.view', 'reports.view'],
-            RoleEnum::Officer->value => ['assignments.view.scope', 'assignments.update'],
+            )), 'ememo.reports', 'ememo.reports.export', 'ememo.admin'],
+            RoleEnum::Ps->value => ['assignments.view.all', 'assignments.create', 'assignments.delegate', 'assignments.direct', 'assignments.review', 'assignments.approve', 'assignments.return', 'assignments.reject', 'assignments.reassign', 'assignments.escalate', 'mail.view', 'mail.manage', 'mail.assign', 'reports.view', 'reports.export', 'ememo.use', 'ememo.reports', 'ememo.reports.export'],
+            RoleEnum::Clerk->value => ['assignments.view.scope', 'assignments.create', 'assignments.delegate', 'mail.view', 'mail.manage', 'mail.assign', 'ememo.use', 'ememo.registry', 'ememo.reports', 'ememo.reports.export'],
+            RoleEnum::Commissioner->value => ['assignments.view.scope', 'assignments.create', 'assignments.delegate', 'assignments.direct', 'assignments.update', 'assignments.review', 'assignments.approve', 'assignments.return', 'assignments.reject', 'assignments.reassign', 'reports.view', 'ememo.use', 'ememo.reports'],
+            RoleEnum::Secretary->value => ['assignments.view.scope', 'assignments.update', 'mail.view', 'reports.view', 'ememo.use'],
+            RoleEnum::Officer->value => ['assignments.view.scope', 'assignments.update', 'ememo.use'],
         ];
 
         foreach (RoleEnum::cases() as $role) {

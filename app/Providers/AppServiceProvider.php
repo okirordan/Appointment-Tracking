@@ -13,6 +13,8 @@ use App\Models\CorrespondenceRecipient;
 use App\Models\CorrespondenceUpdate;
 use App\Models\Department;
 use App\Models\Division;
+use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\MailRecord;
 use App\Models\OrganizationalUnit;
 use App\Models\RecipientAlias;
@@ -23,6 +25,8 @@ use App\Models\User;
 use App\Models\UserPosition;
 use App\Models\Workstream;
 use App\Observers\MailRecordObserver;
+use App\Policies\EMemo\MemoHistoryEntryPolicy;
+use App\Policies\EMemo\MemoPolicy;
 use App\Pulse\WindowsServerMetrics;
 use App\Services\AuditLogger;
 use App\Services\DiagnosticRecorder;
@@ -91,6 +95,11 @@ class AppServiceProvider extends ServiceProvider
         // export) is for oversight roles only; see PerformanceAccess.
         Gate::define('reports.view', fn (User $user) => true);
         Gate::define('performance.view-staff', fn (User $user) => app(PerformanceAccess::class)->canViewStaff($user));
+
+        // e-Memo (docs/ememo/IMPLEMENTATION_PLAN.md). Models live in a
+        // sub-namespace, so the policies are registered explicitly.
+        Gate::policy(Memo::class, MemoPolicy::class);
+        Gate::policy(MemoHistoryEntry::class, MemoHistoryEntryPolicy::class);
 
         Gate::define('viewPulse', fn (User $user) => $user->role === Role::Sysadmin
             && $user->mayAuthenticate()

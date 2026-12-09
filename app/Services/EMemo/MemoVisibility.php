@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Services\EMemo;
+
+use App\Enums\EMemo\MemoClockKind;
+use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoStatus;
+use App\Models\EMemo\Memo;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+
+/**
+ * Which memos an actor may open. Every memo list, search, report row,
+ * notification, attachment download and export goes through this scope.
+ *
+ * - Drafts are private to their drafter (and principal), and to the
+ *   signatory office while under review.
+ * - Dispatched memos are visible to their parties' offices and named
+ *   officers, the originating and signing offices, gateway handlers whose
+ *   gateway the memo passed through, and Records.
+ * - Confidential memos are visible only to parties (never Cc offices), the
+ *   originating and signing offices, and delegates holding the confidential
+ *   scope. Not the gateway, not Records, not administrators (BR-15).
+ */
+class MemoVisibility
+{
+    /** @param Builder<Memo> $query */
+    public function apply(Builder $query, MemoActor $actor): Builder
+    {
+        if (! $actor->canView()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $visible) use ($actor) {
+            $visible->where(fn (Builder $open) => $open
+                ->where('memos.confidential', false)
+                ->where(fn (Builder $rule) => $this->reach($rule, $actor, false)));
+
+            if ($actor->canSeeConfidential()) {
+                $visible->orWhere(fn (Builder $confidential) => $confidential
+                    ->where('memos.confidential', true)
+                    ->where(fn (Builder $rule) => $this->reach($rule, $actor, true)));
+            }
+        });
+    }
+
+    public function allows(Memo $memo, MemoActor $actor): bool
+    {
+        return $this->apply(Memo::query()->whereKey($memo->getKey()), $actor)->exists();
+    }
+
+    private function reach(Builder $query, MemoActor $actor, bool $confidential): void
+    {
+        $userId = $actor->user->id;
+        $positions = $actor->positionIds();
+        $roles = $confidential ? MemoPartyRole::confidentialValues() : MemoPartyRole::values();
+
+        $query
+            // Drafter, or the principal a delegate drafted for.
+            ->where('memos.created_by_user_id', $userId)
+            ->orWhere('memos.created_on_behalf_of_user_id', $userId)
+            // The signatory office reviews drafts prepared for it (FR-1.4).
+            ->orWhere(fn (Builder $review) => $review
+                ->where('memos.status', MemoStatus::UnderReview->value)
+                ->whereIn('memos.signatory_position_id', $positions))
+            ->orWhere(fn (Builder $dispatched) => $dispatched
+                ->whereNotNull('memos.dispatched_at')
+                ->where(function (Builder $party) use ($userId, $positions, $roles, $confidential, $actor) {
+                    $party->whereIn('memos.origin_position_id', $positions)
+                        ->orWhereIn('memos.signatory_position_id', $positions)
+                        ->orWhere('memos.signed_by_user_id', $userId)
+                        ->orWhere('memos.signed_for_user_id', $userId)
+                        ->orWhereExists(fn (QueryBuilder $parties) => $parties
+                            ->selectRaw('1')
+                            ->from('memo_parties')
+                            ->whereColumn('memo_parties.memo_id', 'memos.id')
+                            ->whereIn('memo_parties.role', $roles)
+                            ->where(fn (QueryBuilder $who) => $who
+                                ->whereIn('memo_parties.position_id', $positions)
+                                ->orWhere('memo_parties.user_id', $userId)));
+
+                    if ($confidential) {
+                        return;
+                    }
+                    if ($actor->gatewayUnitIds !== []) {
+                        $party->orWhereExists(fn (QueryBuilder $clocks) => $clocks
+                            ->selectRaw('1')
+                            ->from('memo_clocks')
+                            ->whereColumn('memo_clocks.memo_id', 'memos.id')
+                            ->where('memo_clocks.kind', MemoClockKind::Gateway->value)
+                            ->whereIn('memo_clocks.organizational_unit_id', $actor->gatewayUnitIds));
+                    }
+                    if ($actor->registry) {
+                        $party->orWhereRaw('1 = 1');
+                    }
+                }));
+    }
+}
