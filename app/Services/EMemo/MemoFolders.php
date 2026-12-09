@@ -192,7 +192,7 @@ class MemoFolders
             $query->where('memos.action_required', $action->value);
         }
         if (! empty($filters['since']) && strtotime((string) $filters['since']) !== false) {
-            $query->where('memos.dispatched_at', '>=', CarbonImmutable::parse((string) $filters['since'], config('ememo.timezone'))->startOfDay()->utc());
+            $query->where('memos.dispatched_at', '>=', CarbonImmutable::parse((string) $filters['since'], config('ememo.timezone'))->startOfDay()->setTimezone(config('app.timezone')));
         }
 
         return $query;

@@ -15,6 +15,7 @@ use App\Models\EMemo\MemoMessage;
 use App\Models\EMemo\MemoMinute;
 use App\Models\EMemo\MemoTaskLink;
 use App\Models\Task;
+use App\Services\EMemo\EMemoSettings;
 use App\Services\EMemo\MemoBringUpService;
 use App\Services\Tasks\TaskService;
 use Carbon\CarbonImmutable;
@@ -99,6 +100,8 @@ class MemoThreadTest extends TestCase
         $this->minute($memo, ['due_on' => '2026-12-10'])->assertSessionHasNoErrors();
         $due = MemoMinute::query()->latest('id')->first()->due_at->timezone(config('ememo.timezone'));
         $this->assertSame('2026-12-10', $due->toDateString());
+        [, $end] = app(EMemoSettings::class)->officeHours();
+        $this->assertSame(sprintf('%02d:%02d', intdiv($end, 60), $end % 60), $due->format('H:i'), 'due at the close of that office day, in Kampala time');
         $this->assertTrue($due->lessThan($ceiling));
     }
 

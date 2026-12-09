@@ -60,7 +60,7 @@ class MemoMinuteService
         $requested = null;
         if ($requestedDate !== null && $requestedDate !== '') {
             [, $end] = $this->settings->officeHours();
-            $requested = CarbonImmutable::parse($requestedDate, config('ememo.timezone'))->startOfDay()->addMinutes($end)->utc();
+            $requested = CarbonImmutable::parse($requestedDate, config('ememo.timezone'))->startOfDay()->addMinutes($end)->setTimezone(config('app.timezone'));
         }
 
         $due = match (true) {
