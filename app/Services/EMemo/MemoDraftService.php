@@ -129,6 +129,8 @@ class MemoDraftService
                 'allow_cc_comment' => ! $confidential && (bool) ($data['allow_cc_comment'] ?? false),
                 'require_acknowledgement' => $type === MemoType::Circular && (bool) ($data['require_acknowledgement'] ?? true),
                 'subject' => mb_substr(trim((string) ($data['subject'] ?? '')), 0, 250),
+                'requested_due_on' => $data['requested_due_on'] ?? null,
+                'subject_file_id' => $data['subject_file_id'] ?? null,
                 'body_html' => $body,
                 'body_text' => $this->sanitizer->text($body),
             ];
@@ -263,7 +265,7 @@ class MemoDraftService
             $memo = new Memo([
                 ...$source->only([
                     'type', 'category_id', 'letterhead_id', 'template_id', 'priority', 'action_required', 'confidential',
-                    'allow_cc_comment', 'require_acknowledgement', 'subject', 'body_html', 'body_text', 'origin_position_id',
+                    'allow_cc_comment', 'require_acknowledgement', 'subject', 'body_html', 'body_text', 'origin_position_id', 'subject_file_id',
                     'origin_unit_id', 'origin_department_id', 'origin_label', 'signatory_position_id',
                 ]),
                 'status' => MemoStatus::Draft,

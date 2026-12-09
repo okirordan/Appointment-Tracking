@@ -1462,3 +1462,108 @@
 .ememo table.em-dash-table {
     min-width: 0;
 }
+
+/* Compose, matching the prototype: switches, drop zone, route pills */
+.em-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--title);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+.em-switch input {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--hover);
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.em-switch input::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--card);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--title) 30%, transparent);
+    transition: transform 0.15s;
+}
+.em-switch input:checked {
+    border-color: var(--button-primary-bg);
+    background: var(--button-primary-bg);
+}
+.em-switch input:checked::after {
+    transform: translateX(14px);
+}
+.em-switch input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.em-switch input:focus-visible {
+    outline: 2px solid var(--pri400);
+    outline-offset: 2px;
+}
+.em-drop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 18px;
+    border: 1.5px dashed var(--border);
+    border-radius: var(--radius-md);
+    background: var(--pri-soft);
+    color: var(--label);
+    font-size: var(--text-sm);
+}
+.em-drop svg {
+    width: 18px;
+    height: 18px;
+}
+.em-drop-active {
+    border-color: var(--pri);
+    color: var(--title);
+}
+.em-drop .em-link {
+    text-decoration: underline;
+}
+.em-route-pills {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+.em-route-pill {
+    display: grid;
+    justify-items: stretch;
+    gap: 4px;
+}
+.em-route-pill > span {
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    color: var(--body);
+    font-size: var(--text-xs);
+}
+.em-route-pill-now > span {
+    border-color: var(--button-primary-bg);
+    background: var(--button-primary-bg);
+    color: var(--button-primary-fg);
+    font-weight: 700;
+}
+.em-route-arrow {
+    justify-self: center;
+    width: 14px;
+    height: 14px;
+    color: var(--label);
+}

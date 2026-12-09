@@ -12,7 +12,10 @@ use App\Models\AuditLog;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoCategory;
 use App\Models\PrincipalDelegate;
+use App\Models\SubjectFile;
 use App\Models\User;
+use App\Services\EMemo\EMemoSettings;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Fortify;
@@ -228,6 +231,29 @@ class MemoDispatchTest extends TestCase
         $this->assertNull($copy->reference);
         $this->assertSame($memo->subject, $copy->subject);
         $this->assertSame(MemoStatus::Recalled, $memo->refresh()->status, 'the original is unchanged');
+    }
+
+    public function test_the_senders_due_date_sets_the_addressees_deadline_and_the_subject_file_is_kept(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-07 09:00', config('ememo.timezone')));
+        $file = SubjectFile::query()->create(['code' => 'LEIT/TMIS/01', 'title' => 'TMIS', 'status' => 'open']);
+
+        // A past date and a closed or confidential file are refused.
+        $this->actingAs($this->hrmHead)->postJson(route('ememo.drafts.store'), $this->payload($this->cHrm, [$this->cLeit], ['requested_due_on' => '2026-12-01']))
+            ->assertJsonValidationErrors('requested_due_on');
+
+        $memo = $this->sendAs($this->hrmHead, $this->cHrm, [$this->cLeit], ['requested_due_on' => '2026-12-09', 'subject_file_id' => $file->id]);
+        $this->assertSame($file->id, $memo->subject_file_id);
+        $clock = $memo->clocks()->where('kind', MemoClockKind::Holder->value)->firstOrFail();
+        [, $end] = app(EMemoSettings::class)->officeHours();
+        $this->assertTrue(
+            CarbonImmutable::parse('2026-12-09', config('ememo.timezone'))->startOfDay()->addMinutes($end)->equalTo($clock->due_at),
+            'the clock runs to close of business on the chosen day',
+        );
+
+        // Without a date the priority's turnaround applies.
+        $plain = $this->sendAs($this->hrmHead, $this->cHrm, [$this->cLeit]);
+        $this->assertNotEquals($clock->due_at, $plain->clocks()->where('kind', MemoClockKind::Holder->value)->value('due_at'));
     }
 
     public function test_the_addressee_can_return_or_forward(): void

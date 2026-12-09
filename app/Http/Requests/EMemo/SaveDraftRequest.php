@@ -32,6 +32,8 @@ class SaveDraftRequest extends FormRequest
             'confidential' => ['boolean'],
             'allow_cc_comment' => ['boolean'],
             'require_acknowledgement' => ['boolean'],
+            'requested_due_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'subject_file_id' => ['nullable', 'integer', Rule::exists('subject_files', 'id')->where('status', 'open')->where('confidential', 0)],
             'subject' => ['nullable', 'string', 'max:250'],
             'body_html' => ['nullable', 'string', 'max:200000'],
             'to' => ['array', 'max:200'],

@@ -15,6 +15,7 @@ use App\Models\EMemo\MemoLetterhead;
 use App\Models\EMemo\MemoParty;
 use App\Models\EMemo\MemoTemplate;
 use App\Models\Position;
+use App\Models\SubjectFile;
 use App\Services\EMemo\EMemoSettings;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoDraftService;
@@ -86,6 +87,8 @@ class ComposeController extends Controller
                         'category_id' => $template->category_id,
                         'body_html' => $template->body_html,
                     ])->all(),
+                'subject_files' => SubjectFile::query()->where('status', 'open')->where('confidential', false)->orderBy('code')->limit(500)->get(['id', 'code', 'title'])
+                    ->map(fn (SubjectFile $file) => ['value' => $file->id, 'label' => "{$file->code} · {$file->title}"])->all(),
                 'from' => $from->map(fn (Position $position) => [
                     'value' => $position->id,
                     'label' => $labels[$position->id].(in_array($position->id, $held, true) ? ' (my office)' : ' (for review and signature)'),
@@ -122,6 +125,8 @@ class ComposeController extends Controller
             'confidential' => $memo->confidential,
             'allow_cc_comment' => $memo->allow_cc_comment,
             'require_acknowledgement' => $memo->require_acknowledgement,
+            'requested_due_on' => $memo->requested_due_on?->format('Y-m-d'),
+            'subject_file_id' => $memo->subject_file_id,
             'subject' => $memo->subject,
             'body_html' => $memo->body_html ?? '',
             'to' => $ofRole(MemoPartyRole::To),

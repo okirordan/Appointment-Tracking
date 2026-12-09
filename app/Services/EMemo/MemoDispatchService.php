@@ -14,6 +14,7 @@ use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoParty;
 use App\Models\EMemo\MemoRead;
 use App\Models\Position;
+use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -40,6 +41,7 @@ class MemoDispatchService
         private MemoClockService $clocks,
         private MemoHistory $history,
         private MemoOfficeDirectory $offices,
+        private EMemoSettings $settings,
     ) {}
 
     /**
@@ -274,10 +276,19 @@ class MemoDispatchService
         $memo->forceFill(['status' => $status])->save();
 
         $clocked = $memo->type !== MemoType::Circular || $memo->action_required === MemoAction::ForAction;
+        // The sender's due date, if still ahead, replaces the priority's turnaround for the addressee.
+        $requestedDue = null;
+        if ($memo->requested_due_on !== null) {
+            [, $end] = $this->settings->officeHours();
+            $requestedDue = CarbonImmutable::parse($memo->requested_due_on->format('Y-m-d'), config('ememo.timezone'))->startOfDay()->addMinutes($end)->setTimezone(config('app.timezone'));
+            $requestedDue = $requestedDue->isFuture() ? $requestedDue : null;
+        }
         foreach ($memo->parties()->where('role', MemoPartyRole::To->value)->orderBy('sequence')->get() as $party) {
             $party->forceFill(['state' => MemoPartyState::Current])->save();
             if ($clocked) {
-                $this->clocks->start($memo, MemoClockKind::Holder, party: $party);
+                $requestedDue !== null
+                    ? $this->clocks->startUntil($memo, MemoClockKind::Holder, $requestedDue, party: $party)
+                    : $this->clocks->start($memo, MemoClockKind::Holder, party: $party);
             }
         }
     }

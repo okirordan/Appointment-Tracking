@@ -49,6 +49,7 @@ class Memo extends Model
         'signed_at' => 'datetime',
         'dispatched_at' => 'datetime',
         'due_at' => 'datetime',
+        'requested_due_on' => 'date:Y-m-d',
         'tag_changed_at' => 'datetime',
         'filed_at' => 'datetime',
         'closed_at' => 'datetime',

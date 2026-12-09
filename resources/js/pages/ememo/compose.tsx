@@ -3,7 +3,7 @@ import EMemoLayout from '@/components/ememo/layout';
 import OfficePicker from '@/components/ememo/office-picker';
 import RichTextEditor from '@/components/ememo/rich-text-editor';
 import SignDialog from '@/components/ememo/sign-dialog';
-import { Paperclip, Save, Send, Trash2 } from '@/components/icons';
+import { ArrowDown, Paperclip, Save, Send, Trash2, UploadCloud } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
 import { csrfHeaders } from '@/lib/csrf';
 import { mergeThru, missingSkipReasons, pruneSkips, routePreview, subjectCounter, typeNote } from '@/lib/ememo';
@@ -24,6 +24,7 @@ interface Props {
         letterheads: Option<number>[];
         templates: (Option<number> & { type: string | null; category_id: number | null; body_html: string })[];
         from: (Option<number> & { mine: boolean })[];
+        subject_files: Option<number>[];
     };
     limits: { subject: number; attachment_kb: number; attachment_types: string[] };
 }
@@ -39,6 +40,8 @@ interface FormState {
     confidential: boolean;
     allow_cc_comment: boolean;
     require_acknowledgement: boolean;
+    requested_due_on: string;
+    subject_file_id: number | null;
     subject: string;
     body_html: string;
     to: Office[];
@@ -52,6 +55,15 @@ interface Saved {
 }
 
 type Errors = Record<string, string>;
+
+/** The prototype's words on the route preview pills. */
+const ROUTE_ROLE: Record<string, string> = { Signs: 'sign', Thru: 'Thru', Gateway: 'gateway', Decides: 'decision', Receives: 'receives' };
+
+/** Today in the browser's calendar, for the due-date picker's minimum. */
+function todayIso(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
 
 export default function Compose({ draft, detail, options, limits }: Props) {
     const confirm = useConfirm();
@@ -67,6 +79,8 @@ export default function Compose({ draft, detail, options, limits }: Props) {
         confidential: draft?.confidential ?? false,
         allow_cc_comment: draft?.allow_cc_comment ?? false,
         require_acknowledgement: draft?.require_acknowledgement ?? true,
+        requested_due_on: draft?.requested_due_on ?? '',
+        subject_file_id: draft?.subject_file_id ?? null,
         subject: draft?.subject ?? '',
         body_html: draft?.body_html ?? '',
         to: draft?.to ?? [],
@@ -101,6 +115,7 @@ export default function Compose({ draft, detail, options, limits }: Props) {
     const payload = useMemo(
         () => ({
             ...form,
+            requested_due_on: form.requested_due_on || null,
             to: form.to.map((office) => office.id),
             cc: form.confidential ? [] : form.cc.map((office) => office.id),
             thru: thru.map((stop) => stop.id),
@@ -254,10 +269,16 @@ export default function Compose({ draft, detail, options, limits }: Props) {
         if (ok) router.delete(route('ememo.drafts.destroy', saved.uuid));
     };
 
-    const onAttach = async (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
+    const [dragging, setDragging] = useState(false);
+    const onAttach = (event: ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(event.target.files ?? []);
         event.target.value = '';
-        if (!file) return;
+        void attachFiles(files);
+    };
+    const attachFiles = async (files: File[]) => {
+        for (const file of files) await attachFile(file);
+    };
+    const attachFile = async (file: File) => {
         if (file.size > limits.attachment_kb * 1024) {
             pushToast('error', `Each attachment can be up to ${Math.round(limits.attachment_kb / 1024)} MB.`);
             return;
@@ -541,19 +562,37 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                         )}
                                     </div>
                                 ))}
-                                <button type="button" className="em-btn" onClick={() => fileInput.current?.click()}>
-                                    <Paperclip aria-hidden="true" /> Attach a file
-                                </button>
+                                <div
+                                    className={cn('em-drop', dragging && 'em-drop-active')}
+                                    onDragOver={(event) => {
+                                        event.preventDefault();
+                                        setDragging(true);
+                                    }}
+                                    onDragLeave={() => setDragging(false)}
+                                    onDrop={(event) => {
+                                        event.preventDefault();
+                                        setDragging(false);
+                                        void attachFiles(Array.from(event.dataTransfer.files));
+                                    }}
+                                >
+                                    <UploadCloud aria-hidden="true" />
+                                    <span>
+                                        Drag files here or{' '}
+                                        <button type="button" className="em-link" onClick={() => fileInput.current?.click()}>
+                                            browse
+                                        </button>{' '}
+                                        · up to {Math.round(limits.attachment_kb / 1024)} MB each
+                                    </span>
+                                </div>
                                 <input
                                     ref={fileInput}
                                     type="file"
+                                    multiple
                                     hidden
                                     accept={limits.attachment_types.map((type) => `.${type}`).join(',')}
                                     onChange={onAttach}
                                 />
-                                <span className="em-hint">
-                                    PDF, Word, Excel, JPG or PNG · up to {Math.round(limits.attachment_kb / 1024)} MB each
-                                </span>
+                                <span className="em-hint">PDF, Word, Excel, JPG or PNG.</span>
                                 {allErrors.file && <span className="em-error">{allErrors.file}</span>}
                             </div>
                         </div>
@@ -579,19 +618,56 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                 onChange={(value) => set('action_required', value)}
                                 options={options.actions}
                             />
-                            <div className="em-field em-span-6">
-                                <span className="em-label">Due</span>
-                                <p className="em-static">{suggestion.due ? `${suggestion.due}, if sent today` : 'Set from the priority when sent'}</p>
+                            <div className="em-field em-span-3">
+                                <label htmlFor="em-due">Due date</label>
+                                <input
+                                    id="em-due"
+                                    type="date"
+                                    min={todayIso()}
+                                    value={form.requested_due_on}
+                                    onChange={(event) => set('requested_due_on', event.target.value)}
+                                    aria-describedby="em-due-hint"
+                                    aria-invalid={allErrors.requested_due_on ? true : undefined}
+                                />
+                                <span className="em-hint" id="em-due-hint">
+                                    {form.requested_due_on
+                                        ? 'The addressee’s clock runs to the close of business that day.'
+                                        : suggestion.due
+                                          ? `From the priority: ${suggestion.due}, if sent today.`
+                                          : 'Leave empty to use the priority’s turnaround.'}
+                                </span>
+                                {allErrors.requested_due_on && <span className="em-error">{allErrors.requested_due_on}</span>}
+                            </div>
+                            <div className="em-field em-span-3">
+                                <label htmlFor="em-subject-file">Subject file (optional now)</label>
+                                <select
+                                    id="em-subject-file"
+                                    value={form.subject_file_id ?? ''}
+                                    onChange={(event) => set('subject_file_id', event.target.value ? Number(event.target.value) : null)}
+                                >
+                                    <option value="">— Records will link —</option>
+                                    {options.subject_files.map((file) => (
+                                        <option key={file.value} value={file.value}>
+                                            {file.label}
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
                         </div>
                         <div className="em-toggles">
-                            <label className="em-check">
-                                <input type="checkbox" checked={form.confidential} onChange={(event) => set('confidential', event.target.checked)} />
-                                <span>Confidential</span>
-                            </label>
-                            <label className="em-check">
+                            <label className="em-switch">
                                 <input
                                     type="checkbox"
+                                    role="switch"
+                                    checked={form.confidential}
+                                    onChange={(event) => set('confidential', event.target.checked)}
+                                />
+                                <span>Confidential</span>
+                            </label>
+                            <label className="em-switch">
+                                <input
+                                    type="checkbox"
+                                    role="switch"
                                     checked={form.allow_cc_comment}
                                     disabled={form.confidential}
                                     onChange={(event) => set('allow_cc_comment', event.target.checked)}
@@ -599,9 +675,10 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                 <span>Allow Cc offices to comment</span>
                             </label>
                             {form.type === 'circular' && (
-                                <label className="em-check">
+                                <label className="em-switch">
                                     <input
                                         type="checkbox"
+                                        role="switch"
                                         checked={form.require_acknowledgement}
                                         onChange={(event) => set('require_acknowledgement', event.target.checked)}
                                     />
@@ -632,7 +709,7 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                     onClick={() => checkSkips() && setSigning(true)}
                                     disabled={processing}
                                 >
-                                    <Send aria-hidden="true" /> Sign and send
+                                    <Send aria-hidden="true" /> Sign &amp; send
                                 </button>
                             ) : (
                                 <button type="button" className="em-btn em-btn-primary" onClick={() => void onSendForReview()} disabled={processing}>
@@ -646,11 +723,13 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                 <aside className="em-side">
                     <section className="em-card" aria-labelledby="em-route-heading">
                         <h2 id="em-route-heading">Route preview</h2>
-                        <ol className="em-route-vertical">
+                        <ol className="em-route-pills">
                             {preview.map((step, index) => (
-                                <li key={`${step.role}-${index}`}>
-                                    <strong>{step.label}</strong>
-                                    <span>{step.role}</span>
+                                <li key={`${step.role}-${index}`} className={cn('em-route-pill', index === 0 && 'em-route-pill-now')}>
+                                    {index > 0 && <ArrowDown className="em-route-arrow" aria-hidden="true" />}
+                                    <span>
+                                        {step.label} · {ROUTE_ROLE[step.role] ?? step.role}
+                                    </span>
                                 </li>
                             ))}
                         </ol>

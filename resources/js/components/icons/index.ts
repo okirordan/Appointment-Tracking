@@ -2,6 +2,7 @@ export { Activity } from './activity';
 export { AlertCircle } from './alert-circle';
 export { AlertTriangle } from './alert-triangle';
 export { Archive } from './archive';
+export { ArrowDown } from './arrow-down';
 export { ArrowLeft } from './arrow-left';
 export { ArrowRight } from './arrow-right';
 export { ArrowUpRight } from './arrow-up-right';

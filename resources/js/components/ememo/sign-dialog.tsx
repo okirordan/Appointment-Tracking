@@ -26,8 +26,8 @@ export default function SignDialog({ office, error, confirmError, processing, on
 
     return (
         <Modal
-            title="Confirm your signature"
-            description="Your signature is applied, the reference and date are stamped, and the text locks."
+            title="Confirm signature"
+            description="Your stored signature will be applied to this memo. Re-enter your password or the code from your authenticator app."
             onClose={onCancel}
             footer={
                 <>
@@ -35,7 +35,7 @@ export default function SignDialog({ office, error, confirmError, processing, on
                         Cancel
                     </button>
                     <button type="submit" form="ememo-sign-form" className="em-btn em-btn-primary" disabled={processing}>
-                        {processing ? 'Signing…' : 'Sign and send'}
+                        {processing ? 'Signing…' : 'Sign & dispatch'}
                     </button>
                 </>
             }
@@ -60,13 +60,13 @@ export default function SignDialog({ office, error, confirmError, processing, on
                         {error ?? (touched && credential === '' ? 'Enter your password or code.' : '')}
                     </span>
                 </div>
-                <label className="em-check">
-                    <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+                <label className="em-switch">
+                    <input type="checkbox" role="switch" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
                     <span>I confirm I am authorised to sign for {office ?? 'this office'}.</span>
                 </label>
                 {(confirmError || (touched && !confirmed)) && (
                     <span className="em-error" role="alert">
-                        {confirmError ?? 'Tick the box to confirm.'}
+                        {confirmError ?? 'Turn on the confirmation to sign.'}
                     </span>
                 )}
             </form>

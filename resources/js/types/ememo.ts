@@ -150,6 +150,8 @@ export interface DraftData {
     confidential: boolean;
     allow_cc_comment: boolean;
     require_acknowledgement: boolean;
+    requested_due_on: string | null;
+    subject_file_id: number | null;
     subject: string;
     body_html: string;
     to: Office[];

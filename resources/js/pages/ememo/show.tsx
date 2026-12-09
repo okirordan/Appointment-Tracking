@@ -86,7 +86,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     if (can.dispatch && !can.edit)
         primary.push(
             <button key="sign" type="button" className="em-btn em-btn-primary" onClick={() => setDialog('sign')}>
-                <Send aria-hidden="true" /> Sign and send
+                <Send aria-hidden="true" /> Sign &amp; send
             </button>,
         );
     if (can.endorse)
@@ -117,7 +117,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
         );
 
     const more: { label: string; run: () => void; danger?: boolean }[] = [];
-    if (can.dispatch && can.edit) more.push({ label: 'Sign and send', run: () => setDialog('sign') });
+    if (can.dispatch && can.edit) more.push({ label: 'Sign & send', run: () => setDialog('sign') });
     if (can.return_to_drafter) more.push({ label: 'Return to drafter', run: () => setDialog('return-to-drafter') });
     if (can.return) more.push({ label: 'Return for correction', run: () => setDialog('return') });
     if (can.print) more.push({ label: 'Print', run: () => window.open(route('ememo.print', memo.uuid), '_blank', 'noopener') });
