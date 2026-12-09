@@ -3,6 +3,7 @@
 namespace App\Services\EMemo;
 
 use App\Enums\EMemo\MemoAction;
+use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoMessageKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
@@ -28,6 +29,8 @@ class MemoFolders
 {
     /** key => [label, hint, primary] */
     public const FOLDERS = [
+        'gateway' => ['Gateway queue', 'Memos waiting at your gateway to be placed before the principal, sent for advice or returned.', true],
+        'decision' => ['For my decision', 'For-approval memos waiting for your office’s decision.', true],
         'inbox' => ['Inbox', 'Memos addressed, forwarded or minuted to your offices.', true],
         'pending' => ['Needs my action', 'Memos with a clock running for your office, oldest deadline first.', true],
         'thru' => ['To endorse (Thru)', 'Memos waiting for your office to endorse them and send them on.', true],
@@ -41,7 +44,7 @@ class MemoFolders
     ];
 
     /** Folders that show a count in the folder rail. */
-    private const COUNTED = ['inbox', 'pending', 'thru', 'drafts'];
+    private const COUNTED = ['gateway', 'decision', 'inbox', 'pending', 'thru', 'drafts'];
 
     public const PER_PAGE = 25;
 
@@ -73,6 +76,30 @@ class MemoFolders
         $reached = [MemoPartyState::Current, MemoPartyState::Done];
 
         return match ($folder) {
+            'gateway' => $actor->gatewayUnitIds === [] ? $query->whereRaw('1 = 0') : $query->where(fn (Builder $queue) => $queue
+                ->where(fn (Builder $waiting) => $waiting
+                    ->where('memos.status', MemoStatus::AtGateway->value)
+                    ->whereExists(fn (QueryBuilder $clocks) => $clocks->selectRaw('1')->from('memo_clocks')
+                        ->whereColumn('memo_clocks.memo_id', 'memos.id')
+                        ->where('memo_clocks.kind', MemoClockKind::Gateway->value)
+                        ->whereNull('memo_clocks.completed_at')
+                        ->whereIn('memo_clocks.organizational_unit_id', $actor->gatewayUnitIds)))
+                // Submissions through the principal waiting for the Minister's decision to be recorded (FR-6.5).
+                ->orWhere(fn (Builder $submissions) => $submissions
+                    ->where('memos.type', MemoType::Submission->value)
+                    ->whereIn('memos.status', [MemoStatus::WithHolder->value, MemoStatus::Minuted->value, MemoStatus::ForDecision->value])
+                    ->whereExists(fn (QueryBuilder $thru) => $this->visibility->throughGatewayPrincipal($thru, $actor))
+                    ->whereNotExists(fn (QueryBuilder $decisions) => $decisions->selectRaw('1')->from('memo_decisions')
+                        ->whereColumn('memo_decisions.memo_id', 'memos.id')
+                        ->where('memo_decisions.decision_for', 'minister')))),
+            // BR-07: never offered in a delegate session.
+            'decision' => $actor->isDelegateSession() ? $query->whereRaw('1 = 0') : $query
+                ->where('memos.action_required', MemoAction::ForApproval->value)
+                ->whereIn('memos.status', [MemoStatus::WithHolder->value, MemoStatus::Minuted->value, MemoStatus::ForDecision->value])
+                ->whereExists($partyIn([MemoPartyRole::To], $reached))
+                ->whereNotExists(fn (QueryBuilder $decisions) => $decisions->selectRaw('1')->from('memo_decisions')
+                    ->whereColumn('memo_decisions.memo_id', 'memos.id')
+                    ->where('memo_decisions.decision_for', 'addressee')),
             'inbox' => $query->whereNotNull('memos.dispatched_at')
                 ->whereNotIn('memos.status', [MemoStatus::Recalled->value, MemoStatus::Closed->value])
                 ->whereExists($partyIn([MemoPartyRole::To, MemoPartyRole::Forwardee, MemoPartyRole::Minutee], $reached)),
@@ -195,7 +222,7 @@ class MemoFolders
             ->with(['clocks' => fn ($clocks) => $clocks->whereNull('completed_at')->with(['party', 'organizationalUnit'])]);
 
         match ($folder) {
-            'pending' => $query->orderByRaw('case when memos.due_at is null then 1 else 0 end')->orderBy('memos.due_at'),
+            'pending', 'gateway', 'decision' => $query->orderByRaw('case when memos.due_at is null then 1 else 0 end')->orderBy('memos.due_at'),
             'drafts' => $query->orderByDesc('memos.updated_at'),
             'bu' => $query->orderBy('bring_up_on'),
             'closed' => $query->orderByDesc('memos.closed_at'),
@@ -246,6 +273,9 @@ class MemoFolders
     {
         $rail = [];
         foreach (self::FOLDERS as $key => [$label, , $primary]) {
+            if ($key === 'gateway' && $actor->gatewayUnitIds === []) {
+                continue;
+            }
             $count = null;
             if (in_array($key, self::COUNTED, true)) {
                 $query = $this->query($key, $actor);
@@ -256,6 +286,10 @@ class MemoFolders
                         ->whereColumn('memo_reads.memo_id', 'memos.id')->where('memo_reads.user_id', $userId));
                 }
                 $count = $query->count();
+                // For my decision appears only when something is waiting.
+                if ($key === 'decision' && $count === 0) {
+                    continue;
+                }
             }
             $rail[] = ['key' => $key, 'label' => $label, 'primary' => $primary, 'count' => $count, 'url' => route('ememo.folders.show', $key)];
         }

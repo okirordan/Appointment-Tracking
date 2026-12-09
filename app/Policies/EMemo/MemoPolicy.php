@@ -11,6 +11,10 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\EMemo\MemoActor;
 use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\MemoCircularService;
+use App\Services\EMemo\MemoDecisionService;
+use App\Services\EMemo\MemoGatewayService;
+use App\Services\EMemo\MemoLifecycleService;
 use App\Services\EMemo\MemoMinuteService;
 use App\Services\EMemo\MemoParticipation;
 use App\Services\EMemo\MemoSigningService;
@@ -31,6 +35,10 @@ class MemoPolicy
         private MemoSigningService $signing,
         private MemoParticipation $participation,
         private MemoMinuteService $minutes,
+        private MemoDecisionService $decisions,
+        private MemoGatewayService $gateway,
+        private MemoCircularService $circulars,
+        private MemoLifecycleService $lifecycle,
     ) {}
 
     /** The whole module is unavailable while the feature switch is off. */
@@ -76,10 +84,56 @@ class MemoPolicy
             return false;
         }
 
-        return $memo->parties()
-            ->where('role', MemoPartyRole::To->value)
-            ->whereIn('position_id', $actor->positionIds())
-            ->exists();
+        // The memo must have reached the office: not while it waits at Thru or the gateway.
+        return $this->decisions->deciderParty($memo, $actor) !== null;
+    }
+
+    /** FR-6.5: the Office of the PS records the Minister's decision on a submission. */
+    public function recordMinisterDecision(User $user, Memo $memo): bool
+    {
+        return $this->view($user, $memo) && $this->decisions->mayRecordForMinister($memo, $this->actor($user));
+    }
+
+    /** FR-4.1–4.5: gateway handlers place, seek advice on, return or flag a memo waiting at their gateway. */
+    public function handleGateway(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $actor->canView() && $this->view($user, $memo) && $this->gateway->clockFor($memo, $actor) !== null;
+    }
+
+    /** FR-6.4: an addressed (or copied) office confirms receipt, once. */
+    public function acknowledge(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $this->mayMove($actor) && $this->view($user, $memo) && $this->circulars->asksForAcknowledgement($memo)
+            && $memo->isDispatched() && $memo->status->isOpen() && $this->circulars->pendingFor($memo, $actor)->exists();
+    }
+
+    /** Acknowledgement coverage is for the sending office and Records. */
+    public function viewCoverage(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+        if (! $this->view($user, $memo) || ! $this->circulars->asksForAcknowledgement($memo) || ! $memo->isDispatched()) {
+            return false;
+        }
+
+        return $actor->holds($memo->origin_position_id) || $actor->holds($memo->signatory_position_id) || $actor->registry;
+    }
+
+    /** E11: the holding office closes; the policy does not check blockers, the service explains them. */
+    public function close(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $this->mayMove($actor) && $this->view($user, $memo) && $this->lifecycle->closingParty($memo, $actor) !== null;
+    }
+
+    /** BR-10. */
+    public function reopen(User $user, Memo $memo): bool
+    {
+        return $this->view($user, $memo) && $this->lifecycle->mayReopen($memo, $this->actor($user));
     }
 
     /** Edit a draft: the drafter, or the signatory office while it reviews. */

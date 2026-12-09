@@ -6,9 +6,11 @@ use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoMessageKind;
 use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoPartyState;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoClock;
 use App\Models\EMemo\MemoMessage;
+use App\Models\EMemo\MemoParty;
 use App\Models\Position;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +31,9 @@ class MemoThreadService
         MemoMessageKind::Reply, MemoMessageKind::Query, MemoMessageKind::Response,
         MemoMessageKind::Feedback, MemoMessageKind::Comment, MemoMessageKind::Correction,
     ];
+
+    /** Every kind the message endpoint accepts: the composer kinds, plus the advice brief an adviser returns (FR-4.2). */
+    public const POSTABLE_KINDS = [...self::COMPOSER_KINDS, MemoMessageKind::AdviceBrief];
 
     public function __construct(
         private MemoParticipation $participation,
@@ -100,6 +105,7 @@ class MemoThreadService
             match ($kind) {
                 MemoMessageKind::Query => $this->ask($memo, $actor, $message, $direct, $position, $actingIn),
                 MemoMessageKind::Response => $this->answer($memo, $actor, $message, $answers, $position, $actingIn),
+                MemoMessageKind::AdviceBrief => $this->returnAdvice($memo, $actor, $seat, $position, $actingIn),
                 default => $this->history->record($memo, MemoEventType::MessagePosted, $actor->user, array_filter(['kind' => $kind->label(), 'to' => $to]), $position, $actingIn),
             };
 
@@ -152,11 +158,19 @@ class MemoThreadService
     /** @return array{position_id: ?int, user_id: ?int, label: string, role: MemoPartyRole, party_id: ?int} */
     private function seatFor(Memo $memo, MemoActor $actor, MemoMessageKind $kind): array
     {
-        if (! in_array($kind, self::COMPOSER_KINDS, true)) {
+        if (! in_array($kind, self::POSTABLE_KINDS, true)) {
             throw ValidationException::withMessages(['kind' => 'That kind of message cannot be posted here.']);
         }
 
         $seats = $this->participation->seats($memo, $actor);
+        if ($kind === MemoMessageKind::AdviceBrief) {
+            $adviser = $this->pendingAdviserSeat($memo, $actor);
+            if ($adviser === null) {
+                throw ValidationException::withMessages(['kind' => 'Only an office asked for advice on this memo can return an advice brief.']);
+            }
+
+            return $adviser;
+        }
         $full = $seats->first(fn (array $seat) => $seat['role'] !== MemoPartyRole::Cc);
         if ($full !== null) {
             return $full;
@@ -170,6 +184,28 @@ class MemoThreadService
         throw ValidationException::withMessages(['kind' => $cc !== null
             ? ($memo->allow_cc_comment ? 'Copied offices can post comments only.' : 'The sender has not invited comments from copied offices.')
             : 'Only offices the memo has reached can write in the thread.']);
+    }
+
+    /**
+     * The adviser seat through which the actor still owes advice, if any.
+     *
+     * @return array{position_id: ?int, user_id: ?int, label: string, role: MemoPartyRole, party_id: ?int}|null
+     */
+    public function pendingAdviserSeat(Memo $memo, MemoActor $actor): ?array
+    {
+        return $this->participation->seats($memo, $actor)->first(fn (array $seat) => $seat['role'] === MemoPartyRole::Adviser
+            && MemoParty::query()->whereKey($seat['party_id'])->where('state', MemoPartyState::Current->value)->exists());
+    }
+
+    /** The brief is back: the adviser's clock stops and the gateway can place the memo. */
+    private function returnAdvice(Memo $memo, MemoActor $actor, array $seat, ?Position $position, ?Position $actingIn): void
+    {
+        MemoParty::query()->whereKey($seat['party_id'])->update(['state' => MemoPartyState::Done->value]);
+        MemoClock::query()->where('memo_id', $memo->id)->where('party_id', $seat['party_id'])
+            ->where('kind', MemoClockKind::Adviser->value)->whereNull('completed_at')
+            ->update(['completed_at' => now(), 'outcome' => 'advised']);
+        $this->clocks->refreshMemo($memo);
+        $this->history->record($memo, MemoEventType::AdviceReturned, $actor->user, ['office' => $seat['label']], $position, $actingIn);
     }
 
     private function directOffice(Memo $memo, int $positionId, array $seat): Position

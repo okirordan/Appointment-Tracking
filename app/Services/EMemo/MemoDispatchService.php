@@ -264,7 +264,7 @@ class MemoDispatchService
     }
 
     /** The addressed offices receive the memo, each with its own clock. */
-    private function deliver(Memo $memo): void
+    public function deliver(Memo $memo): void
     {
         $status = match (true) {
             $memo->type === MemoType::Circular => MemoStatus::Acknowledging,

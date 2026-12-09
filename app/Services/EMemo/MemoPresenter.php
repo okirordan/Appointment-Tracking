@@ -4,6 +4,7 @@ namespace App\Services\EMemo;
 
 use App\Enums\EMemo\MemoAction;
 use App\Enums\EMemo\MemoClockKind;
+use App\Enums\EMemo\MemoDecisionOutcome;
 use App\Enums\EMemo\MemoMessageKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
@@ -11,6 +12,7 @@ use App\Enums\EMemo\MemoStatus;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
 use App\Models\EMemo\MemoClock;
+use App\Models\EMemo\MemoDecision;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\EMemo\MemoMessage;
 use App\Models\EMemo\MemoMinutePhrase;
@@ -34,6 +36,9 @@ class MemoPresenter
         private MemoParticipation $participation,
         private MemoMinuteService $minutes,
         private MemoBringUpService $bringUps,
+        private MemoGatewayService $gateway,
+        private MemoCircularService $circulars,
+        private MemoLifecycleService $lifecycle,
     ) {}
 
     /** @return array<string, mixed> */
@@ -156,7 +161,41 @@ class MemoPresenter
                 'task' => $gate->allows('createTask', $memo),
                 'bring_up' => $gate->allows('bringUp', $memo),
                 'flag' => $gate->allows('flag', $memo),
+                'decide' => $gate->allows('decide', $memo),
+                'minister_decision' => $gate->allows('recordMinisterDecision', $memo),
+                'gateway' => $gate->allows('handleGateway', $memo),
+                'acknowledge' => $gate->allows('acknowledge', $memo),
+                'coverage' => $gate->allows('viewCoverage', $memo),
+                'close' => $gate->allows('close', $memo),
+                'reopen' => $gate->allows('reopen', $memo),
             ],
+            'decisions' => $memo->decisions()->orderBy('id')->get()->map(fn (MemoDecision $decision) => [
+                'for' => $decision->decision_for === 'minister' ? 'Minister’s decision' : 'Decision',
+                'outcome' => ['value' => $decision->outcome->value, 'label' => $decision->outcome->label()],
+                'note' => $decision->note,
+                'decided_by' => $decision->decided_by_name_snapshot,
+                'office' => $decision->decidedByPosition?->title,
+                'recorded_by' => $decision->decision_for === 'minister' ? $decision->recordedBy?->full_name : null,
+                'when' => $decision->recorded_at?->timezone(config('ememo.timezone'))->format('j M Y, H:i'),
+            ])->values()->all(),
+            'decision_outcomes' => array_map(fn (MemoDecisionOutcome $outcome) => ['value' => $outcome->value, 'label' => $outcome->label()], MemoDecisionOutcome::cases()),
+            'acknowledgement' => $this->circulars->asksForAcknowledgement($memo) && $memo->isDispatched() ? [
+                'mine_pending' => $this->circulars->pendingFor($memo, $actor)->exists(),
+                'acknowledged' => $parties->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Cc])->whereNotNull('acknowledged_at')->count(),
+                'addressed' => $parties->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Cc])->where('state', '!=', MemoPartyState::Skipped)->count(),
+                'coverage_url' => $gate->allows('viewCoverage', $memo) ? route('ememo.circulars.coverage', $memo) : null,
+            ] : null,
+            'gateway' => $memo->status === MemoStatus::AtGateway ? [
+                'unit' => ($clock = $this->gateway->clockFor($memo, $actor))?->organizationalUnit?->name,
+                'due' => $clock?->due_at?->timezone(config('ememo.timezone'))->format('j M Y, H:i'),
+                'advisers' => $parties->where('role', MemoPartyRole::Adviser)->map(fn (MemoParty $party) => [
+                    'office' => $party->label_snapshot,
+                    'state' => $party->state === MemoPartyState::Current ? 'Awaiting brief' : ($party->state === MemoPartyState::Done ? 'Brief returned' : 'Withdrawn'),
+                ])->values()->all(),
+            ] : null,
+            'flagged_urgent' => $memo->isDispatched() && $this->gateway->isFlaggedUrgent($memo),
+            'close_blockers' => $gate->allows('close', $memo) ? $this->lifecycle->blockers($memo) : [],
+            'closing_note' => $memo->status === MemoStatus::Closed ? $memo->closing_note : null,
         ];
     }
 
@@ -208,7 +247,11 @@ class MemoPresenter
             'can_post' => $canPost,
             'kinds' => ! $canPost ? [] : ($ccOnly
                 ? [['value' => MemoMessageKind::Comment->value, 'label' => MemoMessageKind::Comment->label()]]
-                : array_map(fn (MemoMessageKind $kind) => ['value' => $kind->value, 'label' => $kind->label()], MemoThreadService::COMPOSER_KINDS)),
+                : array_map(fn (MemoMessageKind $kind) => ['value' => $kind->value, 'label' => $kind->label()], [
+                    // An office asked for advice answers with its brief first (FR-4.2).
+                    ...($this->thread->pendingAdviserSeat($memo, $actor) !== null ? [MemoMessageKind::AdviceBrief] : []),
+                    ...MemoThreadService::COMPOSER_KINDS,
+                ])),
             'direct_offices' => $canPost ? $this->participation->directOffices($memo)
                 ->reject(fn (array $office) => $seats->contains(fn (array $seat) => $seat['position_id'] === $office['id']))
                 ->values()->all() : [],
@@ -290,6 +333,8 @@ class MemoPresenter
             isset($meta['to']) ? 'To '.$meta['to'] : null,
             isset($meta['attachment']) ? (string) $meta['attachment'] : null,
             isset($meta['gateway']) ? (string) $meta['gateway'] : null,
+            isset($meta['on_behalf_of']) ? 'On behalf of '.$meta['on_behalf_of'] : null,
+            isset($meta['outcome']) ? 'Decision: '.$meta['outcome'] : null,
             isset($meta['reason']) ? 'Reason: '.$meta['reason'] : null,
             isset($meta['note']) ? 'Note: '.$meta['note'] : null,
             isset($meta['mode']) && $meta['mode'] === 'for' ? 'Signed for the office holder under delegation' : null,

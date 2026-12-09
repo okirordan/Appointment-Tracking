@@ -33,7 +33,7 @@ class MemoWorkController extends Controller
     {
         $this->authorize('postMessage', $memo);
         $data = $request->validate([
-            'kind' => ['required', Rule::in(array_map(fn ($kind) => $kind->value, MemoThreadService::COMPOSER_KINDS))],
+            'kind' => ['required', Rule::in(array_map(fn ($kind) => $kind->value, MemoThreadService::POSTABLE_KINDS))],
             'body' => ['required', 'string', 'max:5000'],
             'audience' => ['nullable', Rule::in(['all', 'direct'])],
             'direct_position_id' => ['nullable', 'integer'],

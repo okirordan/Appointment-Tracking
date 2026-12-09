@@ -32,6 +32,11 @@ class MemoParty extends Model
         return $this->belongsTo(Position::class)->withTrashed();
     }
 
+    public function acknowledgedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'acknowledged_by_user_id')->withTrashed();
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class)->withTrashed();

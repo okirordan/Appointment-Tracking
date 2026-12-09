@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Http\Controllers\EMemo;
+
+use App\Enums\EMemo\MemoDecisionOutcome;
+use App\Http\Controllers\Controller;
+use App\Models\EMemo\Memo;
+use App\Services\EMemo\EMemoSettings;
+use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\MemoCircularService;
+use App\Services\EMemo\MemoDecisionService;
+use App\Services\EMemo\MemoLifecycleService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Decisions, acknowledgements, closing and reopening (E6, E11). */
+class DecisionController extends Controller
+{
+    public function __construct(private MemoActorResolver $actors) {}
+
+    public function decide(Request $request, Memo $memo, MemoDecisionService $decisions): RedirectResponse
+    {
+        $this->authorize('decide', $memo);
+        $data = $request->validate([
+            'outcome' => ['required', Rule::enum(MemoDecisionOutcome::class)],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ], ['outcome.required' => 'Choose a decision.']);
+
+        $decision = $decisions->decide($memo, $this->actors->for($request->user(), $request), MemoDecisionOutcome::from($data['outcome']), $this->clean($data['note'] ?? null));
+
+        return back()->with('success', 'Decision recorded: '.$decision->outcome->label().'. It cannot be changed.');
+    }
+
+    public function ministerDecision(Request $request, Memo $memo, MemoDecisionService $decisions, EMemoSettings $settings): RedirectResponse
+    {
+        $this->authorize('recordMinisterDecision', $memo);
+        $data = $request->validate([
+            'outcome' => ['required', Rule::enum(MemoDecisionOutcome::class)],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'decided_by' => ['required', 'string', 'max:255'],
+            'file' => ['nullable', 'file', 'max:'.$settings->attachmentMaxKb(), 'mimes:'.implode(',', config('ememo.attachment_types'))],
+        ], ['decided_by.required' => 'Name who took the decision, for example “Hon. Minister of Education and Sports”.']);
+
+        $decisions->recordMinisterDecision($memo, $this->actors->for($request->user(), $request), MemoDecisionOutcome::from($data['outcome']),
+            $this->clean($data['note'] ?? null), $data['decided_by'], $request->file('file'));
+
+        return back()->with('success', 'The Minister’s decision is recorded. It cannot be changed.');
+    }
+
+    public function acknowledge(Request $request, Memo $memo, MemoCircularService $circulars): RedirectResponse
+    {
+        $this->authorize('acknowledge', $memo);
+        $count = $circulars->acknowledge($memo, $this->actors->for($request->user(), $request));
+
+        return back()->with('success', $count > 1 ? "Acknowledged for {$count} of your offices." : 'Acknowledged for your office.');
+    }
+
+    public function coverage(Memo $memo, MemoCircularService $circulars): Response
+    {
+        $this->authorize('viewCoverage', $memo);
+
+        return Inertia::render('ememo/circular-coverage', [
+            'memo' => [
+                'uuid' => $memo->uuid,
+                'reference' => $memo->reference,
+                'subject' => $memo->subject,
+                'type' => $memo->type->label(),
+                'url' => route('ememo.show', $memo),
+            ],
+            'coverage' => $circulars->coverage($memo),
+        ]);
+    }
+
+    public function close(Request $request, Memo $memo, MemoLifecycleService $lifecycle): RedirectResponse
+    {
+        $this->authorize('close', $memo);
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
+        $lifecycle->close($memo, $this->actors->for($request->user(), $request), $this->clean($data['note'] ?? null));
+
+        return back()->with('success', 'Memo closed. Its thread is now read-only.');
+    }
+
+    public function reopen(Request $request, Memo $memo, MemoLifecycleService $lifecycle): RedirectResponse
+    {
+        $this->authorize('reopen', $memo);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], ['reason.required' => 'Give the reason for reopening.']);
+        $lifecycle->reopen($memo, $this->actors->for($request->user(), $request), trim($data['reason']));
+
+        return back()->with('success', 'Memo reopened.');
+    }
+
+    private function clean(?string $text): ?string
+    {
+        $text = trim((string) $text);
+
+        return $text === '' ? null : $text;
+    }
+}

@@ -5,6 +5,7 @@ namespace App\Services\EMemo;
 use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoStatus;
+use App\Enums\EMemo\MemoType;
 use App\Models\EMemo\Memo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -17,7 +18,8 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  *   signatory office while under review.
  * - Dispatched memos are visible to their parties' offices and named
  *   officers, the originating and signing offices, gateway handlers whose
- *   gateway the memo passed through, and Records.
+ *   gateway the memo passed through (and submissions that go through that
+ *   gateway's principal, FR-6.5), and Records.
  * - Confidential memos are visible only to parties (never Cc offices), the
  *   originating and signing offices, and delegates holding the confidential
  *   scope. Not the gateway, not Records, not administrators (BR-15).
@@ -47,6 +49,16 @@ class MemoVisibility
     public function allows(Memo $memo, MemoActor $actor): bool
     {
         return $this->apply(Memo::query()->whereKey($memo->getKey()), $actor)->exists();
+    }
+
+    /** A Thru party whose office is the principal of a gateway the actor works. */
+    public function throughGatewayPrincipal(QueryBuilder $thru, MemoActor $actor): void
+    {
+        $thru->selectRaw('1')->from('memo_parties')
+            ->whereColumn('memo_parties.memo_id', 'memos.id')
+            ->where('memo_parties.role', MemoPartyRole::Thru->value)
+            ->whereIn('memo_parties.position_id', fn (QueryBuilder $principals) => $principals->select('principal_position_id')
+                ->from('memo_gateways')->where('active', true)->whereIn('gateway_unit_id', $actor->gatewayUnitIds ?: [0]));
     }
 
     private function reach(Builder $query, MemoActor $actor, bool $confidential): void
@@ -89,6 +101,10 @@ class MemoVisibility
                             ->whereColumn('memo_clocks.memo_id', 'memos.id')
                             ->where('memo_clocks.kind', MemoClockKind::Gateway->value)
                             ->whereIn('memo_clocks.organizational_unit_id', $actor->gatewayUnitIds));
+                        // FR-6.5: the Office of the PS sees submissions that go through the PS, to record the Minister's decision.
+                        $party->orWhere(fn (Builder $submission) => $submission
+                            ->where('memos.type', MemoType::Submission->value)
+                            ->whereExists(fn (QueryBuilder $thru) => $this->throughGatewayPrincipal($thru, $actor)));
                     }
                     if ($actor->registry) {
                         $party->orWhereRaw('1 = 1');
