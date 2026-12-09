@@ -528,6 +528,38 @@ Every product page and action in `ATS-eMemo-Prototype.html` is reproduced in the
   1. "Send for review" shows only when the From office is not the person's own. The prototype always shows it, but sending your own memo to yourself for review does nothing.
   2. "Remind pending" on the coverage page comes with notifications in phase 6.
 
+### 10.5 Fixes after the parity pass, and Phase 5 notes (as built)
+
+**Fixes**
+- **Who can draft.** From offers only offices that may sign (hierarchy level 40 or above, or the `memo_sign` capability):
+  - offices the person holds that may sign;
+  - then up to three signing offices up the reporting line, for review and signature;
+  - a PA's officer;
+  - for someone with no position yet, the head office of their unit or department.
+
+  Locally this took drafting from about 160 to 345 of 354 active users. Before the fix, 179 office holders below the signing level got "You may not sign for this office" on Sign & send. The nine left are data gaps: units with no positions, or users with no unit or department, including the PS (user 2).
+- **System administrators** use e-Memo like anyone else. Visibility still limits them to memos they are a party to, and confidential memos stay hidden.
+- **Compose** no longer shows category, template, letterhead or subject file. Priority and action required are hidden and default to Normal and For action. Saves run one at a time, so Save or Sign never races an autosave.
+- **More folders** are open by default.
+
+**Phase 5 (E7)**
+- **Acting appointments** are extra, non-primary `user_positions` rows with `is_acting`, a period, a reason and the appointing officer. They never change the officer's own post, role or title.
+  - The office's supervisor on the reporting line (explicit or by the unit tree) appoints, as do e-Memo administrators and the system administrator.
+  - Overlapping appointments to one office are refused.
+  - Ending one takes effect at once; a scheduled one is cancelled. Both are audited.
+  - Authority follows `UserPosition::current()`, so nothing carries over before the start or after the end (SEC-05).
+- **"By X, acting Y"** is recorded on every action taken in an acting office.
+- **Acting for folder.** Open memos for the offices held in an acting capacity. It appears in the rail only while the person is acting, together with the prototype's acting chip ("Acting AC/ICT until 18 Dec").
+- **Acting & delegation page.** Appointments (Live, Scheduled, Ended), New acting appointment, End now, coverage gaps, and inbox delegations with their scopes.
+  - The principal, in person, or an administrator edits a delegation's e-Memo scopes. View is added whenever another scope is chosen, and Confidential is off unless switched on.
+  - **Deviation:** creating a delegate assignment stays with administrators (Admin › Principal delegates). A delegate session acts as the principal across all of ATS, not just e-Memo. "Delegate my inbox" therefore sets the scopes of an existing assignment.
+- **Coverage gaps (FR-7.4).** Active offices that memos are waiting on, with no current holder or acting officer. They are shown to the office's supervisor and to administrators, as counts only. The daily nudge comes with notifications in phase 6.
+- **Circulars page.** Circulars, and memos asking for acknowledgement, that the person can see. It shows progress, "Acknowledge" when their office still owes it, and a link to the coverage page where allowed.
+- **ISACS seam (FR-7.5).**
+  - `App\Contracts\EMemo\ActingAppointmentFeed` is bound to an empty feed by default.
+  - `php artisan ememo:sync-acting` imports rows by `external_reference`, with source `isacs`.
+  - To connect ISACS, bind a real feed.
+
 ---
 
 ## 11. Risks

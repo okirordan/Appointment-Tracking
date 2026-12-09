@@ -57,6 +57,7 @@ export { LogIn } from './log-in';
 export { LogOut } from './log-out';
 export { Mail } from './mail';
 export { MailCheck } from './mail-check';
+export { Megaphone } from './megaphone';
 export { Menu } from './menu';
 export { MessageSquarePlus } from './message-square-plus';
 export { MessageSquareText } from './message-square-text';

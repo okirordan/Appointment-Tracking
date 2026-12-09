@@ -32,6 +32,11 @@ class UserPosition extends Model
         return $this->belongsTo(User::class, 'acting_for_user_id');
     }
 
+    public function appointedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'appointed_by_user_id');
+    }
+
     public function scopeCurrent(Builder $query): Builder
     {
         return $query->where('active', true)

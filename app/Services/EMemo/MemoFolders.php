@@ -39,6 +39,7 @@ class MemoFolders
         'copied' => ['Copied to me', 'Memos copied to your offices for information.', false],
         'minuted' => ['Minuted out', 'Open memos you have minuted to others.', false],
         'bu' => ['Bring-up', 'Items return to Needs my action on the date you set.', false],
+        'acting' => ['Acting for', 'Open memos for the offices you are acting in.', false],
         'flagged' => ['Flagged', 'Memos you flagged to keep an eye on.', false],
         'closed' => ['Closed', 'Closed memos for your offices.', false],
     ];
@@ -103,6 +104,13 @@ class MemoFolders
                 ->whereNotExists(fn (QueryBuilder $decisions) => $decisions->selectRaw('1')->from('memo_decisions')
                     ->whereColumn('memo_decisions.memo_id', 'memos.id')
                     ->where('memo_decisions.decision_for', 'addressee')),
+            // Only the offices held in an acting capacity (FR-7.2).
+            'acting' => $actor->actingPositionIds === [] ? $query->whereRaw('1 = 0') : $query->whereNotNull('memos.dispatched_at')
+                ->whereNotIn('memos.status', [MemoStatus::Recalled->value, MemoStatus::Closed->value])
+                ->whereExists(fn (QueryBuilder $parties) => $parties->selectRaw('1')->from('memo_parties')
+                    ->whereColumn('memo_parties.memo_id', 'memos.id')
+                    ->whereIn('memo_parties.state', [MemoPartyState::Current->value, MemoPartyState::Done->value])
+                    ->whereIn('memo_parties.position_id', $actor->actingPositionIds)),
             'inbox' => $query->whereNotNull('memos.dispatched_at')
                 ->whereNotIn('memos.status', [MemoStatus::Recalled->value, MemoStatus::Closed->value])
                 ->whereExists($partyIn([MemoPartyRole::To, MemoPartyRole::Forwardee, MemoPartyRole::Minutee], $reached)),
@@ -279,7 +287,7 @@ class MemoFolders
     {
         $rail = [];
         foreach (self::FOLDERS as $key => [$label, , $primary]) {
-            if ($key === 'gateway' && $actor->gatewayUnitIds === []) {
+            if (($key === 'gateway' && $actor->gatewayUnitIds === []) || ($key === 'acting' && $actor->actingPositionIds === [])) {
                 continue;
             }
             $count = null;

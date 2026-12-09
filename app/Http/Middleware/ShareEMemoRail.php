@@ -3,8 +3,10 @@
 namespace App\Http\Middleware;
 
 use App\Models\EMemo\Memo;
+use App\Models\UserPosition;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoFolders;
+use App\Services\EMemo\MemoOfficeDirectory;
 use Closure;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -20,10 +22,27 @@ class ShareEMemoRail
     {
         $user = $request->user();
         if (config('ememo.enabled') && $user !== null) {
-            Inertia::share('ememoRail', fn () => $user->can('viewAny', Memo::class) ? [
-                'folders' => app(MemoFolders::class)->rail(app(MemoActorResolver::class)->for($user, $request)),
-                'canCompose' => $user->can('create', Memo::class),
-            ] : null);
+            Inertia::share('ememoRail', function () use ($user, $request) {
+                if (! $user->can('viewAny', Memo::class)) {
+                    return null;
+                }
+                $actor = app(MemoActorResolver::class)->for($user, $request);
+                $acting = $actor->actingPositionIds === [] ? null : UserPosition::query()->current()
+                    ->where('user_id', $actor->user->id)->where('is_acting', true)->with('position')->orderBy('ends_at')->first();
+
+                return [
+                    'folders' => app(MemoFolders::class)->rail($actor),
+                    'canCompose' => $user->can('create', Memo::class),
+                    'work' => [
+                        ['key' => 'circulars', 'label' => 'Circulars', 'url' => route('ememo.circulars.index')],
+                        ['key' => 'delegation', 'label' => 'Acting & delegation', 'url' => route('ememo.acting.index')],
+                    ],
+                    'acting' => $acting?->position === null ? null : [
+                        'office' => app(MemoOfficeDirectory::class)->label($acting->position),
+                        'until' => $acting->ends_at?->timezone(config('ememo.timezone'))->format('j M'),
+                    ],
+                ];
+            });
         }
 
         return $next($request);

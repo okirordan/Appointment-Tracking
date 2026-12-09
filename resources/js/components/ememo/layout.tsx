@@ -11,8 +11,10 @@ import {
     Home,
     Inbox,
     Landmark,
+    Megaphone,
     Pencil,
     Plus,
+    RefreshCw,
     Send,
     ShieldCheck,
     Tags,
@@ -29,6 +31,8 @@ import './ememo.css';
 interface Rail {
     folders: RailFolder[];
     canCompose: boolean;
+    work?: { key: string; label: string; url: string }[];
+    acting?: { office: string; until: string | null } | null;
 }
 
 /**
@@ -79,8 +83,14 @@ const FOLDER_ICONS: Record<string, IconComponent> = {
     copied: FileText,
     minuted: ClipboardList,
     bu: CalendarDays,
+    acting: RefreshCw,
     flagged: Tags,
     closed: Archive,
+};
+
+const WORK_ICONS: Record<string, IconComponent> = {
+    circulars: Megaphone,
+    delegation: RefreshCw,
 };
 
 /** The prototype's order for the main folders. */
@@ -151,6 +161,40 @@ function FolderRail({ rail, current }: { rail: Rail; current?: string }) {
                 )}
                 {showMore && more.map(item)}
             </ul>
+            {rail.work && rail.work.length > 0 && (
+                <>
+                    <div className="em-rail-section" id="em-rail-work">
+                        Work
+                    </div>
+                    <ul aria-labelledby="em-rail-work">
+                        {rail.work.map((link) => {
+                            const Icon = WORK_ICONS[link.key] ?? FolderOpen;
+                            return (
+                                <li key={link.key}>
+                                    <Link href={link.url} aria-current={link.key === current ? 'page' : undefined}>
+                                        <Icon className="em-rail-icon" aria-hidden="true" />
+                                        <span className="em-rail-label">{link.label}</span>
+                                    </Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </>
+            )}
+            {rail.acting && (
+                <p className="em-rail-acting">
+                    <RefreshCw aria-hidden="true" />
+                    <span>
+                        Acting {rail.acting.office}
+                        {rail.acting.until && (
+                            <>
+                                {' '}
+                                until <strong>{rail.acting.until}</strong>
+                            </>
+                        )}
+                    </span>
+                </p>
+            )}
         </nav>
     );
 }

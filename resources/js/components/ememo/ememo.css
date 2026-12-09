@@ -1652,3 +1652,92 @@
 .ememo .em-form .em-form-actions {
     padding-top: 18px;
 }
+
+/* Rail: acting chip (prototype "Acting Director until 11 Dec") */
+.em-rail-acting {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    margin: 12px 4px 0;
+    padding: 9px 10px;
+    border: 1px solid color-mix(in srgb, var(--pri) 30%, var(--border));
+    border-radius: var(--radius-md);
+    background: var(--pri-soft);
+    color: var(--title);
+    font-size: var(--text-xs);
+    line-height: 1.35;
+}
+.em-rail-acting svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    margin-top: 1px;
+}
+
+/* Acting & delegation */
+.em-span-12 {
+    grid-column: 1 / -1;
+}
+.em-tag-info {
+    background: var(--info-soft, var(--pri-soft));
+    border-color: var(--info, var(--pri));
+    color: var(--title);
+}
+.em-tag-grey {
+    color: var(--label);
+}
+.em-center {
+    text-align: center;
+}
+.em-yes,
+.em-no {
+    width: 15px;
+    height: 15px;
+}
+.em-yes {
+    color: var(--succ);
+}
+.em-no {
+    color: var(--label);
+}
+.em-cell-actions {
+    white-space: nowrap;
+}
+.em-cell-actions .em-btn-sm {
+    margin-left: 8px;
+}
+.em-list > h3 {
+    margin: 0 0 12px;
+}
+.em-list + .em-list {
+    margin-top: 16px;
+}
+.em-list .em-note {
+    margin-top: 12px;
+}
+.em-note svg {
+    width: 15px;
+    height: 15px;
+    vertical-align: -2px;
+}
+.em-scope-list {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+}
+.em-progress {
+    width: 120px;
+    height: 6px;
+    margin-bottom: 4px;
+    overflow: hidden;
+    border-radius: var(--radius-pill);
+    background: var(--hover);
+}
+.em-progress > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--succ);
+}

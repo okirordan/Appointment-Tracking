@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Contracts\EMemo\ActingAppointmentFeed;
 use App\Enums\Role;
 use App\Livewire\Pulse\AssignmentOperationsCard;
 use App\Models\AnnotationTitle;
@@ -31,6 +32,7 @@ use App\Pulse\WindowsServerMetrics;
 use App\Services\AuditLogger;
 use App\Services\DiagnosticRecorder;
 use App\Services\EMemo\MemoTaskLinkService;
+use App\Services\EMemo\NullActingAppointmentFeed;
 use App\Services\EMemo\Signing\ImageReauthSignatureProvider;
 use App\Services\EMemo\Signing\SignatureProvider;
 use App\Services\ImpersonationService;
@@ -65,6 +67,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // e-Memo signing: signature image plus re-authentication (decision D1).
         $this->app->bind(SignatureProvider::class, ImageReauthSignatureProvider::class);
+        $this->app->bind(ActingAppointmentFeed::class, NullActingAppointmentFeed::class);
     }
 
     public function boot(): void
