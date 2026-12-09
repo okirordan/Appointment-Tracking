@@ -50,7 +50,7 @@ All migrations are **additive and reversible**. No existing mail, correspondence
 | `MemoTag` | `grey` (draft or no clock), `green` (on track), `orange` (due soon), `red` (overdue) |
 | `MemoMessageKind` | `reply`, `query`, `response`, `feedback`, `comment`, `correction`, `minute`, `advice_brief` |
 | `MemoDecisionOutcome` | `approved`, `approved_with_conditions`, `not_approved`, `deferred` |
-| `MemoEvent` | Every history event in FR-11.2 (section 2.5). |
+| `MemoEventType` | Every history event in FR-11.2 (section 2.5). The history model is `MemoHistoryEntry` (table `memo_events`). |
 
 ### 2.2 New tables
 
@@ -88,7 +88,7 @@ Indexes: `(position_id, role, state)`, `(user_id, role, state)`, `(memo_id, role
 
 **`memo_clocks`**: one row per open or closed step. This is the clock model (section 4).
 
-`memo_id`, `party_id`, `kind`, `position_id`, `user_id`, `task_id`, `started_at`, `budget_minutes`, `due_at`, `paused_at`, `paused_minutes`, `pause_reason`, `completed_at`, `outcome`, `tag`, `orange_at`, `red_at`, `escalated_at`, `escalated_to_position_id`, `last_reminded_at`.
+`memo_id`, `party_id`, `kind`, `position_id`, `user_id`, `task_id`, `started_at`, `budget_minutes`, `due_at`, `paused_at`, `paused_minutes`, `pause_reason`, `completed_at`, `outcome`, `tag`, `orange_at`, `red_at`, `escalated_at`, `escalated_to_position_id`, `second_escalated_at`, `last_reminded_at`, plus `organizational_unit_id` for a gateway clock (the gateway unit).
 Indexes: `(completed_at, due_at)` for the scheduled job, `(position_id, completed_at)`, `(user_id, completed_at)`, `(memo_id)`.
 
 **`memo_clock_pauses`**: `clock_id`, `paused_at`, `resumed_at`, `reason` (`query`, `bring_up`, `external_input`), `message_id`, `bring_up_id`.
@@ -110,8 +110,8 @@ This is a pivot table, so the `tasks` table is not altered.
 Files live on the private disk. They can be removed only from an undispatched draft.
 
 **`memo_events`**: append-only memo history (section 2.5).
-`memo_id`, `event`, `actor_user_id`, `actor_name_snapshot`, `on_behalf_of_user_id`, `on_behalf_of_name_snapshot`, `acting_position_id`, `acting_label`, `position_id`, `metadata` (JSON), `ip_address`, `created_at`, `prev_hash`, `hash`.
-Index: `(memo_id, id)`.
+`memo_id`, `sequence` (1, 2, 3… per memo), `event`, `actor_user_id`, `actor_name_snapshot`, `on_behalf_of_user_id`, `on_behalf_of_name_snapshot`, `acting_position_id`, `acting_label`, `position_id`, `metadata` (JSON), `ip_address`, `created_at`, `prev_hash`, `hash`.
+Unique: `(memo_id, sequence)`. `memos.history_count` is incremented in the same transaction before each entry is written; that row lock serialises writers and lets `ememo:verify-history` spot a removed final entry.
 
 **`memo_reads`**: read receipts and unread state. `memo_id`, `user_id` (unique pair), `first_read_at`, `last_read_at`, `flagged_at`.
 
@@ -170,7 +170,7 @@ A rolled-back dispatch rolls back the increment as well, so there are no gaps.
 
 ### 2.5 History integrity (FR-11.2)
 
-`MemoEvent` and `MemoMessage` models throw on `updating` and `deleting`. Neither has an update or delete route, and the `MemoEventPolicy` denies both to everyone, administrators included. Each event stores `hash = sha256(prev_hash || canonical JSON of the row)`. A `ememo:verify-history` command reports any break in the chain. If you want database-level enforcement as well, an optional MySQL trigger migration can block `UPDATE` and `DELETE` on these two tables (question Q7).
+`MemoHistoryEntry`, `MemoMessage`, `MemoMinute` and `MemoDecision` throw `ImmutableRecordException` on `updating` and `deleting`, and their query builders refuse bulk `update`, `delete`, `upsert`, `increment` and `decrement`. None has an update or delete route, and `MemoHistoryEntryPolicy` denies every ability to everyone, administrators included. Each event stores `hash = sha256(prev_hash || canonical JSON of the row)`. A `ememo:verify-history` command reports any break in the chain. **Decision (Q7): no database triggers.** The guards above, the hash chain and the verify command cover the application; anyone with direct database write access can bypass triggers too (by dropping them), and the hash chain makes such edits detectable either way. Scheduling `ememo:verify-history` nightly is on the go-live checklist.
 
 ---
 
@@ -302,10 +302,10 @@ Position `workflow_capabilities` gain one optional value, `memo_sign`. Holders o
 
 `MemoReportingLine::supervisorOf(Position $p)`:
 1. `supervisor_position_id`, when set.
-2. Otherwise, the most senior active position (lowest `hierarchy_level`) in the same unit, if it is more senior than `$p`.
-3. Otherwise, the same rule in the parent unit, walking up the tree to the ministry.
+2. Otherwise, the next more senior active position in the same unit (the closest `hierarchy_level` below `$p`'s), so a Principal reports to the Assistant Commissioner rather than straight to the Commissioner.
+3. Otherwise, the head (lowest `hierarchy_level`) of the nearest ancestor unit that has one, walking up the tree to the ministry.
 
-A Thru chain is suggested when the addressee is senior to the sender (lower `hierarchy_level`). It lists every office from the sender's supervisor up to, but not including, the addressee. Category extra-Thru stops are added, and submissions add PS/ES. Admin reports list positions that rely on the fallback, so the reporting lines can be set properly.
+A Thru chain is suggested when the addressee is senior to the sender (lower `hierarchy_level`). It lists every office from the sender's supervisor up to, but not including, the addressee, and stops at an office as senior as the addressee, at a loop, or after 12 steps. Category extra-Thru stops are added, and submissions add PS/ES. Admin reports list positions that rely on the fallback, so the reporting lines can be set properly.
 
 ### 5.5 Business rules and where each is enforced
 
@@ -357,7 +357,7 @@ All routes sit under `auth` and a new `ememo.enabled` middleware. It returns 404
 | GET, PUT `/ememo/admin/*` | `ememo.admin.*` | E12 settings |
 | POST, DELETE `/ememo/filters` | `ememo.filters.*` | Saved filters (FR-10.4) |
 
-**Policies:** `MemoPolicy` (view, update draft, dispatch, endorse, return, forward, recall, minute, message, decide, close, reopen, file, print, viewHistory), `MemoAttachmentPolicy`, `MemoGatewayPolicy`, `MemoEventPolicy` (deny update and delete), `SubjectFilePolicy` and `EMemoAdminPolicy`. They are registered through `Gate::policy`, like `TaskPolicy` and `MailRecordPolicy`. **Every** state change re-checks the policy server-side and the optimistic `lock_version`.
+**Policies:** `MemoPolicy` (view, update draft, dispatch, endorse, return, forward, recall, minute, message, decide, close, reopen, file, print, viewHistory), `MemoAttachmentPolicy`, `MemoGatewayPolicy`, `MemoHistoryEntryPolicy` (denies everything), `SubjectFilePolicy` and `EMemoAdminPolicy`. They are registered through `Gate::policy`, like `TaskPolicy` and `MailRecordPolicy`. **Every** state change re-checks the policy server-side and the optimistic `lock_version`.
 
 **Services (`app/Services/EMemo/`):**
 - `EMemoSettings`, `WorkingCalendar`
@@ -418,7 +418,7 @@ One page set works in **Basic and Full mode**. `EMemoLayout` reads `mailMode` an
 
 ## 9. Feature switch, settings and open decisions
 
-**Switch.** `config/ememo.php` sets `'enabled' => env('EMEMO_ENABLED', false)`. Tests switch it on. Optionally, `ememo.pilot_unit_ids` limits use to the LEIT pilot (question Q3).
+**Switch.** `config/ememo.php` sets `'enabled' => env('EMEMO_ENABLED', false)`. Tests switch it on. There is no pilot-unit restriction: once switched on, e-Memo is open to every unit (decision on Q3).
 
 **Settings (`EMemoSettings`).** Every change writes an `AuditLog` entry with the before and after values.
 
@@ -465,7 +465,7 @@ Each phase ends with these checks green, then one or more commits on `main`. **N
 
 ## 11. Risks
 
-1. **Reporting lines are empty in the seeded data.** The fallback in section 5.4 makes the Thru suggestion and escalation work, but they are only as good as the unit tree. Records and HRM should set `supervisor_position_id` for senior positions before the pilot (readiness item 1).
+1. **Reporting lines are empty in the seeded data.** The fallback in section 5.4 makes the Thru suggestion and escalation work, but they are only as good as the unit tree. Records and HRM should set `supervisor_position_id` for senior positions before go-live (readiness item 1).
 2. **Shared positions.** Every holder of a shared position sees memos to that office. That is correct for "offices, not people", but it may surprise large pools such as "Education Officer". Senders can minute to named officers instead.
 3. **Synchronous email.** `NotificationService` sends email inside the request. Circulars to many offices are queued, which needs a running queue worker in production.
 4. **Scheduler.** `ememo:tick` needs `schedule:run` every minute (Windows Task Scheduler on IIS). Without it, tags and escalations stop.
@@ -475,13 +475,13 @@ Each phase ends with these checks green, then one or more commits on `main`. **N
 
 ## 12. Questions for you
 
-- **Q1. New dependencies.** May I add **Tiptap** (`@tiptap/react`, starter kit, underline and table extensions, MIT licence) for the rich-text editor, and **ezyang/htmlpurifier** (LGPL) to sanitise memo bodies on the server? The alternative is a hand-rolled `contenteditable` editor and a DOM allow-list sanitiser. That is lighter, but harder to make robust.
-- **Q2. Confidential memos and Records.** Following the brief, Records sees confidential memos as counts only, and the closing office files them. The prototype instead lets Records open them. Which do you want?
-- **Q3. Pilot scope.** Besides `EMEMO_ENABLED`, do you want a setting that limits e-Memo to selected units (the LEIT pilot in phase 1 of the readiness page)?
-- **Q4. Gateway clock.** What turnaround should the Office of the PS gateway have? I propose 1 working day, as a setting.
-- **Q5. Who may sign.** I propose Principal level and above (hierarchy level 40 or above), plus any position given the `memo_sign` capability. Is that right?
-- **Q6. Acting officers and decisions.** I propose that an officer formally appointed as acting holder of an office *may* record that office's decisions, because they hold the office, while delegates and PAs never may (BR-07). Is that right?
-- **Q7. Database triggers.** Should I also add MySQL triggers that block `UPDATE` and `DELETE` on the memo history tables, on top of the model guards and hash chain?
+- **Q1. New dependencies.** *Approved; added in phase 2.* May I add **Tiptap** (`@tiptap/react`, starter kit, underline and table extensions, MIT licence) for the rich-text editor, and **ezyang/htmlpurifier** (LGPL) to sanitise memo bodies on the server? The alternative is a hand-rolled `contenteditable` editor and a DOM allow-list sanitiser. That is lighter, but harder to make robust.
+- **Q2. Confidential memos and Records.** *Decided: counts only.* Following the brief, Records sees confidential memos as counts only, and the closing office files them. The prototype instead lets Records open them. Which do you want?
+- **Q3. Pilot scope.** *Decided: no unit restriction.* e-Memo is not limited to selected units.
+- **Q4. Gateway clock.** *Decided: 1 working day (setting).* What turnaround should the Office of the PS gateway have? I propose 1 working day, as a setting.
+- **Q5. Who may sign.** *Decided: as proposed.* I propose Principal level and above (hierarchy level 40 or above), plus any position given the `memo_sign` capability. Is that right?
+- **Q6. Acting officers and decisions.** *Decided: as proposed.* I propose that an officer formally appointed as acting holder of an office *may* record that office's decisions, because they hold the office, while delegates and PAs never may (BR-07). Is that right?
+- **Q7. Database triggers.** *Decided in phase 1: no triggers* (see section 2.5). Model and builder guards, the hash chain and `ememo:verify-history` enforce and detect.
 
 ## 13. Requirement traceability
 
