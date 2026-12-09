@@ -93,6 +93,28 @@ class EmailNotificationService
         ));
     }
 
+    /**
+     * One summary email (the e-Memo daily digest). The caller supplies only
+     * subjects, senders and priorities, never memo bodies. Returns false when
+     * email is not configured or sending failed.
+     */
+    public function sendSummary(User $user, string $heading, string $detail, string $url, string $label = 'Open in ATS'): bool
+    {
+        if (! $this->isConfigured() || blank($user->email)) {
+            return false;
+        }
+        try {
+            $this->applyRuntimeConfiguration();
+            OutboundDelivery::measure('smtp', fn () => Mail::to($user->email)->send(new SystemNotificationMail($heading, $detail, $url, $label)));
+
+            return true;
+        } catch (\Throwable $exception) {
+            Log::error('Summary email failed', ['user_id' => $user->id, 'error' => $exception->getMessage()]);
+
+            return false;
+        }
+    }
+
     private function applyRuntimeConfiguration(): void
     {
         $configuration = $this->publicConfiguration();

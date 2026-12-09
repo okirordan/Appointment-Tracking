@@ -1,5 +1,5 @@
 import EMemoLayout from '@/components/ememo/layout';
-import { Check } from '@/components/icons';
+import { Bell, Check } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import type { CoverageData } from '@/types/ememo';
 import { Link, router } from '@inertiajs/react';
@@ -9,10 +9,11 @@ interface Props {
     memo: { uuid: string; reference: string | null; subject: string; type: string; url: string };
     coverage: CoverageData;
     canAcknowledge?: boolean;
+    canRemind?: boolean;
 }
 
 /** FR-6.4: who has acknowledged a circular, and who has not (prototype "Circulars"). */
-export default function CircularCoverage({ memo, coverage, canAcknowledge = false }: Props) {
+export default function CircularCoverage({ memo, coverage, canAcknowledge = false, canRemind = false }: Props) {
     const [processing, setProcessing] = useState(false);
     const stats: { label: string; value: string | number; tone: string }[] = [
         { label: 'Offices addressed', value: coverage.addressed, tone: 'ter' },
@@ -33,23 +34,42 @@ export default function CircularCoverage({ memo, coverage, canAcknowledge = fals
                         <span className="em-ref">{memo.reference}</span> · {memo.subject}
                     </p>
                 </div>
-                {canAcknowledge && (
+                {(canAcknowledge || (canRemind && coverage.pending > 0)) && (
                     <div className="em-actions">
-                        <button
-                            type="button"
-                            className="em-btn em-btn-primary"
-                            disabled={processing}
-                            onClick={() => {
-                                setProcessing(true);
-                                router.post(
-                                    route('ememo.actions.acknowledge', memo.uuid),
-                                    {},
-                                    { preserveScroll: true, onFinish: () => setProcessing(false) },
-                                );
-                            }}
-                        >
-                            <Check aria-hidden="true" /> Acknowledge for my office
-                        </button>
+                        {canRemind && coverage.pending > 0 && (
+                            <button
+                                type="button"
+                                className="em-btn"
+                                disabled={processing}
+                                onClick={() => {
+                                    setProcessing(true);
+                                    router.post(
+                                        route('ememo.circulars.remind', memo.uuid),
+                                        {},
+                                        { preserveScroll: true, onFinish: () => setProcessing(false) },
+                                    );
+                                }}
+                            >
+                                <Bell aria-hidden="true" /> Remind pending
+                            </button>
+                        )}
+                        {canAcknowledge && (
+                            <button
+                                type="button"
+                                className="em-btn em-btn-primary"
+                                disabled={processing}
+                                onClick={() => {
+                                    setProcessing(true);
+                                    router.post(
+                                        route('ememo.actions.acknowledge', memo.uuid),
+                                        {},
+                                        { preserveScroll: true, onFinish: () => setProcessing(false) },
+                                    );
+                                }}
+                            >
+                                <Check aria-hidden="true" /> Acknowledge for my office
+                            </button>
+                        )}
                     </div>
                 )}
             </div>
@@ -93,7 +113,7 @@ export default function CircularCoverage({ memo, coverage, canAcknowledge = fals
                         </tbody>
                     </table>
                 </div>
-                <p className="em-hint">Reminders to pending offices are sent automatically once notifications are switched on.</p>
+                <p className="em-hint">Pending offices are reminded each morning, from the first working day after dispatch.</p>
             </section>
         </EMemoLayout>
     );

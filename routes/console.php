@@ -13,5 +13,8 @@ Schedule::call(function () {
     );
 })->everyMinute()->name('Close expired support sessions');
 
-// e-Memo bring-ups return to Needs my action on their date (FR-5.5).
-Schedule::command('ememo:bring-ups')->everyFifteenMinutes()->withoutOverlapping()->name('ememo:bring-ups');
+// e-Memo clocks: colours, BR-14 escalation, reminders and bring-ups (plan §4).
+Schedule::command('ememo:tick')->everyFifteenMinutes()->withoutOverlapping()->name('ememo:tick');
+
+// e-Memo morning run: coverage gaps, acknowledgement reminders, daily digest.
+Schedule::command('ememo:daily')->dailyAt('06:30')->timezone('Africa/Kampala')->withoutOverlapping()->name('ememo:daily');

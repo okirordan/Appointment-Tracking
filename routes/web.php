@@ -146,6 +146,7 @@ Route::middleware('auth')->group(function () {
         Route::post('memos/{memo}/reopen', [DecisionController::class, 'reopen'])->name('actions.reopen');
         Route::get('circulars', [CircularController::class, 'index'])->name('circulars.index');
         Route::get('circulars/{memo}/coverage', [DecisionController::class, 'coverage'])->name('circulars.coverage');
+        Route::post('circulars/{memo}/remind', [DecisionController::class, 'remind'])->middleware('throttle:10,1')->name('circulars.remind');
         Route::get('acting', [ActingController::class, 'index'])->name('acting.index');
         Route::post('acting', [ActingController::class, 'store'])->middleware('throttle:20,1')->name('acting.store');
         Route::post('acting/{appointment}/end', [ActingController::class, 'end'])->name('acting.end');

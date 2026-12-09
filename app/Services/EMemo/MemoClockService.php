@@ -18,8 +18,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Starts and stops the working-time clocks on a memo's steps (section 4 of
- * the plan). Phase 2 opens and closes clocks as a memo moves; colour changes,
- * reminders and escalation are added with ememo:tick in phase 6.
+ * the plan). Opening a clock tells whoever must now act; colour changes,
+ * reminders and escalation run in ememo:tick (MemoClockMonitor).
  */
 class MemoClockService
 {
@@ -50,6 +50,7 @@ class MemoClockService
             'tag' => MemoTag::Green,
         ]);
         $this->refreshMemo($memo);
+        app(MemoNotifier::class)->clockStarted($memo, $clock);
 
         return $clock;
     }
@@ -84,6 +85,7 @@ class MemoClockService
             'tag' => MemoTag::Green,
         ]);
         $this->refreshMemo($memo);
+        app(MemoNotifier::class)->clockStarted($memo, $clock);
 
         return $clock;
     }

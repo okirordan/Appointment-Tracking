@@ -23,8 +23,8 @@ use Inertia\Response;
 
 /**
  * e-Memo home (FR-10.1): deadline cards, Needs my action, and memos waiting
- * on other offices. With ?q= it lists matching memos the user can see; full
- * text search across bodies and attachments arrives in phase 6.
+ * on other offices. With ?q= it searches the memos the user can see: subject,
+ * reference, sender, body, open messages and attachment names (MemoSearchIndexer).
  */
 class DashboardController extends Controller
 {

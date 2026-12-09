@@ -22,7 +22,7 @@ class CoverageGapDetector
 
     /**
      * @param  list<int>|null  $supervisedBy  only offices reporting to these offices; null for all
-     * @return list<array{position_id: int, office: string, open: int, supervisor: string|null}>
+     * @return list<array{position_id: int, office: string, open: int, supervisor: string|null, supervisor_position_id: int|null}>
      */
     public function gaps(?array $supervisedBy = null): array
     {
@@ -53,6 +53,7 @@ class CoverageGapDetector
                 'office' => $labels[$position->id] ?? $position->title,
                 'open' => (int) $waiting[$position->id],
                 'supervisor' => $supervisor === null ? null : $this->offices->label($supervisor),
+                'supervisor_position_id' => $supervisor?->id,
             ];
         })->values()->all();
     }

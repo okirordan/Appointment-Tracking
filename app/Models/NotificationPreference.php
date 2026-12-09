@@ -18,13 +18,15 @@ class NotificationPreference extends Model
         'correspondence_updates' => true,
         'annotation_updates' => true,
         'office_correspondence' => true,
+        'memo_updates' => true,
+        'memo_digest' => false,
     ];
 
     protected $fillable = [
         'user_id', 'in_app_enabled', 'browser_enabled', 'email_enabled', 'new_assignments',
         'assignment_views', 'deadline_reminders', 'completion_notifications',
         'correspondence_updates', 'annotation_updates', 'office_correspondence',
-        'browser_permission_denied_at',
+        'memo_updates', 'memo_digest', 'browser_permission_denied_at',
     ];
 
     protected $casts = [
@@ -38,6 +40,8 @@ class NotificationPreference extends Model
         'correspondence_updates' => 'boolean',
         'annotation_updates' => 'boolean',
         'office_correspondence' => 'boolean',
+        'memo_updates' => 'boolean',
+        'memo_digest' => 'boolean',
         'browser_permission_denied_at' => 'datetime',
     ];
 

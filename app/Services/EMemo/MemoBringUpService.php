@@ -107,6 +107,7 @@ class MemoBringUpService
                     return 0;
                 }
                 $bringUp->forceFill(['fired_at' => now()])->save();
+                app(MemoNotifier::class)->bringUpDue($bringUp->memo, (int) $bringUp->user_id, $bringUp->id);
                 $resumed = $bringUp->pauses_clock ? $this->clocks->resumePausedBy(bringUp: $bringUp) : [];
                 $this->history->record($bringUp->memo, MemoEventType::BringUpFired, $bringUp->user, array_filter([
                     'note' => self::REASONS[$bringUp->reason] ?? null,

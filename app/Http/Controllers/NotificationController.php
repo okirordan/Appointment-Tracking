@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EMemo\Memo;
 use App\Models\MailRecord;
 use App\Models\NotificationPreference;
 use App\Models\PushSubscription;
@@ -111,6 +112,15 @@ class NotificationController extends Controller
                 : "{$label} has moved on from your office, so it can no longer be opened here.");
         }
 
+        if ($item->related_memo_id !== null) {
+            $memo = Memo::query()->find($item->related_memo_id);
+            if ($memo !== null && $user->can('view', $memo)) {
+                return redirect()->route('ememo.show', $memo);
+            }
+
+            return $this->toDashboard($request, 'That memo is no longer available to you.');
+        }
+
         $target = (string) $item->action_url;
         if ($target !== '' && str_starts_with($target, url('/'))) {
             return redirect()->to($target);
@@ -141,8 +151,9 @@ class NotificationController extends Controller
             'preferences' => $preference->only([
                 'in_app_enabled', 'browser_enabled', 'email_enabled', 'new_assignments', 'assignment_views',
                 'deadline_reminders', 'completion_notifications', 'correspondence_updates',
-                'annotation_updates', 'office_correspondence',
+                'annotation_updates', 'office_correspondence', 'memo_updates', 'memo_digest',
             ]),
+            'memoEnabled' => (bool) config('ememo.enabled'),
             'permissionDeniedBefore' => $preference->browser_permission_denied_at !== null,
             'activeDeviceCount' => $request->user()->pushSubscriptions()->whereNull('revoked_at')->count(),
             'vapidPublicKey' => (string) config('pwa.vapid.public_key'),
@@ -165,6 +176,8 @@ class NotificationController extends Controller
             'correspondence_updates' => ['required', 'boolean'],
             'annotation_updates' => ['required', 'boolean'],
             'office_correspondence' => ['required', 'boolean'],
+            'memo_updates' => ['sometimes', 'boolean'],
+            'memo_digest' => ['sometimes', 'boolean'],
         ]);
         $preference = NotificationPreference::firstOrCreate(['user_id' => $request->user()->id]);
         $before = $preference->only(array_keys($data));

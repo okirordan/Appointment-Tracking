@@ -5,11 +5,14 @@ namespace App\Http\Controllers\EMemo;
 use App\Enums\EMemo\MemoDecisionOutcome;
 use App\Http\Controllers\Controller;
 use App\Models\EMemo\Memo;
+use App\Services\AuditLogger;
 use App\Services\EMemo\EMemoSettings;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoCircularService;
+use App\Services\EMemo\MemoDailyService;
 use App\Services\EMemo\MemoDecisionService;
 use App\Services\EMemo\MemoLifecycleService;
+use App\Services\EMemo\MemoNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -19,7 +22,7 @@ use Inertia\Response;
 /** Decisions, acknowledgements, closing and reopening (E6, E11). */
 class DecisionController extends Controller
 {
-    public function __construct(private MemoActorResolver $actors) {}
+    public function __construct(private MemoActorResolver $actors, private AuditLogger $audit) {}
 
     public function decide(Request $request, Memo $memo, MemoDecisionService $decisions): RedirectResponse
     {
@@ -72,7 +75,20 @@ class DecisionController extends Controller
             ],
             'coverage' => $circulars->coverage($memo),
             'canAcknowledge' => $request->user()->can('acknowledge', $memo),
+            'canRemind' => $memo->dispatched_at !== null && $memo->status->isOpen(),
         ]);
+    }
+
+    /** "Remind pending": tell the offices that have not acknowledged. Once an hour at most. */
+    public function remind(Request $request, Memo $memo, MemoDailyService $daily, MemoNotifier $notifier): RedirectResponse
+    {
+        $this->authorize('viewCoverage', $memo);
+        abort_unless($memo->dispatched_at !== null && $memo->status->isOpen(), 422, 'This memo is closed.');
+
+        $count = $notifier->acknowledgementDue($memo, $daily->pendingOffices($memo), 'manual:'.now()->format('YmdH'));
+        $this->audit->log('ememo', 'Reminded pending offices: memo '.($memo->reference ?? "#{$memo->id}"), $request->user(), 'Memo', $memo->id, ['officers' => $count]);
+
+        return back()->with('success', $count === 0 ? 'Every office has acknowledged, or has already been reminded this hour.' : "Reminded {$count} officer".($count === 1 ? '' : 's').'.');
     }
 
     public function close(Request $request, Memo $memo, MemoLifecycleService $lifecycle): RedirectResponse

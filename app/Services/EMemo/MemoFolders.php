@@ -182,10 +182,7 @@ class MemoFolders
     {
         $term = trim((string) ($filters['q'] ?? ''));
         if ($term !== '') {
-            $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr($term, 0, 100)).'%';
-            $query->where(fn (Builder $match) => $match->where('memos.subject', 'like', $like)
-                ->orWhere('memos.reference', 'like', $like)
-                ->orWhere('memos.origin_label', 'like', $like));
+            app(MemoSearchIndexer::class)->apply($query, $term);
         }
         if (($tag = MemoTag::tryFrom((string) ($filters['tag'] ?? ''))) !== null) {
             $query->where('memos.current_tag', $tag->value);

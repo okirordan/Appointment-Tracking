@@ -17,6 +17,7 @@ class Notification extends Model
         'detail',
         'related_task_id',
         'related_mail_record_id',
+        'related_memo_id',
         'action_url',
         'event_key',
         'sensitive',

@@ -84,6 +84,10 @@ class MemoHistory
         });
 
         $memo->history_count = $entry->sequence;
+        app(MemoNotifier::class)->onEvent($memo, $event, $position?->id);
+        if (! in_array($event, MemoSearchIndexer::IGNORED_EVENTS, true)) {
+            app(MemoSearchIndexer::class)->index($memo);
+        }
 
         if ($event->isSecurityRelevant()) {
             $this->audit->log('ememo', "{$event->label()}: memo ".($memo->reference ?? "#{$memo->id}"), $auditActor, 'Memo', $memo->id, [

@@ -17,6 +17,8 @@ interface Preferences {
     correspondence_updates: boolean;
     annotation_updates: boolean;
     office_correspondence: boolean;
+    memo_updates?: boolean;
+    memo_digest?: boolean;
 }
 
 interface Props {
@@ -27,6 +29,7 @@ interface Props {
     pushConfigured: boolean;
     emailConfigured: boolean;
     userEmail: string | null;
+    memoEnabled?: boolean;
 }
 
 const categories: Array<{ key: keyof Preferences; title: string; detail: string }> = [
@@ -47,6 +50,7 @@ export default function NotificationSettings({
     pushConfigured,
     emailConfigured,
     userEmail,
+    memoEnabled = false,
 }: Props) {
     const basic = usePage().props.mailMode === 'basic';
     const SettingsShell = basic ? BasicSettingsShell : AppShell;
@@ -230,10 +234,26 @@ export default function NotificationSettings({
                                     key={category.key}
                                     title={category.title}
                                     detail={category.detail}
-                                    checked={form.data[category.key]}
+                                    checked={Boolean(form.data[category.key])}
                                     onChange={(checked) => form.setData(category.key, checked)}
                                 />
                             ))}
+                            {memoEnabled && (
+                                <>
+                                    <PreferenceToggle
+                                        title="e-Memo updates"
+                                        detail="Memos that reach you, minutes, queries, decisions, returns, due-soon and overdue alerts."
+                                        checked={form.data.memo_updates ?? true}
+                                        onChange={(checked) => form.setData('memo_updates', checked)}
+                                    />
+                                    <PreferenceToggle
+                                        title="e-Memo daily digest"
+                                        detail="One email each morning instead of an email per memo. Urgent memos and overdue alerts still arrive at once."
+                                        checked={form.data.memo_digest ?? false}
+                                        onChange={(checked) => form.setData('memo_digest', checked)}
+                                    />
+                                </>
+                            )}
                         </div>
                     </section>
 

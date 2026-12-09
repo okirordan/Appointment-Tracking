@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\EMemo\Memo;
 use App\Models\MailRecord;
 use App\Models\Notification;
 use App\Models\NotificationDelivery;
@@ -32,6 +33,9 @@ class NotificationService
         ?string $eventKey = null,
         ?string $preferenceCategory = null,
         bool $sensitive = false,
+        ?Memo $memo = null,
+        ?string $actionUrl = null,
+        bool $email = true,
     ): ?Notification {
         try {
             if (! $user->active || $user->locked || $user->trashed()) {
@@ -41,6 +45,10 @@ class NotificationService
             if ($relatedMail !== null
                 && $type !== 'task_unassigned'
                 && ! $user->can('view', $relatedMail)) {
+                return null;
+            }
+            // A memo notification reaches only someone who may open the memo (confidential included).
+            if ($memo !== null && ! $user->can('view', $memo)) {
                 return null;
             }
             $preference = NotificationPreference::firstOrCreate(['user_id' => $user->id]);
@@ -57,9 +65,13 @@ class NotificationService
                 'detail' => $detail,
                 'related_task_id' => $task?->id,
                 'related_mail_record_id' => $mail?->id,
-                'action_url' => $task !== null
-                    ? route('tasks.show', $task)
-                    : ($mail !== null ? route('mail.show', $mail) : route('home')),
+                'related_memo_id' => $memo?->id,
+                'action_url' => $actionUrl ?? match (true) {
+                    $task !== null => route('tasks.show', $task),
+                    $mail !== null => route('mail.show', $mail),
+                    $memo !== null => route('ememo.show', $memo),
+                    default => route('home'),
+                },
                 'event_key' => $eventKey,
                 'sensitive' => $sensitive,
                 'created_at' => now(),
@@ -83,7 +95,7 @@ class NotificationService
             if ($preference->browser_enabled) {
                 $this->browserPush->deliver($notification);
             }
-            if ($preference->email_enabled) {
+            if ($preference->email_enabled && $email) {
                 $this->email->deliver($notification, $user);
             }
 
@@ -98,6 +110,7 @@ class NotificationService
                     'category' => $preferenceCategory,
                     'related_task_id' => $task?->id,
                     'related_mail_record_id' => $mail?->id,
+                    'related_memo_id' => $memo?->id,
                     'in_app_enabled' => $preference->in_app_enabled,
                     'browser_enabled' => $preference->browser_enabled,
                     'email_enabled' => $preference->email_enabled,
@@ -157,6 +170,7 @@ class NotificationService
             'correspondence_updates' => $preference->correspondence_updates,
             'annotation_updates' => $preference->annotation_updates,
             'office_correspondence' => $preference->office_correspondence,
+            'memo_updates' => (bool) ($preference->memo_updates ?? true),
             default => true,
         };
     }

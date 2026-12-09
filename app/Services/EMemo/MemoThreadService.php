@@ -273,6 +273,7 @@ class MemoThreadService
             ->each(fn (MemoClock $clock) => $clock->forceFill(['completed_at' => now(), 'outcome' => 'answered'])->save());
 
         $this->history->record($memo, MemoEventType::QueryAnswered, $actor->user, ['to' => $query->author_label_snapshot], $position, $actingIn);
+        app(MemoNotifier::class)->queryAnswered($memo, $query->author_user_id, $query->author_position_id);
         if ($this->clocks->resumePausedBy(message: $query) !== []) {
             $this->history->record($memo, MemoEventType::ClockResumed, $actor->user, ['office' => $query->author_label_snapshot, 'reason' => 'Query answered']);
         }

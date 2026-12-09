@@ -19,7 +19,8 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * - Dispatched memos are visible to their parties' offices and named
  *   officers, the originating and signing offices, gateway handlers whose
  *   gateway the memo passed through (and submissions that go through that
- *   gateway's principal, FR-6.5), and Records.
+ *   gateway's principal, FR-6.5), supervisors an overdue step was escalated
+ *   to (BR-14), and Records.
  * - Confidential memos are visible only to parties (never Cc offices), the
  *   originating and signing offices, and delegates holding the confidential
  *   scope. Not the gateway, not Records, not administrators (BR-15).
@@ -93,6 +94,14 @@ class MemoVisibility
 
                     if ($confidential) {
                         return;
+                    }
+                    // BR-14: the supervisor an overdue step was escalated to can open the memo.
+                    if ($positions !== []) {
+                        $party->orWhereExists(fn (QueryBuilder $escalated) => $escalated
+                            ->selectRaw('1')
+                            ->from('memo_clocks')
+                            ->whereColumn('memo_clocks.memo_id', 'memos.id')
+                            ->whereIn('memo_clocks.escalated_to_position_id', $positions));
                     }
                     if ($actor->gatewayUnitIds !== []) {
                         $party->orWhereExists(fn (QueryBuilder $clocks) => $clocks
