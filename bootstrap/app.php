@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountAccessIsCurrent;
+use App\Http\Middleware\EnsureEMemoEnabled;
 use App\Http\Middleware\GuardDelegatedRecording;
 use App\Http\Middleware\GuardImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -49,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'password.change' => RequirePasswordChange::class,
             'interface' => SelectWorkInterface::class,
             'allowed' => RedirectUnlessAllowed::class,
+            'ememo.enabled' => EnsureEMemoEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

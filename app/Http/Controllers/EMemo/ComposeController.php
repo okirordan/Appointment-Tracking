@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Http\Controllers\EMemo;
+
+use App\Enums\EMemo\MemoAction;
+use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoPartyState;
+use App\Enums\EMemo\MemoPriority;
+use App\Enums\EMemo\MemoType;
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\EMemoController;
+use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoCategory;
+use App\Models\EMemo\MemoLetterhead;
+use App\Models\EMemo\MemoParty;
+use App\Models\EMemo\MemoTemplate;
+use App\Models\Position;
+use App\Services\EMemo\EMemoSettings;
+use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\MemoDraftService;
+use App\Services\EMemo\MemoOfficeDirectory;
+use App\Services\EMemo\MemoPresenter;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** The compose page (E1–E3): new memos and editing drafts. */
+class ComposeController extends Controller
+{
+    public function __construct(
+        private MemoActorResolver $actors,
+        private MemoDraftService $drafts,
+        private MemoOfficeDirectory $offices,
+        private EMemoSettings $settings,
+        private MemoPresenter $presenter,
+    ) {}
+
+    public function create(Request $request): Response
+    {
+        if (! config('ememo.enabled')) {
+            return app(EMemoController::class)->create();
+        }
+        $this->authorize('create', Memo::class);
+
+        return Inertia::render('ememo/compose', $this->props($request, null));
+    }
+
+    public function edit(Request $request, Memo $memo): Response
+    {
+        $this->authorize('update', $memo);
+
+        return Inertia::render('ememo/compose', $this->props($request, $memo));
+    }
+
+    /** @return array<string, mixed> */
+    private function props(Request $request, ?Memo $memo): array
+    {
+        $actor = $this->actors->for($request->user(), $request);
+        $fromIds = $this->drafts->fromOfficeIds($actor);
+        $from = Position::query()->whereIn('id', $fromIds)->where('active', true)->orderBy('hierarchy_level')->get();
+        $labels = $this->offices->labelsFor($from);
+        $held = $actor->positionIds();
+
+        return [
+            'draft' => $memo === null ? null : $this->draft($memo),
+            'detail' => $memo === null ? null : $this->presenter->detail($memo, $request->user()),
+            'options' => [
+                'types' => array_map(fn (MemoType $type) => ['value' => $type->value, 'label' => $type->label()], MemoType::cases()),
+                'priorities' => array_map(fn (MemoPriority $priority) => [
+                    'value' => $priority->value,
+                    'label' => $priority->label(),
+                    'days' => $this->settings->tatDays($priority),
+                ], MemoPriority::cases()),
+                'actions' => array_map(fn (MemoAction $action) => ['value' => $action->value, 'label' => $action->label()], MemoAction::cases()),
+                'categories' => MemoCategory::query()->where('active', true)->orderBy('sort_order')->orderBy('name')->get()
+                    ->map(fn (MemoCategory $category) => ['value' => $category->id, 'label' => $category->name, 'default_action' => $category->default_action])->all(),
+                'letterheads' => MemoLetterhead::query()->where('active', true)->orderBy('line_1')->get()
+                    ->map(fn (MemoLetterhead $letterhead) => ['value' => $letterhead->id, 'label' => trim($letterhead->line_1.' · '.$letterhead->line_2, ' ·')])->all(),
+                'templates' => MemoTemplate::query()->where('active', true)
+                    ->where(fn ($query) => $query->whereNull('owner_position_id')->orWhereIn('owner_position_id', $held))
+                    ->orderBy('name')->get()
+                    ->map(fn (MemoTemplate $template) => [
+                        'value' => $template->id,
+                        'label' => $template->name,
+                        'type' => $template->type,
+                        'category_id' => $template->category_id,
+                        'body_html' => $template->body_html,
+                    ])->all(),
+                'from' => $from->map(fn (Position $position) => [
+                    'value' => $position->id,
+                    'label' => $labels[$position->id].(in_array($position->id, $held, true) ? ' (my office)' : ' (for review and signature)'),
+                    'mine' => in_array($position->id, $held, true),
+                ])->values()->all(),
+            ],
+            'limits' => [
+                'subject' => 250,
+                'attachment_kb' => $this->settings->attachmentMaxKb(),
+                'attachment_types' => config('ememo.attachment_types'),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function draft(Memo $memo): array
+    {
+        $memo->loadMissing('parties');
+        $office = fn (MemoParty $party) => ['id' => $party->position_id, 'label' => $party->label_snapshot];
+        $ofRole = fn (MemoPartyRole $role) => $memo->parties->where('role', $role)->where('state', '!=', MemoPartyState::Skipped)
+            ->sortBy('sequence')->map($office)->values()->all();
+
+        return [
+            'uuid' => $memo->uuid,
+            'status' => $memo->status->value,
+            'lock_version' => $memo->lock_version,
+            'type' => $memo->type->value,
+            'category_id' => $memo->category_id,
+            'letterhead_id' => $memo->letterhead_id,
+            'template_id' => $memo->template_id,
+            'from_position_id' => $memo->origin_position_id,
+            'priority' => $memo->priority->value,
+            'action_required' => $memo->action_required->value,
+            'confidential' => $memo->confidential,
+            'allow_cc_comment' => $memo->allow_cc_comment,
+            'require_acknowledgement' => $memo->require_acknowledgement,
+            'subject' => $memo->subject,
+            'body_html' => $memo->body_html ?? '',
+            'to' => $ofRole(MemoPartyRole::To),
+            'thru' => $ofRole(MemoPartyRole::Thru),
+            'cc' => $ofRole(MemoPartyRole::Cc),
+            'thru_skips' => $memo->parties->where('role', MemoPartyRole::Thru)->where('state', MemoPartyState::Skipped)
+                ->map(fn (MemoParty $party) => ['position_id' => $party->position_id, 'label' => $party->label_snapshot, 'reason' => (string) $party->skip_reason])
+                ->values()->all(),
+            'saved_at' => $memo->updated_at?->timezone(config('ememo.timezone'))->format('H:i'),
+        ];
+    }
+}

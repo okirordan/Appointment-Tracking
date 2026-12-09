@@ -25,7 +25,13 @@ use App\Http\Controllers\Dashboards\DepartmentDashboardController;
 use App\Http\Controllers\Dashboards\ExecutiveDashboardController;
 use App\Http\Controllers\Dashboards\OfficerDashboardController;
 use App\Http\Controllers\Dashboards\SecretaryOfficeDashboardController;
-use App\Http\Controllers\EMemoController;
+use App\Http\Controllers\EMemo\AttachmentController as MemoAttachmentController;
+use App\Http\Controllers\EMemo\ComposeController;
+use App\Http\Controllers\EMemo\DashboardController as EMemoDashboardController;
+use App\Http\Controllers\EMemo\DraftController;
+use App\Http\Controllers\EMemo\MemoActionController;
+use App\Http\Controllers\EMemo\MemoController;
+use App\Http\Controllers\EMemo\RoutingController;
 use App\Http\Controllers\HeroImageController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LoginPhotoController;
@@ -85,10 +91,34 @@ Route::middleware('auth')->group(function () {
     Route::post('mode-preferences/choose', [MailModePreferenceController::class, 'choose'])->name('mode-preferences.choose')->block();
     Route::post('mode-preferences/switch', [MailModePreferenceController::class, 'switch'])->name('mode-preferences.switch')->block();
     Route::post('mode-preferences/tip', [MailModePreferenceController::class, 'claimTip'])->name('mode-preferences.tip')->block();
-    // eMemo: "Coming soon" placeholders linked from the Basic-mode navigation.
-    Route::get('ememo/create', [EMemoController::class, 'create'])->name('ememo.create');
-    Route::get('ememo/dashboard', [EMemoController::class, 'dashboard'])->name('ememo.dashboard');
-    Route::get('ememo/inbox', [EMemoController::class, 'inbox'])->name('ememo.inbox');
+    // e-Memo (docs/ememo/IMPLEMENTATION_PLAN.md). The three menu links keep
+    // their "Coming soon" page while the feature switch is off; every other
+    // e-Memo route answers 404 until the switch is on.
+    Route::get('ememo/create', [ComposeController::class, 'create'])->name('ememo.create');
+    Route::get('ememo/dashboard', [EMemoDashboardController::class, 'dashboard'])->name('ememo.dashboard');
+    Route::get('ememo/inbox', [EMemoDashboardController::class, 'inbox'])->name('ememo.inbox');
+    Route::prefix('ememo')->name('ememo.')->middleware('ememo.enabled')->group(function () {
+        Route::get('offices/search', [RoutingController::class, 'offices'])->name('offices.search');
+        Route::get('routing/suggest', [RoutingController::class, 'suggest'])->name('routing.suggest');
+        Route::post('drafts', [DraftController::class, 'store'])->name('drafts.store');
+        Route::get('drafts/{memo}/edit', [ComposeController::class, 'edit'])->name('drafts.edit');
+        Route::put('drafts/{memo}', [DraftController::class, 'update'])->name('drafts.update');
+        Route::delete('drafts/{memo}', [DraftController::class, 'destroy'])->name('drafts.destroy');
+        Route::post('drafts/{memo}/review', [DraftController::class, 'review'])->name('drafts.review');
+        Route::post('drafts/{memo}/return', [DraftController::class, 'returnToDrafter'])->name('drafts.return');
+        Route::post('drafts/{memo}/attachments', [MemoAttachmentController::class, 'store'])->name('drafts.attachments.store');
+        Route::delete('drafts/{memo}/attachments/{attachment}', [MemoAttachmentController::class, 'destroy'])->name('drafts.attachments.destroy');
+        Route::post('memos/{memo}/dispatch', [MemoActionController::class, 'dispatch'])->middleware('throttle:10,1')->name('dispatch');
+        Route::get('memos/{memo}', [MemoController::class, 'show'])->name('show');
+        Route::get('memos/{memo}/print', [MemoController::class, 'print'])->name('print');
+        Route::get('memos/{memo}/signature', [MemoController::class, 'signature'])->name('signature');
+        Route::post('memos/{memo}/endorse', [MemoActionController::class, 'endorse'])->name('actions.endorse');
+        Route::post('memos/{memo}/return', [MemoActionController::class, 'returnForCorrection'])->name('actions.return');
+        Route::post('memos/{memo}/forward', [MemoActionController::class, 'forward'])->name('actions.forward');
+        Route::post('memos/{memo}/recall', [MemoActionController::class, 'recall'])->name('actions.recall');
+        Route::post('memos/{memo}/copy', [MemoActionController::class, 'copy'])->name('actions.copy');
+        Route::get('memos/{memo}/attachments/{attachment}', [MemoAttachmentController::class, 'download'])->name('attachments.download');
+    });
     Route::get('annotation-titles', [AnnotationTitleController::class, 'index'])->name('annotation-titles.index');
     Route::post('annotation-titles', [AnnotationTitleController::class, 'store'])->name('annotation-titles.store');
 
