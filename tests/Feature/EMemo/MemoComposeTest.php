@@ -44,8 +44,17 @@ class MemoComposeTest extends TestCase
                 // From shows who is writing and their post; each signing office shows its holder.
                 ->where('author.name', $this->itoUser->full_name)
                 ->where('author.position', 'IT Officer')
+                // The nearest senior office comes first: it receives the draft and signs it.
+                ->where('options.from.0.value', $this->pito->id)
                 ->where('options.from', fn ($from) => collect($from)->firstWhere('value', $this->acIct->id)['holder'] === $this->ac->full_name)
                 ->where('limits.subject', 250));
+    }
+
+    public function test_a_memo_addressed_to_the_nearest_senior_office_is_signed_further_up(): void
+    {
+        $memo = $this->draftAs($this->itoUser, $this->acIct, [$this->pito]);
+        $this->assertSame($this->acIct->id, $memo->origin_position_id);
+        $this->assertSame([$this->pito->id], $memo->parties()->where('role', 'to')->pluck('position_id')->all());
     }
 
     public function test_someone_with_no_office_drafts_for_the_head_of_their_unit(): void

@@ -106,8 +106,17 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
     const thru = useMemo(() => mergeThru(suggestion.thru, manualThru, skips), [suggestion.thru, manualThru, skips]);
     const fromOption = options.from.find((office) => office.value === form.from_position_id) ?? null;
     const fromLabel = fromOption?.label ?? null;
-    const signatoryLabel = (office: (typeof options.from)[number]) =>
-        office.mine ? `${office.holder ?? author.name} · ${office.label} (you)` : office.holder ? `${office.holder} · ${office.label}` : office.label;
+    // The writer never picks a signatory: their own office signs when it can, otherwise the
+    // nearest senior office on their line receives the draft and signs it there. That office
+    // is never one the memo is addressed to.
+    useEffect(() => {
+        const addressed = new Set(form.to.map((office) => office.id));
+        const current = options.from.find((office) => office.value === form.from_position_id);
+        if (current && (current.mine || !addressed.has(current.value))) return;
+        const next = options.from.find((office) => office.mine) ?? options.from.find((office) => !addressed.has(office.value)) ?? options.from[0];
+        if (next && next.value !== form.from_position_id) set('from_position_id', next.value);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [form.to, form.from_position_id]);
     const counter = subjectCounter(form.subject, limits.subject);
     const note = typeNote(form.type);
     const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -373,39 +382,8 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                                     <strong>{author.name}</strong>
                                     {author.position && <span> · {author.position}</span>}
                                 </p>
-                                {options.from.length === 1 && (
-                                    <span className="em-hint">
-                                        {canSign ? 'You sign this memo yourself.' : `${signatoryLabel(options.from[0])} reviews and signs it.`}
-                                    </span>
-                                )}
-                                {options.from.length === 1 && allErrors.from_position_id && (
-                                    <span className="em-error">{allErrors.from_position_id}</span>
-                                )}
+                                {allErrors.from_position_id && <span className="em-error">{allErrors.from_position_id}</span>}
                             </div>
-                            {options.from.length > 1 && (
-                                <div className="em-field em-span-12">
-                                    <label htmlFor="em-from">
-                                        Signed by <span className="em-req">*</span>
-                                    </label>
-                                    <select
-                                        id="em-from"
-                                        value={form.from_position_id ?? ''}
-                                        onChange={(event) => set('from_position_id', event.target.value ? Number(event.target.value) : null)}
-                                        aria-invalid={allErrors.from_position_id ? true : undefined}
-                                        aria-describedby="em-from-hint"
-                                    >
-                                        {options.from.map((office) => (
-                                            <option key={office.value} value={office.value}>
-                                                {signatoryLabel(office)}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <span className="em-hint" id="em-from-hint">
-                                        {canSign ? 'You sign this memo yourself.' : 'They review your draft, then sign and send it.'}
-                                    </span>
-                                    {allErrors.from_position_id && <span className="em-error">{allErrors.from_position_id}</span>}
-                                </div>
-                            )}
                         </div>
                     </fieldset>
 
@@ -423,7 +401,7 @@ export default function Compose({ draft, detail, options, limits, author }: Prop
                             placeholder="Type an office title, e.g. C/HRM"
                             searchUrl={route('ememo.offices.search')}
                             exclude={[
-                                ...(form.from_position_id ? [form.from_position_id] : []),
+                                ...(canSign && form.from_position_id ? [form.from_position_id] : []),
                                 ...thru.map((stop) => stop.id),
                                 ...form.cc.map((office) => office.id),
                             ]}

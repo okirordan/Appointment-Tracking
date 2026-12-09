@@ -60,7 +60,8 @@ class ComposeController extends Controller
     {
         $actor = $this->actors->for($request->user(), $request);
         $fromIds = $this->drafts->fromOfficeIds($actor);
-        $from = Position::query()->whereIn('id', $fromIds)->where('active', true)->orderBy('hierarchy_level')->get();
+        // Nearest office first: the writer's own, then the first senior office up their line.
+        $from = Position::query()->whereIn('id', $fromIds)->where('active', true)->orderByDesc('hierarchy_level')->get();
         $labels = $this->offices->labelsFor($from);
         $held = $actor->positionIds();
         $holders = UserPosition::query()->current()->whereIn('position_id', $fromIds)

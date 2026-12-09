@@ -50,16 +50,17 @@ describe('Compose (simplified form)', () => {
             expect(screen.queryByLabelText(gone)).toBeNull();
         }
         expect(screen.getByLabelText(/Memo type/)).toBeTruthy();
-        // From is the person writing and their post; the signing office is a separate choice.
+        // From is the person writing and their post. Nobody picks a signatory here: the senior
+        // officer signs when the draft reaches them.
         expect(screen.getByLabelText('From').textContent).toBe('Daniel Okello · IT Officer');
-        const signedBy = screen.getByLabelText(/Signed by/) as HTMLSelectElement;
-        expect([...signedBy.options].map((option) => option.text)).toEqual(['Grace Achieng · C/LEIT', 'AC/ICT']);
+        expect(screen.queryByLabelText(/Signed by/)).toBeNull();
+        expect(screen.queryByText(/signs it/)).toBeNull();
         // No preview side panel: the form has the full width.
         expect(screen.queryByText('Route preview')).toBeNull();
         expect(screen.getByLabelText('Due date')).toBeTruthy();
 
-        // An office the person does not hold is signed by its holder after review.
-        expect(screen.getByText('They review your draft, then sign and send it.')).toBeTruthy();
+        // The writer's own office cannot sign, so the draft goes for review.
+
         expect(screen.getByRole('button', { name: 'Send for review' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Sign & send/ })).toBeNull();
 
