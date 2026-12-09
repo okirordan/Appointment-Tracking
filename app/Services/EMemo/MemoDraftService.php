@@ -17,6 +17,8 @@ use App\Models\EMemo\MemoCategory;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\EMemo\MemoParty;
 use App\Models\Position;
+use App\Models\SecretaryOfficeAttachment;
+use App\Models\UserPosition;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -46,7 +48,8 @@ class MemoDraftService
     /**
      * Offices the actor may send a memo from: offices they hold, and the
      * offices above them on the reporting line (an officer drafting for the
-     * Commissioner, who then reviews and signs).
+     * Commissioner, who then reviews and signs), and for a PA the offices of
+     * the officer they are attached to.
      *
      * @return list<int>
      */
@@ -58,6 +61,20 @@ class MemoDraftService
             $current = $position;
             for ($depth = 0; $depth < 3 && ($current = $this->line->supervisorOf($current)) !== null; $depth++) {
                 $ids[] = $current->id;
+            }
+        }
+
+        // A PA or secretary attached to an office drafts for the officer they
+        // support, who reviews and signs (FR-1.4). Not in a delegate session:
+        // there the delegate already drafts as the principal.
+        if (! $actor->isDelegateSession()) {
+            $supervisors = SecretaryOfficeAttachment::query()->current()
+                ->where('secretary_user_id', $actor->realUser()->id)
+                ->pluck('supervisor_user_id');
+            if ($supervisors->isNotEmpty()) {
+                $ids = [...$ids, ...UserPosition::query()->current()->whereIn('user_id', $supervisors)
+                    ->whereHas('position', fn ($position) => $position->where('active', true))
+                    ->pluck('position_id')->map(fn ($id) => (int) $id)->all()];
             }
         }
 

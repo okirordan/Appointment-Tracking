@@ -13,6 +13,7 @@ use App\Services\EMemo\MemoActor;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoCircularService;
 use App\Services\EMemo\MemoDecisionService;
+use App\Services\EMemo\MemoDraftService;
 use App\Services\EMemo\MemoGatewayService;
 use App\Services\EMemo\MemoLifecycleService;
 use App\Services\EMemo\MemoMinuteService;
@@ -39,6 +40,7 @@ class MemoPolicy
         private MemoGatewayService $gateway,
         private MemoCircularService $circulars,
         private MemoLifecycleService $lifecycle,
+        private MemoDraftService $drafts,
     ) {}
 
     /** The whole module is unavailable while the feature switch is off. */
@@ -57,12 +59,12 @@ class MemoPolicy
         return $this->visibility->allows($memo, $this->actor($user));
     }
 
-    /** Drafting needs a current office and, for delegates, the draft scope. */
+    /** Drafting needs an office to send from (held, up the line, or a PA's officer) and, for delegates, the draft scope. */
     public function create(User $user): bool
     {
         $actor = $this->actor($user);
 
-        return $actor->canView() && $actor->positionIds() !== [] && $actor->hasScope('draft');
+        return $actor->canView() && $actor->hasScope('draft') && $this->drafts->fromOfficeIds($actor) !== [];
     }
 
     /**
