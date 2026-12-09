@@ -75,7 +75,7 @@ export default function Compose({ draft, detail, options, limits }: Props) {
         template_id: draft?.template_id ?? null,
         from_position_id: draft?.from_position_id ?? options.from.find((office) => office.mine)?.value ?? options.from[0]?.value ?? null,
         priority: draft?.priority ?? 'normal',
-        action_required: draft?.action_required ?? 'for_information',
+        action_required: draft?.action_required ?? 'for_action',
         confidential: draft?.confidential ?? false,
         allow_cc_comment: draft?.allow_cc_comment ?? false,
         require_acknowledgement: draft?.require_acknowledgement ?? true,
@@ -149,7 +149,28 @@ export default function Compose({ draft, detail, options, limits }: Props) {
         return () => controller.abort();
     }, [form.from_position_id, form.to, form.category_id, form.type, form.priority, form.confidential]);
 
+    // Saves run one at a time: an autosave still in flight when the person
+    // presses Save or Sign would otherwise race it and fail on the version check.
+    const inFlight = useRef<Promise<Saved | null> | null>(null);
+    const autosaveTimer = useRef<number | null>(null);
     const save = useCallback(
+        (mode: 'auto' | 'manual'): Promise<Saved | null> => {
+            if (mode === 'manual' && autosaveTimer.current !== null) {
+                window.clearTimeout(autosaveTimer.current);
+                autosaveTimer.current = null;
+            }
+            const previous = inFlight.current;
+            const run = (async () => {
+                if (previous) await previous.catch(() => null);
+                return saveNow(mode);
+            })();
+            inFlight.current = run;
+            return run;
+        },
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [payload],
+    );
+    const saveNow = useCallback(
         async (mode: 'auto' | 'manual'): Promise<Saved | null> => {
             const current = savedRef.current;
             setSaving(true);
@@ -209,7 +230,11 @@ export default function Compose({ draft, detail, options, limits }: Props) {
             return;
         }
         if (!meaningful) return;
-        const timer = window.setTimeout(() => void save('auto'), 3000);
+        const timer = window.setTimeout(() => {
+            autosaveTimer.current = null;
+            void save('auto');
+        }, 3000);
+        autosaveTimer.current = timer;
         return () => window.clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [serialized]);
@@ -292,27 +317,6 @@ export default function Compose({ draft, detail, options, limits }: Props) {
         );
     };
 
-    const onTemplate = async (value: string) => {
-        const template = options.templates.find((item) => String(item.value) === value) ?? null;
-        set('template_id', template?.value ?? null);
-        if (!template) return;
-        if (
-            form.body_html !== '' &&
-            !(await confirm({
-                title: 'Replace the body?',
-                message: `Use the “${template.label}” template in place of the current text?`,
-                confirmLabel: 'Use template',
-            }))
-        )
-            return;
-        setForm((current) => ({
-            ...current,
-            body_html: template.body_html,
-            category_id: template.category_id ?? current.category_id,
-            template_id: template.value,
-        }));
-    };
-
     const removeThru = (id: number) => {
         const stop = thru.find((item) => item.id === id);
         if (!stop || stop.required) return;
@@ -354,6 +358,7 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                         <div className="em-grid">
                             <SelectField
                                 id="em-type"
+                                span={6}
                                 label="Memo type"
                                 required
                                 value={form.type}
@@ -361,37 +366,28 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                 options={options.types}
                                 error={allErrors.type}
                             />
-                            <SelectField
-                                id="em-category"
-                                label="Category"
-                                value={form.category_id ?? ''}
-                                onChange={(value) => {
-                                    const category = options.categories.find((item) => String(item.value) === value);
-                                    setForm((current) => ({
-                                        ...current,
-                                        category_id: category?.value ?? null,
-                                        action_required: category?.default_action ?? current.action_required,
-                                    }));
-                                }}
-                                options={options.categories}
-                                empty="No category"
-                            />
-                            <SelectField
-                                id="em-letterhead"
-                                label="Letterhead"
-                                value={form.letterhead_id ?? ''}
-                                onChange={(value) => set('letterhead_id', value ? Number(value) : null)}
-                                options={options.letterheads}
-                                empty="Ministry letterhead"
-                            />
-                            <SelectField
-                                id="em-template"
-                                label="Template"
-                                value={form.template_id ?? ''}
-                                onChange={(value) => void onTemplate(value)}
-                                options={options.templates}
-                                empty="No template"
-                            />
+                            <div className="em-field em-span-6">
+                                <label htmlFor="em-from">
+                                    From <span className="em-req">*</span>
+                                </label>
+                                <select
+                                    id="em-from"
+                                    value={form.from_position_id ?? ''}
+                                    onChange={(event) => set('from_position_id', event.target.value ? Number(event.target.value) : null)}
+                                    aria-invalid={allErrors.from_position_id ? true : undefined}
+                                    aria-describedby="em-from-hint"
+                                >
+                                    {options.from.map((office) => (
+                                        <option key={office.value} value={office.value}>
+                                            {office.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                <span className="em-hint" id="em-from-hint">
+                                    {canSign ? 'You sign this memo yourself.' : 'The holder of this office reviews and signs it.'}
+                                </span>
+                                {allErrors.from_position_id && <span className="em-error">{allErrors.from_position_id}</span>}
+                            </div>
                         </div>
                     </fieldset>
 
@@ -460,43 +456,28 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                 ))}
                             </ul>
                         )}
-                        <div className="em-grid">
-                            <div className="em-span-8">
-                                <OfficePicker
-                                    id="em-cc"
-                                    label="Cc"
-                                    offices={form.cc}
-                                    placeholder={form.confidential ? 'Not available for confidential memos' : 'Add a copied office'}
-                                    disabled={form.confidential}
-                                    searchUrl={route('ememo.offices.search')}
-                                    exclude={[
-                                        ...(form.from_position_id ? [form.from_position_id] : []),
-                                        ...form.to.map((office) => office.id),
-                                        ...thru.map((stop) => stop.id),
-                                    ]}
-                                    onAdd={(office) => set('cc', [...form.cc, office])}
-                                    onRemove={(id) =>
-                                        set(
-                                            'cc',
-                                            form.cc.filter((office) => office.id !== id),
-                                        )
-                                    }
-                                    hint={form.confidential ? 'Confidential memos cannot be copied to other offices.' : undefined}
-                                    error={allErrors.cc}
-                                />
-                            </div>
-                            <div className="em-span-4">
-                                <SelectField
-                                    id="em-from"
-                                    label="From"
-                                    required
-                                    value={form.from_position_id ?? ''}
-                                    onChange={(value) => set('from_position_id', value ? Number(value) : null)}
-                                    options={options.from}
-                                    error={allErrors.from_position_id}
-                                />
-                            </div>
-                        </div>
+                        <OfficePicker
+                            id="em-cc"
+                            label="Cc"
+                            offices={form.cc}
+                            placeholder={form.confidential ? 'Not available for confidential memos' : 'Add a copied office'}
+                            disabled={form.confidential}
+                            searchUrl={route('ememo.offices.search')}
+                            exclude={[
+                                ...(form.from_position_id ? [form.from_position_id] : []),
+                                ...form.to.map((office) => office.id),
+                                ...thru.map((stop) => stop.id),
+                            ]}
+                            onAdd={(office) => set('cc', [...form.cc, office])}
+                            onRemove={(id) =>
+                                set(
+                                    'cc',
+                                    form.cc.filter((office) => office.id !== id),
+                                )
+                            }
+                            hint={form.confidential ? 'Confidential memos cannot be copied to other offices.' : undefined}
+                            error={allErrors.cc}
+                        />
                     </fieldset>
 
                     <fieldset>
@@ -601,24 +582,7 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                     <fieldset>
                         <legend>Handling</legend>
                         <div className="em-grid">
-                            <SelectField
-                                id="em-priority"
-                                label="Priority"
-                                value={form.priority}
-                                onChange={(value) => set('priority', value)}
-                                options={options.priorities.map((priority) => ({
-                                    value: priority.value,
-                                    label: `${priority.label} (${priority.days} working day${priority.days === 1 ? '' : 's'})`,
-                                }))}
-                            />
-                            <SelectField
-                                id="em-action"
-                                label="Action required"
-                                value={form.action_required}
-                                onChange={(value) => set('action_required', value)}
-                                options={options.actions}
-                            />
-                            <div className="em-field em-span-3">
+                            <div className="em-field em-span-6">
                                 <label htmlFor="em-due">Due date</label>
                                 <input
                                     id="em-due"
@@ -633,25 +597,10 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                     {form.requested_due_on
                                         ? 'The addressee’s clock runs to the close of business that day.'
                                         : suggestion.due
-                                          ? `From the priority: ${suggestion.due}, if sent today.`
-                                          : 'Leave empty to use the priority’s turnaround.'}
+                                          ? `Standard turnaround: ${suggestion.due}, if sent today.`
+                                          : 'Leave empty to use the standard turnaround.'}
                                 </span>
                                 {allErrors.requested_due_on && <span className="em-error">{allErrors.requested_due_on}</span>}
-                            </div>
-                            <div className="em-field em-span-3">
-                                <label htmlFor="em-subject-file">Subject file (optional now)</label>
-                                <select
-                                    id="em-subject-file"
-                                    value={form.subject_file_id ?? ''}
-                                    onChange={(event) => set('subject_file_id', event.target.value ? Number(event.target.value) : null)}
-                                >
-                                    <option value="">— Records will link —</option>
-                                    {options.subject_files.map((file) => (
-                                        <option key={file.value} value={file.value}>
-                                            {file.label}
-                                        </option>
-                                    ))}
-                                </select>
                             </div>
                         </div>
                         <div className="em-toggles">
@@ -793,6 +742,7 @@ function SelectField({
     required,
     empty,
     error,
+    span = 3,
 }: {
     id: string;
     label: string;
@@ -802,9 +752,10 @@ function SelectField({
     required?: boolean;
     empty?: string;
     error?: string;
+    span?: 3 | 6;
 }) {
     return (
-        <div className="em-field em-span-3">
+        <div className={cn('em-field', span === 6 ? 'em-span-6' : 'em-span-3')}>
             <label htmlFor={id}>
                 {label} {required && <span className="em-req">*</span>}
             </label>

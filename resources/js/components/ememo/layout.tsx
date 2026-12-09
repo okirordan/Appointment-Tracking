@@ -96,7 +96,7 @@ function FolderRail({ rail, current }: { rail: Rail; current?: string }) {
     };
     const primary = rail.folders.filter((item) => item.primary).sort((a, b) => order(a) - order(b));
     const more = rail.folders.filter((item) => !item.primary);
-    const [showMore, setShowMore] = useState(more.some((folder) => folder.key === current));
+    const [showMore, setShowMore] = useState(true);
 
     const item = (folder: RailFolder) => {
         const Icon = FOLDER_ICONS[folder.key] ?? FolderOpen;

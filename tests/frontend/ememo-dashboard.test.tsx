@@ -63,10 +63,11 @@ describe('e-Memo dashboard (prototype layout)', () => {
             within(rail)
                 .getAllByRole('link')
                 .map((link) => link.textContent?.replace(/\d.*$/, '').trim()),
-        ).toEqual(['New memo', 'Home', 'Inbox', 'Sent', 'Drafts']);
+        ).toEqual(['New memo', 'Home', 'Inbox', 'Sent', 'Drafts', 'Copied to me']);
         expect(within(rail).getByText('3').closest('span')?.className).toBe('em-rail-count em-rail-count-bad');
         expect(within(rail).getByText('1').closest('span')?.className).toBe('em-rail-count');
-        expect(within(rail).getByRole('button', { name: 'More folders' })).toBeTruthy();
+        // The other folders are open by default; the toggle folds them away.
+        expect(within(rail).getByRole('button', { name: 'Fewer folders' }).getAttribute('aria-expanded')).toBe('true');
 
         expect(screen.getByRole('heading', { name: 'Good morning, Commissioner LEIT' })).toBeTruthy();
         expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/ememo.folders.show');

@@ -1619,3 +1619,36 @@
     height: 11px;
     vertical-align: -1px;
 }
+
+/* Compose spacing: sections separated, fields not crowded */
+.ememo .em-form fieldset {
+    margin: 0;
+    padding: 20px 0;
+    border-bottom: 1px solid var(--border);
+}
+.ememo .em-form fieldset:first-of-type {
+    padding-top: 4px;
+}
+.ememo .em-form legend {
+    float: left;
+    width: 100%;
+    margin-bottom: 14px;
+}
+.ememo .em-form legend + * {
+    clear: both;
+}
+.ememo .em-form .em-grid {
+    gap: 16px 20px;
+}
+.ememo .em-form fieldset > .em-field + .em-field,
+.ememo .em-form fieldset > .em-grid + .em-field,
+.ememo .em-form fieldset > .em-field + .em-grid {
+    margin-top: 14px;
+}
+.ememo .em-form .em-toggles {
+    gap: 28px;
+    margin: 16px 0 4px;
+}
+.ememo .em-form .em-form-actions {
+    padding-top: 18px;
+}
