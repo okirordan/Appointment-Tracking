@@ -16,6 +16,8 @@ use App\Models\EMemo\MemoParty;
 use App\Models\EMemo\MemoTemplate;
 use App\Models\Position;
 use App\Models\SubjectFile;
+use App\Models\User;
+use App\Models\UserPosition;
 use App\Services\EMemo\EMemoSettings;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoDraftService;
@@ -61,8 +63,13 @@ class ComposeController extends Controller
         $from = Position::query()->whereIn('id', $fromIds)->where('active', true)->orderBy('hierarchy_level')->get();
         $labels = $this->offices->labelsFor($from);
         $held = $actor->positionIds();
+        $holders = UserPosition::query()->current()->whereIn('position_id', $fromIds)
+            ->whereHas('user', fn ($user) => $user->where('active', true))
+            ->with('user')->orderBy('is_acting')->get()
+            ->groupBy('position_id')->map(fn ($rows) => $rows->first()->user?->full_name);
 
         return [
+            'author' => $this->author($request->user()),
             'draft' => $memo === null ? null : $this->draft($memo),
             'detail' => $memo === null ? null : $this->presenter->detail($memo, $request->user()),
             'options' => [
@@ -91,7 +98,8 @@ class ComposeController extends Controller
                     ->map(fn (SubjectFile $file) => ['value' => $file->id, 'label' => "{$file->code} · {$file->title}"])->all(),
                 'from' => $from->map(fn (Position $position) => [
                     'value' => $position->id,
-                    'label' => $labels[$position->id].(in_array($position->id, $held, true) ? ' (my office)' : ' (for review and signature)'),
+                    'label' => $labels[$position->id],
+                    'holder' => in_array($position->id, $held, true) ? $actor->user->full_name : ($holders[$position->id] ?? null),
                     'mine' => in_array($position->id, $held, true),
                 ])->values()->all(),
             ],
@@ -100,6 +108,22 @@ class ComposeController extends Controller
                 'attachment_kb' => $this->settings->attachmentMaxKb(),
                 'attachment_types' => config('ememo.attachment_types'),
             ],
+        ];
+    }
+
+    /**
+     * The person writing the memo and the post they occupy, for the From line.
+     *
+     * @return array{name: string, position: ?string}
+     */
+    private function author(User $user): array
+    {
+        $post = UserPosition::query()->current()->where('user_id', $user->id)
+            ->with('position')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position;
+
+        return [
+            'name' => $user->full_name,
+            'position' => $post?->title,
         ];
     }
 

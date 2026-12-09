@@ -3,10 +3,10 @@ import EMemoLayout from '@/components/ememo/layout';
 import OfficePicker from '@/components/ememo/office-picker';
 import RichTextEditor from '@/components/ememo/rich-text-editor';
 import SignDialog from '@/components/ememo/sign-dialog';
-import { ArrowDown, Paperclip, Save, Send, Trash2, UploadCloud } from '@/components/icons';
+import { Paperclip, Save, Send, Trash2, UploadCloud } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
 import { csrfHeaders } from '@/lib/csrf';
-import { mergeThru, missingSkipReasons, pruneSkips, routePreview, subjectCounter, typeNote } from '@/lib/ememo';
+import { mergeThru, missingSkipReasons, pruneSkips, subjectCounter, typeNote } from '@/lib/ememo';
 import { pushToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type { DraftData, MemoDetail, Office, Option, ThruSkip, ThruStop } from '@/types/ememo';
@@ -23,10 +23,11 @@ interface Props {
         categories: (Option<number> & { default_action: string | null })[];
         letterheads: Option<number>[];
         templates: (Option<number> & { type: string | null; category_id: number | null; body_html: string })[];
-        from: (Option<number> & { mine: boolean })[];
+        from: (Option<number> & { mine: boolean; holder: string | null })[];
         subject_files: Option<number>[];
     };
     limits: { subject: number; attachment_kb: number; attachment_types: string[] };
+    author: { name: string; position: string | null };
 }
 
 interface FormState {
@@ -56,16 +57,13 @@ interface Saved {
 
 type Errors = Record<string, string>;
 
-/** The prototype's words on the route preview pills. */
-const ROUTE_ROLE: Record<string, string> = { Signs: 'sign', Thru: 'Thru', Gateway: 'gateway', Decides: 'decision', Receives: 'receives' };
-
 /** Today in the browser's calendar, for the due-date picker's minimum. */
 function todayIso(): string {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-export default function Compose({ draft, detail, options, limits }: Props) {
+export default function Compose({ draft, detail, options, limits, author }: Props) {
     const confirm = useConfirm();
     const pageErrors = usePage().props.errors as Errors;
     const [form, setForm] = useState<FormState>(() => ({
@@ -107,7 +105,9 @@ export default function Compose({ draft, detail, options, limits }: Props) {
     const allErrors: Errors = { ...pageErrors, ...errors };
     const thru = useMemo(() => mergeThru(suggestion.thru, manualThru, skips), [suggestion.thru, manualThru, skips]);
     const fromOption = options.from.find((office) => office.value === form.from_position_id) ?? null;
-    const fromLabel = fromOption ? fromOption.label.replace(/ \((my office|for review and signature)\)$/, '') : null;
+    const fromLabel = fromOption?.label ?? null;
+    const signatoryLabel = (office: (typeof options.from)[number]) =>
+        office.mine ? `${office.holder ?? author.name} · ${office.label} (you)` : office.holder ? `${office.holder} · ${office.label}` : office.label;
     const counter = subjectCounter(form.subject, limits.subject);
     const note = typeNote(form.type);
     const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
@@ -326,7 +326,6 @@ export default function Compose({ draft, detail, options, limits }: Props) {
 
     const canSign = fromOption?.mine ?? false;
     const attachments = detail?.attachments ?? [];
-    const preview = routePreview({ from: fromLabel, thru, gateway: suggestion.gateway, to: form.to, action: form.action_required });
 
     return (
         <EMemoLayout title={draft ? 'Edit draft' : 'New memo'} active="ememo-create">
@@ -367,27 +366,46 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                                 error={allErrors.type}
                             />
                             <div className="em-field em-span-6">
-                                <label htmlFor="em-from">
-                                    From <span className="em-req">*</span>
-                                </label>
-                                <select
-                                    id="em-from"
-                                    value={form.from_position_id ?? ''}
-                                    onChange={(event) => set('from_position_id', event.target.value ? Number(event.target.value) : null)}
-                                    aria-invalid={allErrors.from_position_id ? true : undefined}
-                                    aria-describedby="em-from-hint"
-                                >
-                                    {options.from.map((office) => (
-                                        <option key={office.value} value={office.value}>
-                                            {office.label}
-                                        </option>
-                                    ))}
-                                </select>
-                                <span className="em-hint" id="em-from-hint">
-                                    {canSign ? 'You sign this memo yourself.' : 'The holder of this office reviews and signs it.'}
+                                <span className="em-label" id="em-author-label">
+                                    From
                                 </span>
-                                {allErrors.from_position_id && <span className="em-error">{allErrors.from_position_id}</span>}
+                                <p className="em-static" aria-labelledby="em-author-label">
+                                    <strong>{author.name}</strong>
+                                    {author.position && <span> · {author.position}</span>}
+                                </p>
+                                {options.from.length === 1 && (
+                                    <span className="em-hint">
+                                        {canSign ? 'You sign this memo yourself.' : `${signatoryLabel(options.from[0])} reviews and signs it.`}
+                                    </span>
+                                )}
+                                {options.from.length === 1 && allErrors.from_position_id && (
+                                    <span className="em-error">{allErrors.from_position_id}</span>
+                                )}
                             </div>
+                            {options.from.length > 1 && (
+                                <div className="em-field em-span-12">
+                                    <label htmlFor="em-from">
+                                        Signed by <span className="em-req">*</span>
+                                    </label>
+                                    <select
+                                        id="em-from"
+                                        value={form.from_position_id ?? ''}
+                                        onChange={(event) => set('from_position_id', event.target.value ? Number(event.target.value) : null)}
+                                        aria-invalid={allErrors.from_position_id ? true : undefined}
+                                        aria-describedby="em-from-hint"
+                                    >
+                                        {options.from.map((office) => (
+                                            <option key={office.value} value={office.value}>
+                                                {signatoryLabel(office)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <span className="em-hint" id="em-from-hint">
+                                        {canSign ? 'You sign this memo yourself.' : 'They review your draft, then sign and send it.'}
+                                    </span>
+                                    {allErrors.from_position_id && <span className="em-error">{allErrors.from_position_id}</span>}
+                                </div>
+                            )}
                         </div>
                     </fieldset>
 
@@ -668,42 +686,6 @@ export default function Compose({ draft, detail, options, limits }: Props) {
                         </div>
                     </div>
                 </form>
-
-                <aside className="em-side">
-                    <section className="em-card" aria-labelledby="em-route-heading">
-                        <h2 id="em-route-heading">Route preview</h2>
-                        <ol className="em-route-pills">
-                            {preview.map((step, index) => (
-                                <li key={`${step.role}-${index}`} className={cn('em-route-pill', index === 0 && 'em-route-pill-now')}>
-                                    {index > 0 && <ArrowDown className="em-route-arrow" aria-hidden="true" />}
-                                    <span>
-                                        {step.label} · {ROUTE_ROLE[step.role] ?? step.role}
-                                    </span>
-                                </li>
-                            ))}
-                        </ol>
-                    </section>
-                    <section className="em-card">
-                        <details>
-                            <summary>What happens when I send?</summary>
-                            <ul className="em-plain-list">
-                                {canSign ? (
-                                    <>
-                                        <li>You confirm with your password or authenticator code.</li>
-                                        <li>The reference number and date are stamped.</li>
-                                        <li>Your signature is applied and the text locks.</li>
-                                        <li>The first office on the route is notified and its clock starts.</li>
-                                    </>
-                                ) : (
-                                    <>
-                                        <li>{fromLabel ?? 'The signatory office'} receives the draft to review.</li>
-                                        <li>They can edit it, sign and send it, or return it to you with a note.</li>
-                                    </>
-                                )}
-                            </ul>
-                        </details>
-                    </section>
-                </aside>
             </div>
 
             {skipping && (

@@ -41,6 +41,10 @@ class MemoComposeTest extends TestCase
                 ->where('options.from', fn ($from) => collect($from)->pluck('mine', 'value')->sortKeys()->all() === collect([
                     $this->pito->id => false, $this->acIct->id => false, $this->cLeit->id => false,
                 ])->sortKeys()->all())
+                // From shows who is writing and their post; each signing office shows its holder.
+                ->where('author.name', $this->itoUser->full_name)
+                ->where('author.position', 'IT Officer')
+                ->where('options.from', fn ($from) => collect($from)->firstWhere('value', $this->acIct->id)['holder'] === $this->ac->full_name)
                 ->where('limits.subject', 250));
     }
 
@@ -52,7 +56,8 @@ class MemoComposeTest extends TestCase
         $this->actingAs($officer)->get(route('ememo.create'))
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('options.from.0.value', $this->cLeit->id)
-                ->where('options.from.0.mine', false));
+                ->where('options.from.0.mine', false)
+                ->where('author.position', null));
 
         // They cannot sign it; the head reviews and signs.
         $memo = $this->draftAs($officer, $this->cLeit, [$this->cHrm]);

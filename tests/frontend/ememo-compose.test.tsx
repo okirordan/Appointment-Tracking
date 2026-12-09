@@ -32,10 +32,14 @@ const props = {
         categories: [],
         letterheads: [],
         templates: [],
-        from: [{ value: 4, label: 'Commissioner – LEIT', mine: false }],
+        from: [
+            { value: 4, label: 'C/LEIT', mine: false, holder: 'Grace Achieng' },
+            { value: 5, label: 'AC/ICT', mine: false, holder: null },
+        ],
         subject_files: [],
     },
     limits: { subject: 250, attachment_kb: 20480, attachment_types: ['pdf'] },
+    author: { name: 'Daniel Okello', position: 'IT Officer' },
 };
 
 describe('Compose (simplified form)', () => {
@@ -46,11 +50,16 @@ describe('Compose (simplified form)', () => {
             expect(screen.queryByLabelText(gone)).toBeNull();
         }
         expect(screen.getByLabelText(/Memo type/)).toBeTruthy();
-        expect(screen.getByLabelText(/From/)).toBeTruthy();
+        // From is the person writing and their post; the signing office is a separate choice.
+        expect(screen.getByLabelText('From').textContent).toBe('Daniel Okello · IT Officer');
+        const signedBy = screen.getByLabelText(/Signed by/) as HTMLSelectElement;
+        expect([...signedBy.options].map((option) => option.text)).toEqual(['Grace Achieng · C/LEIT', 'AC/ICT']);
+        // No preview side panel: the form has the full width.
+        expect(screen.queryByText('Route preview')).toBeNull();
         expect(screen.getByLabelText('Due date')).toBeTruthy();
 
         // An office the person does not hold is signed by its holder after review.
-        expect(screen.getByText('The holder of this office reviews and signs it.')).toBeTruthy();
+        expect(screen.getByText('They review your draft, then sign and send it.')).toBeTruthy();
         expect(screen.getByRole('button', { name: 'Send for review' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: /Sign & send/ })).toBeNull();
 

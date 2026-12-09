@@ -199,7 +199,7 @@
 /* Forms */
 .em-compose {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     align-items: start;
 }
@@ -1740,4 +1740,15 @@
     height: 100%;
     border-radius: inherit;
     background: var(--succ);
+}
+
+/* Compose: the From line is the author, shown as text */
+.em-static {
+    margin: 0;
+    padding: 8px 0;
+    color: var(--title);
+    font-size: var(--text-sm);
+}
+.em-static span {
+    color: var(--label);
 }
