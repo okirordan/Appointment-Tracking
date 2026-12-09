@@ -58,7 +58,7 @@ class DecisionController extends Controller
         return back()->with('success', $count > 1 ? "Acknowledged for {$count} of your offices." : 'Acknowledged for your office.');
     }
 
-    public function coverage(Memo $memo, MemoCircularService $circulars): Response
+    public function coverage(Request $request, Memo $memo, MemoCircularService $circulars): Response
     {
         $this->authorize('viewCoverage', $memo);
 
@@ -71,6 +71,7 @@ class DecisionController extends Controller
                 'url' => route('ememo.show', $memo),
             ],
             'coverage' => $circulars->coverage($memo),
+            'canAcknowledge' => $request->user()->can('acknowledge', $memo),
         ]);
     }
 

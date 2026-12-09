@@ -210,7 +210,8 @@ class MemoGatewayDecisionTest extends TestCase
         $this->actingAs($this->commissioner)->get(route('ememo.circulars.coverage', $memo))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->component('ememo/circular-coverage')
-                ->where('coverage.addressed', 2)->where('coverage.acknowledged', 1)->where('coverage.percent', 50));
+                ->where('coverage.addressed', 2)->where('coverage.acknowledged', 1)->where('coverage.percent', 50)
+                ->where('canAcknowledge', false));
         $this->actingAs($this->hrmHead)->get(route('ememo.circulars.coverage', $memo))->assertForbidden();
 
         // The sending office closes a circular.

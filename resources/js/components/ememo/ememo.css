@@ -1611,3 +1611,11 @@
     width: 13px;
     height: 13px;
 }
+.ememo .em-kpi-static:hover {
+    background: var(--card);
+}
+.em-tag svg {
+    width: 11px;
+    height: 11px;
+    vertical-align: -1px;
+}

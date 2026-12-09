@@ -507,6 +507,27 @@ Each phase ends with these checks green, then one or more commits on `main`. **N
   2. The Minister's decision is recorded by the Office of the PS rather than by a Minister's account, since the Minister has no ATS account.
   3. "Remind pending offices" on the coverage page waits for phase 6 notifications.
 
+### 10.4 Prototype parity pass (as built)
+
+Every product page and action in `ATS-eMemo-Prototype.html` is reproduced in the ATS theme. The prototype's meta pages (Readiness, Features, Spec IDs) are not part of the product.
+
+- **Dashboard and rail.** The prototype's greeting, search, KPI cards, "Needs my action" table and "Waiting on others" list. The folder rail has New memo, Home, the primary folders with counts (red when overdue) and More folders.
+- **Who may draft.** Everyone except Records and Admin, as in the prototype. Holders draft from their own office and up to three supervisors up the reporting line, "for review and signature". A PA attached to an officer (`secretary_office_attachments`) drafts from that officer's office, and never signs. The New memo button appears only when the person has at least one From office.
+- **Compose.** Drag-and-drop attachments (several at once), switches, route preview as pills, and two new Handling fields:
+  - **Due date.** The sender may pick the day the addressee's action is due. Their Holder clock then runs to the close of business that day, instead of the priority's turnaround. This needed the column `memos.requested_due_on`, which is nullable, additive and reversible.
+  - **Subject file (optional now).** The sender may pick an open, non-confidential file. At dispatch the memo takes that file's next folio.
+- **Folders.** The table columns are Status, Subject, From, With and Days. The filter row has search, status and More filters (priority, type, action, date). **Export** gives an Excel sheet of the rows the person can see, with the current filters. It holds subjects, references and offices, never bodies or attachments. Exports are throttled and every one is written to the audit log.
+- **Memo page.**
+  - **Link subject file** (More): the holder files an open memo, and it takes the next folio under a row lock. A confidential file takes only a confidential memo, and once a memo has a folio only Records may move it.
+  - The file and folio show at the right of the toolbar.
+  - The action buttons carry icons, and Minute is secondary when a decision is due.
+  - Dialogs use the prototype's wording: Confirm signature, Sign & dispatch, Bring-up (BU), Create ATS assignment.
+- **Coverage.** Uses the prototype's four KPI cards and has "Acknowledge for my office" when the viewer's office still owes an acknowledgement.
+- **Timezone fix.** Minute deadlines, requested due dates and the "since" filter are stored in the app's timezone (Kampala wall-clock), as `WorkingCalendar` does. Before this fix they landed three hours early.
+- **Deliberate differences.**
+  1. "Send for review" shows only when the From office is not the person's own. The prototype always shows it, but sending your own memo to yourself for review does nothing.
+  2. "Remind pending" on the coverage page comes with notifications in phase 6.
+
 ---
 
 ## 11. Risks
