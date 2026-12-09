@@ -5,6 +5,7 @@ namespace App\Services\EMemo;
 use App\Enums\Role;
 use App\Models\EMemo\MemoGateway;
 use App\Models\PrincipalDelegate;
+use App\Models\Role as PermissionRole;
 use App\Models\SecretaryOfficeAttachment;
 use App\Models\User;
 use App\Models\UserPosition;
@@ -68,7 +69,8 @@ class MemoActorResolver
             $scopes = array_values(array_intersect(PrincipalDelegate::MEMO_SCOPES, (array) ($assignment?->memo_scopes ?? [])));
         }
 
-        $usable = $user->mayAuthenticate() && $user->role !== Role::Sysadmin && $user->can('ememo.use');
+        $usable = $user->mayAuthenticate() && $user->role !== Role::Sysadmin
+            && ($user->can('ememo.use') || $this->baseRoleGrants($user, 'ememo.use'));
 
         return new MemoActor(
             user: $user,
@@ -82,6 +84,20 @@ class MemoActorResolver
             admin: $delegate === null && $user->can('ememo.admin'),
             usesEMemo: $usable,
         );
+    }
+
+    /**
+     * A user's permission role may be a custom role that an administrator made
+     * before e-Memo existed, so it lacks the e-Memo permissions. Their base role
+     * (users.role) is the built-in role of the same name; what that role grants
+     * applies too. Taking the permission off the built-in role still revokes it.
+     */
+    private function baseRoleGrants(User $user, string $permission): bool
+    {
+        $base = $user->role instanceof Role ? $user->role->value : (string) $user->role;
+        $role = PermissionRole::query()->where('name', $base)->where('guard_name', 'web')->first();
+
+        return $role !== null && $role->permissions->contains('name', $permission);
     }
 
     /**

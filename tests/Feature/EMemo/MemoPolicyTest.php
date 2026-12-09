@@ -124,6 +124,19 @@ class MemoPolicyTest extends TestCase
         $this->assertTrue($this->can($acting, 'decide', $memo));
     }
 
+    public function test_a_custom_permission_role_inherits_e_memo_access_from_the_base_role(): void
+    {
+        // An administrator's custom role made before e-Memo existed has no e-Memo permissions.
+        $pa = User::factory()->role(Role::Secretary)->create();
+        $pa->syncRoles([\Spatie\Permission\Models\Role::findOrCreate('senior-personal-secretary-ps', 'web')]);
+        $this->assertFalse($pa->can('ememo.use'));
+
+        $this->assertTrue($this->can($pa, 'viewAny', Memo::class), 'the base Secretary role grants e-Memo');
+
+        \Spatie\Permission\Models\Role::findByName('secretary', 'web')->revokePermissionTo('ememo.use');
+        $this->assertFalse($this->can($pa->fresh(), 'viewAny', Memo::class), 'taking it off the built-in role revokes it');
+    }
+
     public function test_drafting_needs_a_current_office(): void
     {
         $this->assertTrue($this->can($this->commissioner, 'create', Memo::class));
