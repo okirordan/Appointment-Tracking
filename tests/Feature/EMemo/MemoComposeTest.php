@@ -201,7 +201,7 @@ class MemoComposeTest extends TestCase
         $this->actingAs($this->commissioner)->get(route('ememo.dashboard'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('ememo/coming-soon'));
     }
 
-    public function test_the_dashboard_lists_drafts_and_memos_needing_action(): void
+    public function test_the_dashboard_lists_memos_needing_action_and_drafts_live_in_their_folder(): void
     {
         $this->draftAs($this->commissioner, $this->cLeit, [$this->cHrm], ['subject' => 'A draft']);
         $sent = $this->sendAs($this->commissioner, $this->cLeit, [$this->cHrm], ['subject' => 'A dispatched memo']);
@@ -212,9 +212,12 @@ class MemoComposeTest extends TestCase
                 ->component('ememo/dashboard')
                 ->has('needsAction', 1)
                 ->where('needsAction.0.uuid', $sent->uuid)
-                ->has('drafts', 0));
+                ->where('cards.on_track', 1)
+                ->where('ememoRail.folders.3.key', 'sent'));
 
+        $this->actingAs($this->commissioner)->get(route('ememo.folders.show', 'drafts'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->component('ememo/folder')->has('rows', 1)->where('rows.0.subject', 'A draft'));
         $this->actingAs($this->commissioner)->get(route('ememo.dashboard'))
-            ->assertInertia(fn (AssertableInertia $page) => $page->has('drafts', 1)->where('drafts.0.subject', 'A draft'));
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('waiting', 1)->where('waiting.0.uuid', $sent->uuid));
     }
 }

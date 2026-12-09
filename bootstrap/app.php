@@ -11,6 +11,7 @@ use App\Http\Middleware\RequireCapability;
 use App\Http\Middleware\RequirePasswordChange;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SelectWorkInterface;
+use App\Http\Middleware\ShareEMemoRail;
 use App\Services\DiagnosticRecorder;
 use App\Services\ImpersonationService;
 use Illuminate\Foundation\Application;
@@ -51,6 +52,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'interface' => SelectWorkInterface::class,
             'allowed' => RedirectUnlessAllowed::class,
             'ememo.enabled' => EnsureEMemoEnabled::class,
+            'ememo.rail' => ShareEMemoRail::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -2,7 +2,9 @@
 
 namespace App\Services\EMemo;
 
+use App\Enums\EMemo\MemoAction;
 use App\Enums\EMemo\MemoClockKind;
+use App\Enums\EMemo\MemoMessageKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoStatus;
@@ -10,7 +12,11 @@ use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
 use App\Models\EMemo\MemoClock;
 use App\Models\EMemo\MemoHistoryEntry;
+use App\Models\EMemo\MemoMessage;
+use App\Models\EMemo\MemoMinutePhrase;
 use App\Models\EMemo\MemoParty;
+use App\Models\EMemo\MemoRead;
+use App\Models\EMemo\MemoTaskLink;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Gate;
@@ -21,7 +27,14 @@ use Illuminate\Support\Facades\Gate;
  */
 class MemoPresenter
 {
-    public function __construct(private MemoRoutingService $routing) {}
+    public function __construct(
+        private MemoRoutingService $routing,
+        private MemoActorResolver $actors,
+        private MemoThreadService $thread,
+        private MemoParticipation $participation,
+        private MemoMinuteService $minutes,
+        private MemoBringUpService $bringUps,
+    ) {}
 
     /** @return array<string, mixed> */
     public function detail(Memo $memo, User $viewer): array
@@ -35,6 +48,7 @@ class MemoPresenter
 
         $signedFor = $memo->signed_for_user_id ? User::withTrashed()->find($memo->signed_for_user_id) : null;
         $gate = Gate::forUser($viewer);
+        $actor = $this->actors->for($viewer);
 
         return [
             'uuid' => $memo->uuid,
@@ -74,7 +88,7 @@ class MemoPresenter
                     ? "Signed for {$signedFor?->full_name} by {$memo->signer?->full_name} under delegation"
                     : 'Signed electronically after re-authentication',
             ],
-            'attachments' => $memo->attachments->map(fn (MemoAttachment $attachment) => [
+            'attachments' => $memo->attachments->whereNull('message_id')->map(fn (MemoAttachment $attachment) => [
                 'id' => $attachment->id,
                 'name' => $attachment->original_name,
                 'size' => $this->size($attachment->size_bytes),
@@ -98,6 +112,31 @@ class MemoPresenter
                 'when' => $this->dateTime($entry->created_at),
                 'detail' => $this->detailFor($entry),
             ])->all() : [],
+            'thread' => $memo->isDispatched() ? $this->thread($memo, $actor, $gate->allows('postMessage', $memo)) : null,
+            'personal' => [
+                'flagged' => MemoRead::query()->where('memo_id', $memo->id)->where('user_id', $viewer->id)->whereNotNull('flagged_at')->exists(),
+                'bring_up' => ($bringUp = $this->bringUps->active($memo, $viewer)->first()) === null ? null : [
+                    'on' => $bringUp->bring_up_on->format('j M Y'),
+                    'reason' => MemoBringUpService::REASONS[$bringUp->reason] ?? $bringUp->reason,
+                    'note' => $bringUp->note,
+                ],
+            ],
+            'minute_options' => $gate->allows('minute', $memo) ? [
+                'phrases' => MemoMinutePhrase::query()->where('active', true)->orderBy('sort_order')->orderBy('text')->get(['id', 'text'])
+                    ->map(fn (MemoMinutePhrase $phrase) => ['value' => $phrase->id, 'label' => $phrase->text])->all(),
+                'actions' => array_map(fn (MemoAction $action) => ['value' => $action->value, 'label' => $action->label()], MemoMinuteService::ACTIONS),
+                'default_due_on' => $this->minutes->dueFor($memo, $actor, null)['due']->timezone(config('ememo.timezone'))->toDateString(),
+            ] : null,
+            'tasks' => MemoTaskLink::query()->where('memo_id', $memo->id)->with('task')->orderBy('id')->get()
+                ->filter(fn (MemoTaskLink $link) => $link->task !== null)
+                ->map(fn (MemoTaskLink $link) => [
+                    'reference' => $link->task->reference,
+                    'title' => $link->task->title,
+                    'status' => $link->task->workflow_status->label(),
+                    'progress' => (int) $link->task->progress_percent,
+                    'due' => $link->task->due_date?->format('j M Y'),
+                    'url' => $gate->allows('view', $link->task) ? route('tasks.show', $link->task) : null,
+                ])->values()->all(),
             'parent' => $memo->parent ? ['uuid' => $memo->parent->uuid, 'reference' => $memo->parent->reference ?? 'Earlier draft'] : null,
             'lock_version' => $memo->lock_version,
             'can' => [
@@ -112,7 +151,73 @@ class MemoPresenter
                 'recall' => $gate->allows('recall', $memo),
                 'copy' => $gate->allows('copyToDraft', $memo),
                 'print' => $gate->allows('print', $memo),
+                'message' => $gate->allows('postMessage', $memo),
+                'minute' => $gate->allows('minute', $memo),
+                'task' => $gate->allows('createTask', $memo),
+                'bring_up' => $gate->allows('bringUp', $memo),
+                'flag' => $gate->allows('flag', $memo),
             ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function thread(Memo $memo, MemoActor $actor, bool $canPost): array
+    {
+        $messages = $this->thread->visibleQuery($memo, $actor)
+            ->with(['minute.targets.position', 'minute.targets.user', 'directPosition', 'attachments'])
+            ->orderBy('id')->get();
+        $correctedBy = $messages->whereNotNull('corrects_message_id')->groupBy('corrects_message_id')->map(fn ($group) => $group->pluck('id')->all());
+        $answered = $messages->whereNotNull('answers_message_id')->pluck('answers_message_id')->all();
+        $tz = config('ememo.timezone');
+        $taskRefs = MemoTaskLink::query()->where('memo_id', $memo->id)->whereNotNull('minute_id')->with('task:id,reference')->get()
+            ->mapWithKeys(fn (MemoTaskLink $link) => [$link->minute_id => $link->task?->reference]);
+
+        $seats = $this->participation->seats($memo, $actor);
+        $ccOnly = $seats->isNotEmpty() && $seats->every(fn (array $seat) => $seat['role'] === MemoPartyRole::Cc);
+        $own = $messages->where('author_user_id', $actor->realUser()->id)->where('kind', '!=', MemoMessageKind::Minute);
+
+        return [
+            'messages' => $messages->map(fn (MemoMessage $message) => [
+                'id' => $message->id,
+                'kind' => ['value' => $message->kind->value, 'label' => $message->kind->label()],
+                'author' => $this->thread->authorName($message),
+                'office' => $message->author_label_snapshot,
+                'acting' => $message->acting_label,
+                'when' => $message->created_at?->timezone($tz)->format('j M Y, H:i'),
+                'body' => $message->body,
+                'direct_to' => $message->audience === 'direct' ? ($message->directPosition?->title ?? 'one office') : null,
+                'quoted' => $message->quoted_text,
+                'corrects' => $message->corrects_message_id,
+                'corrected_by' => $correctedBy->get($message->id, []),
+                'answers' => $message->answers_message_id,
+                'answered' => $message->kind === MemoMessageKind::Query ? in_array($message->id, $answered, true) : null,
+                'attachments' => $message->attachments->map(fn (MemoAttachment $attachment) => [
+                    'id' => $attachment->id,
+                    'name' => $attachment->original_name,
+                    'size' => $this->size($attachment->size_bytes),
+                    'download_url' => route('ememo.attachments.download', [$memo, $attachment]),
+                ])->values()->all(),
+                'minute' => $message->minute === null ? null : [
+                    'action' => MemoAction::tryFrom($message->minute->action_type)?->label() ?? $message->minute->action_type,
+                    'due' => $message->minute->due_at?->timezone($tz)->format('j M Y'),
+                    'to' => $message->minute->targets->map(fn ($target) => $target->user?->full_name ?? $target->position?->title)->filter()->values()->all(),
+                    'task' => $taskRefs->get($message->minute->id),
+                ],
+            ])->values()->all(),
+            'locked' => ! $memo->status->isOpen(),
+            'can_post' => $canPost,
+            'kinds' => ! $canPost ? [] : ($ccOnly
+                ? [['value' => MemoMessageKind::Comment->value, 'label' => MemoMessageKind::Comment->label()]]
+                : array_map(fn (MemoMessageKind $kind) => ['value' => $kind->value, 'label' => $kind->label()], MemoThreadService::COMPOSER_KINDS)),
+            'direct_offices' => $canPost ? $this->participation->directOffices($memo)
+                ->reject(fn (array $office) => $seats->contains(fn (array $seat) => $seat['position_id'] === $office['id']))
+                ->values()->all() : [],
+            'open_queries' => $canPost ? $this->thread->openQueriesFor($memo, $actor)->orderBy('id')->get()
+                ->map(fn (MemoMessage $query) => ['value' => $query->id, 'label' => $query->author_label_snapshot.': '.mb_strimwidth($query->body, 0, 80, '…')])->all() : [],
+            'own_messages' => $canPost ? $own->map(fn (MemoMessage $message) => [
+                'value' => $message->id,
+                'label' => $message->kind->label().', '.$message->created_at?->timezone($tz)->format('j M H:i').': '.mb_strimwidth($message->body, 0, 60, '…'),
+            ])->values()->all() : [],
         ];
     }
 

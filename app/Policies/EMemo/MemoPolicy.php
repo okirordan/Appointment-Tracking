@@ -7,10 +7,14 @@ use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoStatus;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
+use App\Models\Task;
 use App\Models\User;
 use App\Services\EMemo\MemoActor;
 use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\MemoMinuteService;
+use App\Services\EMemo\MemoParticipation;
 use App\Services\EMemo\MemoSigningService;
+use App\Services\EMemo\MemoThreadService;
 use App\Services\EMemo\MemoVisibility;
 
 /**
@@ -25,6 +29,8 @@ class MemoPolicy
         private MemoActorResolver $actors,
         private MemoVisibility $visibility,
         private MemoSigningService $signing,
+        private MemoParticipation $participation,
+        private MemoMinuteService $minutes,
     ) {}
 
     /** The whole module is unavailable while the feature switch is off. */
@@ -177,10 +183,64 @@ class MemoPolicy
         return $this->view($user, $memo);
     }
 
+    /**
+     * FR-5.2: offices the memo has reached write in its thread until it is
+     * closed. Copied offices only comment, and only when the sender invited
+     * comments; the kind is checked again when the message is posted.
+     */
+    public function postMessage(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+        if (! $memo->isDispatched() || ! $memo->status->isOpen() || ! $this->mayMove($actor) || ! $this->view($user, $memo)) {
+            return false;
+        }
+        $seats = $this->participation->seats($memo, $actor);
+
+        return $seats->contains(fn (array $seat) => $seat['role'] !== MemoPartyRole::Cc)
+            || ($memo->allow_cc_comment && $seats->isNotEmpty());
+    }
+
+    /** FR-5.1: the holding office, or an officer or office it was minuted to. */
+    public function minute(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $this->mayMove($actor) && $this->view($user, $memo) && $this->minutes->minutingSeat($memo, $actor) !== null;
+    }
+
+    /** FR-5.3: whoever may minute may also create a linked ATS assignment, if their account creates assignments. */
+    public function createTask(User $user, Memo $memo): bool
+    {
+        return $this->minute($user, $memo) && $user->can('create', Task::class);
+    }
+
+    /** FR-5.5: anyone the memo has reached may set it aside until a date. */
+    public function bringUp(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $memo->isDispatched() && $memo->status->isOpen() && $this->mayMove($actor) && $this->view($user, $memo)
+            && $this->participation->seats($memo, $actor)->isNotEmpty();
+    }
+
+    /** Flags are personal reminders on memos the person can open. */
+    public function flag(User $user, Memo $memo): bool
+    {
+        return $this->view($user, $memo);
+    }
+
     /** Attachments are authorised on every download, through the memo. */
     public function downloadAttachment(User $user, Memo $memo, MemoAttachment $attachment): bool
     {
-        return $attachment->memo_id === $memo->id && $attachment->deleted_at === null && $this->view($user, $memo);
+        if ($attachment->memo_id !== $memo->id || $attachment->deleted_at !== null || ! $this->view($user, $memo)) {
+            return false;
+        }
+        // A file posted with a direct message is only for the people who can read that message.
+        if ($attachment->message_id !== null) {
+            return app(MemoThreadService::class)->visibleQuery($memo, $this->actor($user))->whereKey($attachment->message_id)->exists();
+        }
+
+        return true;
     }
 
     /** The memo history is visible to anyone who can open the memo. */

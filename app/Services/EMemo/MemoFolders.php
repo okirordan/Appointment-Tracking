@@ -1,0 +1,265 @@
+<?php
+
+namespace App\Services\EMemo;
+
+use App\Enums\EMemo\MemoAction;
+use App\Enums\EMemo\MemoMessageKind;
+use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoPartyState;
+use App\Enums\EMemo\MemoPriority;
+use App\Enums\EMemo\MemoStatus;
+use App\Enums\EMemo\MemoTag;
+use App\Enums\EMemo\MemoType;
+use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoClock;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Memo folders (FR-10.1). Every folder is a query over memos the actor may
+ * see (MemoVisibility), so confidential memos never appear to anyone who is
+ * not a party. Rows are built from eager-loaded data: the number of queries
+ * does not grow with the number of memos listed.
+ */
+class MemoFolders
+{
+    /** key => [label, hint, primary] */
+    public const FOLDERS = [
+        'inbox' => ['Inbox', 'Memos addressed, forwarded or minuted to your offices.', true],
+        'pending' => ['Needs my action', 'Memos with a clock running for your office, oldest deadline first.', true],
+        'thru' => ['To endorse (Thru)', 'Memos waiting for your office to endorse them and send them on.', true],
+        'sent' => ['Sent', 'Memos your offices have dispatched.', true],
+        'drafts' => ['Drafts', 'Your drafts and drafts waiting for your review.', true],
+        'copied' => ['Copied to me', 'Memos copied to your offices for information.', false],
+        'minuted' => ['Minuted out', 'Open memos you have minuted to others.', false],
+        'bu' => ['Bring-up', 'Items return to Needs my action on the date you set.', false],
+        'flagged' => ['Flagged', 'Memos you flagged to keep an eye on.', false],
+        'closed' => ['Closed', 'Closed memos for your offices.', false],
+    ];
+
+    /** Folders that show a count in the folder rail. */
+    private const COUNTED = ['inbox', 'pending', 'thru', 'drafts'];
+
+    public const PER_PAGE = 25;
+
+    public function __construct(private MemoVisibility $visibility, private MemoOfficeDirectory $offices) {}
+
+    public static function exists(string $folder): bool
+    {
+        return array_key_exists($folder, self::FOLDERS);
+    }
+
+    /**
+     * Memos in a folder, before filters and ordering.
+     *
+     * @return Builder<Memo>
+     */
+    public function query(string $folder, MemoActor $actor): Builder
+    {
+        $query = $this->visibility->apply(Memo::query(), $actor);
+        $positions = $actor->positionIds() ?: [0];
+        $userIds = array_values(array_unique([$actor->user->id, $actor->realUser()->id]));
+        $userId = $actor->user->id;
+        $today = CarbonImmutable::now(config('ememo.timezone'))->toDateString();
+
+        $partyIn = fn (array $roles, array $states) => fn (QueryBuilder $parties) => $parties->selectRaw('1')->from('memo_parties')
+            ->whereColumn('memo_parties.memo_id', 'memos.id')
+            ->whereIn('memo_parties.role', array_map(fn (MemoPartyRole $role) => $role->value, $roles))
+            ->whereIn('memo_parties.state', array_map(fn (MemoPartyState $state) => $state->value, $states))
+            ->where(fn (QueryBuilder $who) => $who->whereIn('memo_parties.position_id', $positions)->orWhere('memo_parties.user_id', $userId));
+        $reached = [MemoPartyState::Current, MemoPartyState::Done];
+
+        return match ($folder) {
+            'inbox' => $query->whereNotNull('memos.dispatched_at')
+                ->whereNotIn('memos.status', [MemoStatus::Recalled->value, MemoStatus::Closed->value])
+                ->whereExists($partyIn([MemoPartyRole::To, MemoPartyRole::Forwardee, MemoPartyRole::Minutee], $reached)),
+            'pending' => $query->whereIn('memos.status', [...MemoStatus::openValues(), MemoStatus::UnderReview->value])
+                ->where(fn (Builder $due) => $due
+                    ->whereExists(fn (QueryBuilder $clocks) => $clocks->selectRaw('1')->from('memo_clocks')
+                        ->whereColumn('memo_clocks.memo_id', 'memos.id')
+                        ->whereNull('memo_clocks.completed_at')
+                        ->whereNull('memo_clocks.paused_at')
+                        ->where(fn (QueryBuilder $who) => $who->whereIn('memo_clocks.position_id', $positions)->orWhere('memo_clocks.user_id', $userId)))
+                    // A fired bring-up keeps the memo here until the person opens it again.
+                    ->orWhereExists(fn (QueryBuilder $bringUps) => $bringUps->selectRaw('1')->from('memo_bring_ups')
+                        ->whereColumn('memo_bring_ups.memo_id', 'memos.id')
+                        ->where('memo_bring_ups.user_id', $userId)
+                        ->whereNotNull('memo_bring_ups.fired_at')
+                        ->whereNotExists(fn (QueryBuilder $reads) => $reads->selectRaw('1')->from('memo_reads')
+                            ->whereColumn('memo_reads.memo_id', 'memos.id')
+                            ->where('memo_reads.user_id', $userId)
+                            ->whereColumn('memo_reads.last_read_at', '>=', 'memo_bring_ups.fired_at'))))
+                // Set aside until a later date.
+                ->whereNotExists(fn (QueryBuilder $bringUps) => $bringUps->selectRaw('1')->from('memo_bring_ups')
+                    ->whereColumn('memo_bring_ups.memo_id', 'memos.id')
+                    ->where('memo_bring_ups.user_id', $userId)
+                    ->whereNull('memo_bring_ups.fired_at')
+                    ->whereNull('memo_bring_ups.cancelled_at')
+                    ->whereDate('memo_bring_ups.bring_up_on', '>', $today)),
+            'thru' => $query->where('memos.status', MemoStatus::AtThru->value)
+                ->whereExists($partyIn([MemoPartyRole::Thru], [MemoPartyState::Current])),
+            'copied' => $query->whereNotNull('memos.dispatched_at')
+                ->whereExists($partyIn([MemoPartyRole::Cc], $reached)),
+            'sent' => $query->whereNotNull('memos.dispatched_at')
+                ->where(fn (Builder $mine) => $mine->whereIn('memos.origin_position_id', $positions)
+                    ->orWhereIn('memos.created_by_user_id', $userIds)
+                    ->orWhere('memos.created_on_behalf_of_user_id', $userId)
+                    ->orWhereIn('memos.signed_by_user_id', $userIds)),
+            'drafts' => $query->where(fn (Builder $drafts) => $drafts
+                ->where(fn (Builder $own) => $own->whereIn('memos.status', [MemoStatus::Draft->value, MemoStatus::UnderReview->value])
+                    ->where(fn (Builder $who) => $who->whereIn('memos.created_by_user_id', $userIds)->orWhere('memos.created_on_behalf_of_user_id', $userId)))
+                ->orWhere(fn (Builder $review) => $review->where('memos.status', MemoStatus::UnderReview->value)
+                    ->whereIn('memos.signatory_position_id', $positions))),
+            'minuted' => $query->whereIn('memos.status', MemoStatus::openValues())
+                ->whereExists(fn (QueryBuilder $minutes) => $minutes->selectRaw('1')->from('memo_messages')
+                    ->whereColumn('memo_messages.memo_id', 'memos.id')
+                    ->where('memo_messages.kind', MemoMessageKind::Minute->value)
+                    ->where(fn (QueryBuilder $who) => $who->whereIn('memo_messages.author_user_id', $userIds)
+                        ->orWhere('memo_messages.on_behalf_of_user_id', $userId)
+                        ->orWhereIn('memo_messages.author_position_id', $positions))),
+            'bu' => $query->whereExists(fn (QueryBuilder $bringUps) => $bringUps->selectRaw('1')->from('memo_bring_ups')
+                ->whereColumn('memo_bring_ups.memo_id', 'memos.id')
+                ->where('memo_bring_ups.user_id', $userId)
+                ->whereNull('memo_bring_ups.fired_at')
+                ->whereNull('memo_bring_ups.cancelled_at')),
+            'flagged' => $query->whereExists(fn (QueryBuilder $reads) => $reads->selectRaw('1')->from('memo_reads')
+                ->whereColumn('memo_reads.memo_id', 'memos.id')
+                ->where('memo_reads.user_id', $userId)
+                ->whereNotNull('memo_reads.flagged_at')),
+            'closed' => $query->where('memos.status', MemoStatus::Closed->value),
+        };
+    }
+
+    /**
+     * Narrow a folder query by the folder filters (FR-10.4).
+     *
+     * @param  Builder<Memo>  $query
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Memo>
+     */
+    public function filter(Builder $query, array $filters): Builder
+    {
+        $term = trim((string) ($filters['q'] ?? ''));
+        if ($term !== '') {
+            $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr($term, 0, 100)).'%';
+            $query->where(fn (Builder $match) => $match->where('memos.subject', 'like', $like)
+                ->orWhere('memos.reference', 'like', $like)
+                ->orWhere('memos.origin_label', 'like', $like));
+        }
+        if (($tag = MemoTag::tryFrom((string) ($filters['tag'] ?? ''))) !== null) {
+            $query->where('memos.current_tag', $tag->value);
+        }
+        if (($priority = MemoPriority::tryFrom((string) ($filters['priority'] ?? ''))) !== null) {
+            $query->where('memos.priority', $priority->value);
+        }
+        if (($type = MemoType::tryFrom((string) ($filters['type'] ?? ''))) !== null) {
+            $query->where('memos.type', $type->value);
+        }
+        if (($action = MemoAction::tryFrom((string) ($filters['action'] ?? ''))) !== null) {
+            $query->where('memos.action_required', $action->value);
+        }
+        if (! empty($filters['since']) && strtotime((string) $filters['since']) !== false) {
+            $query->where('memos.dispatched_at', '>=', CarbonImmutable::parse((string) $filters['since'], config('ememo.timezone'))->startOfDay()->utc());
+        }
+
+        return $query;
+    }
+
+    /**
+     * One page of a folder, with everything the rows need loaded up front.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function page(string $folder, MemoActor $actor, array $filters, int $page = 1): LengthAwarePaginator
+    {
+        $userId = $actor->user->id;
+        $query = $this->filter($this->query($folder, $actor), $filters)
+            ->select('memos.*')
+            ->withCount('attachments')
+            ->addSelect([
+                'read_at' => DB::table('memo_reads')->select('last_read_at')
+                    ->whereColumn('memo_reads.memo_id', 'memos.id')->where('memo_reads.user_id', $userId)->limit(1),
+                'flagged_at' => DB::table('memo_reads')->select('flagged_at')
+                    ->whereColumn('memo_reads.memo_id', 'memos.id')->where('memo_reads.user_id', $userId)->limit(1),
+                'last_message_at' => DB::table('memo_messages')->selectRaw('max(created_at)')
+                    ->whereColumn('memo_messages.memo_id', 'memos.id')
+                    ->where(fn (QueryBuilder $others) => $others->whereNull('memo_messages.author_user_id')
+                        ->orWhereNotIn('memo_messages.author_user_id', [$userId, $actor->realUser()->id])),
+                'bring_up_on' => DB::table('memo_bring_ups')->select('bring_up_on')
+                    ->whereColumn('memo_bring_ups.memo_id', 'memos.id')->where('memo_bring_ups.user_id', $userId)
+                    ->whereNull('memo_bring_ups.fired_at')->whereNull('memo_bring_ups.cancelled_at')->limit(1),
+            ])
+            ->with(['clocks' => fn ($clocks) => $clocks->whereNull('completed_at')->with(['party', 'organizationalUnit'])]);
+
+        match ($folder) {
+            'pending' => $query->orderByRaw('case when memos.due_at is null then 1 else 0 end')->orderBy('memos.due_at'),
+            'drafts' => $query->orderByDesc('memos.updated_at'),
+            'bu' => $query->orderBy('bring_up_on'),
+            'closed' => $query->orderByDesc('memos.closed_at'),
+            default => $query->orderByDesc('memos.dispatched_at'),
+        };
+
+        return $query->orderByDesc('memos.id')->paginate(self::PER_PAGE, ['*'], 'page', max(1, $page));
+    }
+
+    /** @return array<string, mixed> */
+    public function row(Memo $memo, string $folder): array
+    {
+        $tz = config('ememo.timezone');
+        $readAt = $memo->getAttribute('read_at');
+        $lastMessage = $memo->getAttribute('last_message_at');
+        $unread = $memo->isDispatched() && ($readAt === null || ($lastMessage !== null && $lastMessage > $readAt));
+        $with = $memo->clocks->map(fn (MemoClock $clock) => $clock->party?->label_snapshot ?? $clock->organizationalUnit?->name)->filter()->unique()->values();
+        $bringUp = $memo->getAttribute('bring_up_on');
+
+        return [
+            'uuid' => $memo->uuid,
+            'url' => $memo->status === MemoStatus::Draft && $folder === 'drafts' ? route('ememo.drafts.edit', $memo) : route('ememo.show', $memo),
+            'reference' => $memo->reference,
+            'subject' => $memo->subject !== '' && $memo->subject !== null ? $memo->subject : '(No subject yet)',
+            'from' => $memo->origin_label,
+            'with' => $with->isEmpty() ? null : $with->implode(', '),
+            'type' => $memo->type->label(),
+            'status' => ['value' => $memo->status->value, 'label' => $memo->status->label()],
+            'tag' => ['value' => $memo->current_tag->value, 'label' => $memo->current_tag->label()],
+            'priority' => ['value' => $memo->priority->value, 'label' => $memo->priority->label()],
+            'confidential' => $memo->confidential,
+            'attachments' => (int) $memo->getAttribute('attachments_count'),
+            'unread' => $unread,
+            'flagged' => $memo->getAttribute('flagged_at') !== null,
+            'paused' => $memo->clocks->isNotEmpty() && $memo->clocks->every(fn (MemoClock $clock) => $clock->paused_at !== null),
+            'date' => ($memo->dispatched_at ?? $memo->updated_at)?->timezone($tz)->format('j M Y'),
+            'due' => $memo->due_at?->timezone($tz)->format('j M Y'),
+            'bring_up_on' => $bringUp ? CarbonImmutable::parse($bringUp)->format('j M Y') : null,
+        ];
+    }
+
+    /**
+     * The folder rail: every folder with a count for the urgent ones.
+     *
+     * @return list<array{key: string, label: string, primary: bool, count: ?int, url: string}>
+     */
+    public function rail(MemoActor $actor): array
+    {
+        $rail = [];
+        foreach (self::FOLDERS as $key => [$label, , $primary]) {
+            $count = null;
+            if (in_array($key, self::COUNTED, true)) {
+                $query = $this->query($key, $actor);
+                if ($key === 'inbox') {
+                    // Inbox counts unread memos only.
+                    $userId = $actor->user->id;
+                    $query->whereNotExists(fn (QueryBuilder $reads) => $reads->selectRaw('1')->from('memo_reads')
+                        ->whereColumn('memo_reads.memo_id', 'memos.id')->where('memo_reads.user_id', $userId));
+                }
+                $count = $query->count();
+            }
+            $rail[] = ['key' => $key, 'label' => $label, 'primary' => $primary, 'count' => $count, 'url' => route('ememo.folders.show', $key)];
+        }
+
+        return $rail;
+    }
+}

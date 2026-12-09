@@ -29,8 +29,10 @@ use App\Http\Controllers\EMemo\AttachmentController as MemoAttachmentController;
 use App\Http\Controllers\EMemo\ComposeController;
 use App\Http\Controllers\EMemo\DashboardController as EMemoDashboardController;
 use App\Http\Controllers\EMemo\DraftController;
+use App\Http\Controllers\EMemo\FolderController;
 use App\Http\Controllers\EMemo\MemoActionController;
 use App\Http\Controllers\EMemo\MemoController;
+use App\Http\Controllers\EMemo\MemoWorkController;
 use App\Http\Controllers\EMemo\RoutingController;
 use App\Http\Controllers\HeroImageController;
 use App\Http\Controllers\HomeController;
@@ -94,10 +96,16 @@ Route::middleware('auth')->group(function () {
     // e-Memo (docs/ememo/IMPLEMENTATION_PLAN.md). The three menu links keep
     // their "Coming soon" page while the feature switch is off; every other
     // e-Memo route answers 404 until the switch is on.
-    Route::get('ememo/create', [ComposeController::class, 'create'])->name('ememo.create');
-    Route::get('ememo/dashboard', [EMemoDashboardController::class, 'dashboard'])->name('ememo.dashboard');
-    Route::get('ememo/inbox', [EMemoDashboardController::class, 'inbox'])->name('ememo.inbox');
-    Route::prefix('ememo')->name('ememo.')->middleware('ememo.enabled')->group(function () {
+    Route::middleware('ememo.rail')->group(function () {
+        Route::get('ememo/create', [ComposeController::class, 'create'])->name('ememo.create');
+        Route::get('ememo/dashboard', [EMemoDashboardController::class, 'dashboard'])->name('ememo.dashboard');
+        Route::get('ememo/inbox', [FolderController::class, 'inbox'])->name('ememo.inbox');
+    });
+    Route::prefix('ememo')->name('ememo.')->middleware(['ememo.enabled', 'ememo.rail'])->group(function () {
+        Route::get('folders/{folder}', [FolderController::class, 'show'])->name('folders.show');
+        Route::post('filters', [FolderController::class, 'storeFilter'])->name('filters.store');
+        Route::delete('filters/{filter}', [FolderController::class, 'destroyFilter'])->name('filters.destroy');
+        Route::get('people/search', [MemoWorkController::class, 'people'])->name('people.search');
         Route::get('offices/search', [RoutingController::class, 'offices'])->name('offices.search');
         Route::get('routing/suggest', [RoutingController::class, 'suggest'])->name('routing.suggest');
         Route::post('drafts', [DraftController::class, 'store'])->name('drafts.store');
@@ -118,6 +126,13 @@ Route::middleware('auth')->group(function () {
         Route::post('memos/{memo}/recall', [MemoActionController::class, 'recall'])->name('actions.recall');
         Route::post('memos/{memo}/copy', [MemoActionController::class, 'copy'])->name('actions.copy');
         Route::get('memos/{memo}/attachments/{attachment}', [MemoAttachmentController::class, 'download'])->name('attachments.download');
+        Route::post('memos/{memo}/messages', [MemoWorkController::class, 'message'])->middleware('throttle:30,1')->name('actions.message');
+        Route::post('memos/{memo}/minute', [MemoWorkController::class, 'minute'])->name('actions.minute');
+        Route::get('memos/{memo}/minute/due', [MemoWorkController::class, 'minuteDue'])->name('minute.due');
+        Route::post('memos/{memo}/task', [MemoWorkController::class, 'task'])->name('actions.task');
+        Route::post('memos/{memo}/bring-up', [MemoWorkController::class, 'bringUp'])->name('actions.bring-up');
+        Route::delete('memos/{memo}/bring-up', [MemoWorkController::class, 'cancelBringUp'])->name('actions.bring-up.cancel');
+        Route::post('memos/{memo}/flag', [MemoWorkController::class, 'flag'])->name('actions.flag');
     });
     Route::get('annotation-titles', [AnnotationTitleController::class, 'index'])->name('annotation-titles.index');
     Route::post('annotation-titles', [AnnotationTitleController::class, 'store'])->name('annotation-titles.store');
