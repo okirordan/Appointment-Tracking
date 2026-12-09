@@ -50,6 +50,16 @@ class DashboardController extends Controller
         $tz = config('ememo.timezone');
 
         return Inertia::render('ememo/dashboard', [
+            'greeting' => [
+                'salutation' => match (true) {
+                    ($hour = CarbonImmutable::now($tz)->hour) < 12 => 'Good morning',
+                    $hour < 17 => 'Good afternoon',
+                    default => 'Good evening',
+                },
+                'name' => $actor->realUser()->full_name,
+                'today' => CarbonImmutable::now($tz)->format('l j F Y'),
+            ],
+            'canCompose' => $request->user()->can('create', Memo::class),
             'query' => $query !== '' ? $query : null,
             'results' => $query !== '' ? $this->rows($this->search($actor, $query), 'search') : null,
             'cards' => [

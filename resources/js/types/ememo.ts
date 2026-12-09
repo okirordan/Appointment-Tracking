@@ -178,6 +178,8 @@ export interface MemoRow {
     flagged?: boolean;
     paused?: boolean;
     bring_up_on?: string | null;
+    days?: number | null;
+    waiting_days?: number | null;
 }
 
 export interface RailFolder {
@@ -185,6 +187,7 @@ export interface RailFolder {
     label: string;
     primary: boolean;
     count: number | null;
+    overdue?: boolean;
     url: string;
 }
 

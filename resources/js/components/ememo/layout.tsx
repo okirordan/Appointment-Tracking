@@ -1,10 +1,29 @@
 import AppShell from '@/components/ats/app-shell';
-import { Plus } from '@/components/icons';
+import {
+    Archive,
+    CalendarDays,
+    ChevronRight,
+    ClipboardList,
+    Clock,
+    FileText,
+    FolderOpen,
+    Forward,
+    Home,
+    Inbox,
+    Landmark,
+    Pencil,
+    Plus,
+    Send,
+    ShieldCheck,
+    Tags,
+    type IconComponent,
+} from '@/components/icons';
+import { cn } from '@/lib/utils';
 import BasicSettingsShell from '@/pages/mail/basic-settings-shell';
 import type { BasicActivePage } from '@/pages/mail/basic-site-header';
 import type { RailFolder } from '@/types/ememo';
 import { Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import './ememo.css';
 
 interface Rail {
@@ -32,7 +51,7 @@ export default function EMemoLayout({
     const basic = page.props.mailMode === 'basic';
     const rail = (page.props.ememoRail as Rail | null | undefined) ?? null;
     const content = (
-        <div className={`ememo${rail ? 'em-with-rail' : ''}`}>
+        <div className={rail ? 'ememo em-with-rail' : 'ememo'}>
             {rail && <FolderRail rail={rail} current={folder} />}
             <div className="em-main">{children}</div>
         </div>
@@ -49,38 +68,89 @@ export default function EMemoLayout({
     return <AppShell title={`${title} · e-Memo`}>{content}</AppShell>;
 }
 
+const FOLDER_ICONS: Record<string, IconComponent> = {
+    inbox: Inbox,
+    pending: Clock,
+    gateway: ShieldCheck,
+    decision: Landmark,
+    thru: Forward,
+    sent: Send,
+    drafts: Pencil,
+    copied: FileText,
+    minuted: ClipboardList,
+    bu: CalendarDays,
+    flagged: Tags,
+    closed: Archive,
+};
+
+/** The prototype's order for the main folders. */
+const PRIMARY_ORDER = ['inbox', 'pending', 'gateway', 'decision', 'thru', 'sent', 'drafts'];
+
+/** Counts show on the urgent folders and on Drafts, as in the prototype. */
+const COUNT_SHOWN = ['inbox', 'pending', 'gateway', 'decision', 'drafts'];
+
 function FolderRail({ rail, current }: { rail: Rail; current?: string }) {
-    const primary = rail.folders.filter((item) => item.primary);
+    const order = (folder: RailFolder) => {
+        const index = PRIMARY_ORDER.indexOf(folder.key);
+        return index === -1 ? PRIMARY_ORDER.length : index;
+    };
+    const primary = rail.folders.filter((item) => item.primary).sort((a, b) => order(a) - order(b));
     const more = rail.folders.filter((item) => !item.primary);
-    const item = (folder: RailFolder) => (
-        <li key={folder.key}>
-            <Link href={folder.url} aria-current={folder.key === current ? 'page' : undefined}>
-                <span>{folder.label}</span>
-                {folder.count !== null && folder.count > 0 && (
-                    <span className="em-count">
-                        {folder.count}
-                        <span className="em-sr">{folder.key === 'inbox' ? ' unread' : ' memos'}</span>
-                    </span>
-                )}
-            </Link>
-        </li>
-    );
+    const [showMore, setShowMore] = useState(more.some((folder) => folder.key === current));
+
+    const item = (folder: RailFolder) => {
+        const Icon = FOLDER_ICONS[folder.key] ?? FolderOpen;
+        const count = COUNT_SHOWN.includes(folder.key) && folder.count !== null && folder.count > 0 ? folder.count : null;
+
+        return (
+            <li key={folder.key}>
+                <Link href={folder.url} aria-current={folder.key === current ? 'page' : undefined}>
+                    <Icon className="em-rail-icon" aria-hidden="true" />
+                    <span className="em-rail-label">{folder.label}</span>
+                    {count !== null && (
+                        <span className={cn('em-rail-count', folder.overdue && 'em-rail-count-bad')}>
+                            {count}
+                            <span className="em-sr">
+                                {folder.key === 'inbox' ? ' unread' : ' memos'}
+                                {folder.overdue ? ', some overdue' : ''}
+                            </span>
+                        </span>
+                    )}
+                </Link>
+            </li>
+        );
+    };
 
     return (
-        <nav className="em-rail" aria-label="Memo folders">
+        <nav className="em-rail" aria-label="e-Memo">
             {rail.canCompose && (
-                <Link className="em-btn em-btn-primary em-rail-compose" href={route('ememo.create')}>
+                <Link className="em-rail-compose" href={route('ememo.create')}>
                     <Plus aria-hidden="true" /> New memo
                 </Link>
             )}
-            <Link className="em-rail-home" href={route('ememo.dashboard')} aria-current={current === 'dashboard' ? 'page' : undefined}>
-                Dashboard
-            </Link>
-            <ul>{primary.map(item)}</ul>
-            <details open={more.some((folder) => folder.key === current)}>
-                <summary>More folders</summary>
-                <ul>{more.map(item)}</ul>
-            </details>
+            <ul>
+                <li>
+                    <Link href={route('ememo.dashboard')} aria-current={current === 'dashboard' ? 'page' : undefined}>
+                        <Home className="em-rail-icon" aria-hidden="true" />
+                        <span className="em-rail-label">Home</span>
+                    </Link>
+                </li>
+            </ul>
+            <div className="em-rail-section" id="em-rail-memos">
+                Memos
+            </div>
+            <ul aria-labelledby="em-rail-memos">
+                {primary.map(item)}
+                {more.length > 0 && (
+                    <li>
+                        <button type="button" className="em-rail-more" aria-expanded={showMore} onClick={() => setShowMore((open) => !open)}>
+                            <ChevronRight className="em-rail-chevron" aria-hidden="true" />
+                            {showMore ? 'Fewer folders' : 'More folders'}
+                        </button>
+                    </li>
+                )}
+                {showMore && more.map(item)}
+            </ul>
         </nav>
     );
 }

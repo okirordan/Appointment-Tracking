@@ -146,3 +146,20 @@ export function decisionNoteLabel(outcome: string): string {
             return 'Note (optional)';
     }
 }
+
+/** "1 day", "3 days"; "Today" for less than a day. */
+export function daysLabel(days: number): string {
+    if (days < 1) return 'Today';
+    return days === 1 ? '1 day' : `${days} days`;
+}
+
+/**
+ * The prototype's short form for a memo in a list: the serial at the end of
+ * the reference ("MoES/LEIT/MEMO/2026/0146" → "0146"), or the subject's
+ * first words for a memo with no reference yet.
+ */
+export function shortReference(reference: string | null, subject: string): string {
+    if (reference) return reference.split('/').pop() || reference;
+    const words = subject.split(/\s+/).slice(0, 3).join(' ');
+    return words.length < subject.length ? `${words}…` : words;
+}

@@ -46,6 +46,9 @@ class MemoFolders
     /** Folders that show a count in the folder rail. */
     private const COUNTED = ['gateway', 'decision', 'inbox', 'pending', 'thru', 'drafts'];
 
+    /** Folders whose rail count turns red when a memo in them is overdue. */
+    private const URGENT = ['inbox', 'pending', 'decision', 'gateway'];
+
     public const PER_PAGE = 25;
 
     public function __construct(private MemoVisibility $visibility, private MemoOfficeDirectory $offices) {}
@@ -261,13 +264,16 @@ class MemoFolders
             'date' => ($memo->dispatched_at ?? $memo->updated_at)?->timezone($tz)->format('j M Y'),
             'due' => $memo->due_at?->timezone($tz)->format('j M Y'),
             'bring_up_on' => $bringUp ? CarbonImmutable::parse($bringUp)->format('j M Y') : null,
+            // Whole days since the memo went out, and since the oldest open clock started (who it is waiting on).
+            'days' => $memo->dispatched_at === null ? null : (int) $memo->dispatched_at->diffInDays(now()),
+            'waiting_days' => ($started = $memo->clocks->min('started_at')) === null ? null : (int) CarbonImmutable::parse($started)->diffInDays(now()),
         ];
     }
 
     /**
      * The folder rail: every folder with a count for the urgent ones.
      *
-     * @return list<array{key: string, label: string, primary: bool, count: ?int, url: string}>
+     * @return list<array{key: string, label: string, primary: bool, count: ?int, overdue: bool, url: string}>
      */
     public function rail(MemoActor $actor): array
     {
@@ -277,6 +283,7 @@ class MemoFolders
                 continue;
             }
             $count = null;
+            $overdue = false;
             if (in_array($key, self::COUNTED, true)) {
                 $query = $this->query($key, $actor);
                 if ($key === 'inbox') {
@@ -286,12 +293,14 @@ class MemoFolders
                         ->whereColumn('memo_reads.memo_id', 'memos.id')->where('memo_reads.user_id', $userId));
                 }
                 $count = $query->count();
+                $overdue = $count > 0 && in_array($key, self::URGENT, true)
+                    && (clone $query)->where('memos.current_tag', MemoTag::Red->value)->exists();
                 // For my decision appears only when something is waiting.
                 if ($key === 'decision' && $count === 0) {
                     continue;
                 }
             }
-            $rail[] = ['key' => $key, 'label' => $label, 'primary' => $primary, 'count' => $count, 'url' => route('ememo.folders.show', $key)];
+            $rail[] = ['key' => $key, 'label' => $label, 'primary' => $primary, 'count' => $count, 'overdue' => $overdue, 'url' => route('ememo.folders.show', $key)];
         }
 
         return $rail;
