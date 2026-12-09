@@ -461,6 +461,22 @@ Each phase ends with these checks green, then one or more commits on `main`. **N
 | 7 | Subject files, folios, retention, unfiled queue, scan-in, register, disposal lists, BR-17 and BR-18, EDRMS seam | BR-17 warn and block; BR-18 has no delete path; folio numbers are unique |
 | 8 | E12 admin pages, reports and exports, the home dashboard, replacing the placeholders, navigation in both modes behind the switch, demo seeder | BR-10; confidential counts only in reports; navigation hidden when the switch is off; existing navigation tests still pass |
 
+### 10.1 Phase 2 notes (as built)
+
+- **Routes.** Every new route sits in the `ememo.enabled` middleware group and answers 404 while the switch is off. The existing menu routes (`ememo/create`, `ememo/dashboard`, `ememo/inbox`) still show the coming-soon page when it is off.
+- **Editor and sanitiser.** Tiptap (bold, italic, underline, lists in 1-2-3 or i-ii-iii, quotes, tables). HTMLPurifier cleans every body on save with an allow-list of formatting tags. Links, images, styles and event handlers are removed; the browser is never trusted.
+- **Autosave.** Saves 3 seconds after the last change. `lock_version` refuses a stale tab with 409 instead of overwriting. History records `draft_edited` at most once every 15 minutes per person, so autosave does not flood the history.
+- **Signing.** Re-authentication by password, or a 6-digit authenticator code when the setting allows it and the signer has two-factor on. 5 failures in 15 minutes lock signing for that user; each failure is audited. A delegate signs "for" the principal only with the `dispatch_for` scope, and confirms with their own password.
+- **Routing.** Thru stops come from the reporting line. Category stops and the submission's PS/ES stop cannot be removed. Removing a suggested stop needs a reason (BR-02), shown on the route and recorded as `thru_skipped`. After the last Thru the memo enters the gateway when one is set for the To office and the memo is not confidential (BR-15).
+- **Recall.** Refused as soon as any recipient office has opened the memo; the message names the office and the time. A recalled or returned memo can be copied to a new linked draft. The original is never changed.
+- **Interim dashboard.** Lists "Needs my action", "Drafts and reviews" and "Recent memos" until the phase 3 folders replace it.
+- **Deviations from the prototype.**
+  1. The due date is worked out from the priority and shown read-only. The prototype has an editable due-date field.
+  2. Until the signature-upload page (phase 8) exists, a memo without a stored signature image shows the office, the signer and "Signed electronically after re-authentication".
+  3. The memo page has Route and History tabs. The Thread tab comes in phase 3; gateway placing and advice come in phase 4.
+  4. Email notifications for dispatch, return and forward are deferred to phase 6, with the other notification rules.
+  5. The history PDF export is deferred to phase 8 with the other exports.
+
 ---
 
 ## 11. Risks
