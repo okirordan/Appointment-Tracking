@@ -477,6 +477,21 @@ Each phase ends with these checks green, then one or more commits on `main`. **N
   4. Email notifications for dispatch, return and forward are deferred to phase 6, with the other notification rules.
   5. The history PDF export is deferred to phase 8 with the other exports.
 
+### 10.2 Phase 3 notes (as built)
+
+- **Folders.** Inbox, Needs my action, To endorse (Thru), Sent and Drafts sit in the folder rail. Copied to me, Minuted out, Bring-up, Flagged and Closed sit under "More folders". Gateway and decision folders come in phase 4, the Acting folder in phase 5. Every folder runs through `MemoVisibility` first, so confidential memos never appear to non-parties. Pages hold 25 rows, with offset pagination because `due_at` can be null. Rows come from subqueries and eager loads, and a test checks that the query count does not grow with the number of memos. The rail counts inbox (unread only), Needs my action, To endorse and Drafts.
+- **Read state and flags.** A memo is unread until opened, and again when someone else writes in its thread. Flags are personal (`memo_reads.flagged_at`). Saved filters are personal, per folder, up to 50 per person.
+- **Thread.** Reply, query, response, feedback, comment and correction. Copied offices may only comment, and only when the sender allowed it. A direct message, and any file posted with it, is visible only to its author's and recipient's offices; the attachment download checks this on every request. A correction is a new message pointing at the original, which stays unchanged. Messages are append-only at the model level.
+- **Queries (paused clocks).** A query goes to one office. The asker's open clocks pause and a Queried clock starts for that office. The response completes the Queried clock and resumes the paused ones; the paused working minutes are added back to the due time.
+- **Minutes (BR-12).** The holder (an addressed or forwarded office) or a minutee may minute to up to 10 offices or named officers, for action, information or comment. For action or comment, the due time is the requested day's close of business, but never later than the minuter's own earliest open deadline. With no date asked, it inherits that deadline; with no deadline, the priority's TAT applies. The dialog explains when a date was limited. Minuting moves a "with holder" memo to "minuted".
+- **Bring-up.** One active bring-up per person per memo. "Awaiting external input" pauses that person's clocks until the date or until they cancel. `ememo:bring-ups` fires due bring-ups every 15 minutes (it joins `ememo:tick` in phase 6). Folders and the dashboard also fire the viewer's own due bring-ups when they load.
+- **Linked ATS assignments.** Created from the minute dialog ("Also create a linked ATS assignment") or from More → Create linked ATS assignment, through the existing `TaskService` and `TaskPolicy::create`. Progress, completion, submission, review and reassignment on the task post Feedback in the memo thread after the task change commits. A failure there is reported but never undoes the task change. Completing the task completes the linked minute clocks. The task page shows "Created from memo …" to people who can open the memo.
+- **Dashboard.** Cards for Overdue, Due soon, On track and Bring-ups today (each opens the filtered folder), Needs my action, and Waiting on others. Search covers subject, reference and sender of memos the person can see; full-text search over bodies and attachments is phase 6.
+- **Deviations from the prototype.**
+  1. Minutes cannot be "for approval": approval stays with the addressee (decisions come in phase 4).
+  2. The thread lives in a tab of the side panel rather than under the memo paper, so the paper stays readable on narrow screens.
+  3. A minute's due date uses the end of the office day in Kampala, not a time of day chosen by the minuter.
+
 ---
 
 ## 11. Risks
