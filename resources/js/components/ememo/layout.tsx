@@ -32,7 +32,7 @@ import './ememo.css';
 interface Rail {
     folders: RailFolder[];
     canCompose: boolean;
-    work?: { key: string; label: string; url: string }[];
+    work?: { key: string; label: string; url: string; count?: number }[];
     acting?: { office: string; until: string | null } | null;
 }
 
@@ -99,6 +99,8 @@ const FOLDER_ICONS: Record<string, IconComponent> = {
 };
 
 const WORK_ICONS: Record<string, IconComponent> = {
+    registry: Archive,
+    register: ClipboardList,
     circulars: Megaphone,
     delegation: RefreshCw,
     signature: Edit3,
@@ -192,6 +194,12 @@ function FolderRail({ rail, current, viewOnly }: { rail: Rail; current?: string;
                                     <Link href={link.url} aria-current={link.key === current ? 'page' : undefined}>
                                         <Icon className="em-rail-icon" aria-hidden="true" />
                                         <span className="em-rail-label">{link.label}</span>
+                                        {link.count !== undefined && link.count > 0 && (
+                                            <span className="em-rail-count em-rail-count-bad">
+                                                {link.count}
+                                                <span className="em-sr"> unfiled memos</span>
+                                            </span>
+                                        )}
                                     </Link>
                                 </li>
                             );

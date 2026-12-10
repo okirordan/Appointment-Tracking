@@ -170,7 +170,8 @@ export interface MemoDetail {
         | 'clarify'
         | 'clarify_reply'
         | 'clarify_withdraw'
-        | 'link_file',
+        | 'link_file'
+        | 'registry_file',
         boolean
     >;
     subject_file: { id: number; code: string; title: string; folio: number | null } | null;
@@ -181,6 +182,11 @@ export interface MemoDetail {
     gateway: { unit: string | null; due: string | null; advisers: { office: string; state: string }[] } | null;
     flagged_urgent: boolean;
     close_blockers: string[];
+    /** BR-17: closing is allowed, but the memo has no folio yet. */
+    unfiled_warning?: string | null;
+    /** Scanned in by Records: the reference and date on the paper original. */
+    paper?: { reference: string | null; date: string | null } | null;
+    disposed_at?: string | null;
 }
 
 export interface ThruLine {

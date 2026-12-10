@@ -262,6 +262,9 @@
     color: var(--title);
 }
 .em-field input[type='text'],
+.em-field input[type='date'],
+.em-field input[type='number'],
+.em-field input[type='search'],
 .em-field input[type='password'],
 .em-field select,
 .em-field textarea {
@@ -357,7 +360,8 @@
     outline: 2px solid var(--pri400);
     outline-offset: -1px;
 }
-.em-chips input {
+.em-chips input,
+.em-field .em-chips input[type='text'] {
     flex: 1;
     min-width: 160px;
     border: 0;
@@ -882,6 +886,7 @@
 
 /* Tables */
 .em-table-wrap {
+    position: relative;
     overflow-x: auto;
 }
 .em-table {
@@ -2974,4 +2979,70 @@ button.em-rail-compose {
 .em-dev-code strong {
     font-size: 16px;
     letter-spacing: 0.12em;
+}
+
+/* Registry desk and its pages (E8) */
+.em-registry-nav {
+    margin-bottom: 16px;
+}
+.em-registry-nav [aria-current='page'] {
+    border-color: var(--pri);
+    background: var(--pri-soft);
+    color: var(--title);
+    font-weight: 600;
+}
+.em-registry-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+    margin-bottom: 16px;
+}
+.em-registry-choice {
+    margin: 0;
+    min-width: 200px;
+}
+.em-registry-file {
+    white-space: nowrap;
+}
+.em-registry-pager {
+    margin: 0;
+    padding: 12px 18px;
+}
+.em-registry-filters {
+    display: grid;
+    grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(120px, 1fr)) repeat(2, minmax(155px, 1fr)) auto;
+    gap: 10px;
+    align-items: end;
+    margin-bottom: 16px;
+}
+.em-registry-filters .em-field,
+.em-registry-search .em-field {
+    margin: 0;
+}
+.em-registry-list {
+    padding: 14px 18px;
+    font-size: var(--text-sm);
+}
+.em-registry-list p {
+    margin: 0 0 8px;
+    color: var(--label);
+}
+.em-registry-list summary {
+    cursor: pointer;
+}
+.em-registry-list ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+}
+@media (max-width: 1100px) {
+    .em-registry-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .em-registry-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .em-registry-q {
+        grid-column: 1 / -1;
+    }
 }

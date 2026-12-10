@@ -278,7 +278,8 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             label: memo.personal.flagged ? 'Remove flag' : 'Flag for follow-up',
             run: () => router.post(route('ememo.actions.flag', memo.uuid), {}, { preserveScroll: true }),
         });
-    if (can.link_file) more.push({ label: 'Link subject file', run: () => setDialog('link-file') });
+    if (can.link_file)
+        more.push({ label: memo.subject_file?.folio ? 'Move to another file' : 'Link subject file', run: () => setDialog('link-file') });
     if (can.gateway && !memo.flagged_urgent) more.push({ label: 'Flag urgent', run: () => setDialog('flag-urgent') });
     if (memo.acknowledgement?.coverage_url) {
         const coverage = memo.acknowledgement.coverage_url;
@@ -371,6 +372,12 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     {memo.personal.bring_up.note ? `: ${memo.personal.bring_up.note}` : '.'}
                 </div>
             )}
+            {memo.disposed_at && (
+                <div className="em-note em-note-warn">
+                    <strong>Disposed on {memo.disposed_at}</strong> through an approved disposal list. The record stays in e-Memo and cannot be
+                    reopened.
+                </div>
+            )}
             {memo.parent && (
                 <div className="em-note">
                     Correction of <Link href={route('ememo.show', memo.parent.uuid)}>{memo.parent.reference}</Link>.
@@ -439,7 +446,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                                     </small>
                                 </>
                             ) : (
-                                <small>Signature and date added on submission</small>
+                                <small>{memo.paper ? 'Signed on the paper original' : 'Signature and date added on submission'}</small>
                             )}
                         </dd>
                         {memo.address.cc.length > 0 && <FieldRow label="CC:" value={memo.address.cc.join('; ')} />}
@@ -447,6 +454,14 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                         <dd>{memo.date ?? DRAFT_ISSUE}</dd>
                         <dt>REF:</dt>
                         <dd className="em-ref">{memo.reference ?? DRAFT_ISSUE}</dd>
+                        {memo.paper && (
+                            <FieldRow
+                                label="ORIGINAL:"
+                                value={[`Paper memo dated ${memo.paper.date}`, memo.paper.reference && `reference ${memo.paper.reference}`]
+                                    .filter(Boolean)
+                                    .join(', ')}
+                            />
+                        )}
                         {memo.revision && (
                             <FieldRow label="REVISION:" value={`Version ${memo.revision.version}, resubmitted ${memo.revision.date}`} />
                         )}
@@ -867,6 +882,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                                 ? 'Every clock on the memo stops and the thread becomes read-only. The closing office can reopen it within the reopen window.'
                                 : 'Your closing minute is written on the memo with your signature and the date. The memo goes back to the originator, and the officers it passed through get a copy. You can reopen it within the reopen window.'
                         }
+                        warning={memo.unfiled_warning}
                         label={circular ? 'Closing note (optional)' : 'Your closing minute'}
                         submitLabel={circular ? 'Close memo' : 'Sign and close'}
                         optional={circular}
@@ -896,9 +912,17 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     current={memo.subject_file?.id ?? null}
                     files={memo.subject_files}
                     processing={processing}
+                    moving={Boolean(memo.subject_file?.folio)}
                     error={errors.subject_file_id}
+                    reasonError={errors.reason}
                     onCancel={() => setDialog(null)}
-                    onSubmit={(id) => post(route('ememo.actions.subject-file', memo.uuid), { subject_file_id: id }, ['subject_file_id'])}
+                    onSubmit={(id, reason) =>
+                        post(
+                            route(can.registry_file ? 'ememo.registry.file' : 'ememo.actions.subject-file', memo.uuid),
+                            { subject_file_id: id, ...(reason ? { reason } : {}) },
+                            ['subject_file_id', 'reason'],
+                        )
+                    }
                 />
             )}
             {dialog === 'forward' && (
@@ -918,8 +942,10 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
 function LinkFileDialog({
     current,
     files,
+    moving,
     processing,
     error,
+    reasonError,
     onCancel,
     onSubmit,
 }: {
@@ -928,22 +954,35 @@ function LinkFileDialog({
     processing: boolean;
     error?: string;
     onCancel: () => void;
-    onSubmit: (id: number | null) => void;
+    /** The memo has a folio already: Records moves it, and says why. */
+    moving?: boolean;
+    reasonError?: string;
+    onSubmit: (id: number | null, reason: string) => void;
 }) {
     const [value, setValue] = useState<string>(current ? String(current) : '');
+    const [reason, setReason] = useState('');
 
     return (
         <Modal
-            title="Link to subject file"
-            description="Subject file from the MoES file plan."
+            title={moving ? 'Move to another subject file' : 'Link to subject file'}
+            description={
+                moving
+                    ? 'The memo takes the next folio on the new file. The folio it leaves is not used again.'
+                    : 'The memo takes the next folio number on the file and inherits its retention class.'
+            }
             onClose={onCancel}
             footer={
                 <>
                     <button type="button" className="em-btn" onClick={onCancel}>
                         Cancel
                     </button>
-                    <button type="submit" form="em-link-file-form" className="em-btn em-btn-primary" disabled={processing || value === ''}>
-                        Link file
+                    <button
+                        type="submit"
+                        form="em-link-file-form"
+                        className="em-btn em-btn-primary"
+                        disabled={processing || value === '' || (moving && (reason.trim() === '' || value === String(current)))}
+                    >
+                        {moving ? 'Move memo' : 'Link file'}
                     </button>
                 </>
             }
@@ -953,7 +992,7 @@ function LinkFileDialog({
                 className="ememo em-dialog-form"
                 onSubmit={(event) => {
                     event.preventDefault();
-                    onSubmit(value ? Number(value) : null);
+                    onSubmit(value ? Number(value) : null, reason.trim());
                 }}
             >
                 <div className="em-field">
@@ -984,6 +1023,19 @@ function LinkFileDialog({
                         </span>
                     )}
                 </div>
+                {moving && (
+                    <div className="em-field">
+                        <label htmlFor="em-link-reason">
+                            Reason for moving it <span className="em-req">*</span>
+                        </label>
+                        <input type="text" id="em-link-reason" maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} />
+                        {reasonError && (
+                            <span className="em-error" role="alert">
+                                {reasonError}
+                            </span>
+                        )}
+                    </div>
+                )}
             </form>
         </Modal>
     );
@@ -1064,6 +1116,7 @@ function TextDialog({
     danger,
     phrases,
     intro,
+    warning,
     footer,
     blocked,
     processing,
@@ -1073,6 +1126,8 @@ function TextDialog({
 }: {
     title: string;
     description: string;
+    /** Something to know first that does not stop the action. */
+    warning?: string | null;
     label: string;
     submitLabel: string;
     optional?: boolean;
@@ -1122,6 +1177,7 @@ function TextDialog({
             }
         >
             <form id="em-text-dialog" className="ememo em-dialog-form" onSubmit={submit} noValidate>
+                {warning && <div className="em-note em-note-warn">{warning}</div>}
                 {intro && <blockquote className="em-dialog-quote">{intro}</blockquote>}
                 <div className="em-field">
                     <label htmlFor="em-text-dialog-input">
