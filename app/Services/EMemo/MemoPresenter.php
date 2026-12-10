@@ -257,7 +257,9 @@ class MemoPresenter
                 'clarify' => $gate->allows('requestClarification', $memo),
                 'clarify_reply' => $gate->allows('replyClarification', $memo),
                 'clarify_withdraw' => $gate->allows('withdrawClarification', $memo),
-                'link_file' => $canLinkFile = $gate->allows('linkSubjectFile', $memo),
+                // Records files and moves through the registry; the holder files once.
+                'registry_file' => $inRegistry = $gate->allows('fileInRegistry', $memo),
+                'link_file' => $canLinkFile = $inRegistry || $gate->allows('linkSubjectFile', $memo),
             ],
             'subject_file' => $memo->subjectFile === null ? null : [
                 'id' => $memo->subjectFile->id, 'code' => $memo->subjectFile->code, 'title' => $memo->subjectFile->title, 'folio' => $memo->folio_number,
@@ -292,6 +294,10 @@ class MemoPresenter
             ] : null,
             'flagged_urgent' => $memo->isDispatched() && $this->gateway->isFlaggedUrgent($memo),
             'close_blockers' => $gate->allows('close', $memo) ? $this->lifecycle->blockers($memo) : [],
+            'unfiled_warning' => $this->lifecycle->unfiledWarning($memo),
+            // FR-8.5: scanned in by Records. The signature is on the paper original.
+            'paper' => $memo->paper_origin ? ['reference' => $memo->original_reference, 'date' => $memo->original_date?->format('j F Y')] : null,
+            'disposed_at' => $this->date($memo->disposed_at),
         ];
     }
 
@@ -539,7 +545,7 @@ class MemoPresenter
             if ($index === 0) {
                 $state = match (true) {
                     in_array($memo->status, [MemoStatus::Draft, MemoStatus::UnderReview, MemoStatus::Returned], true) => 'current',
-                    $memo->signed_at !== null => 'done',
+                    $memo->signed_at !== null || $memo->paper_origin => 'done',
                     default => 'pending',
                 };
             }
@@ -618,6 +624,7 @@ class MemoPresenter
             isset($meta['office']) ? (string) $meta['office'] : null,
             isset($meta['to']) ? 'To '.$meta['to'] : null,
             isset($meta['attachment']) ? (string) $meta['attachment'] : null,
+            isset($meta['original_reference']) ? 'Original reference '.$meta['original_reference'] : null,
             isset($meta['subject_file']) ? 'Subject file '.$meta['subject_file'] : null,
             isset($meta['gateway']) ? (string) $meta['gateway'] : null,
             isset($meta['on_behalf_of']) ? 'On behalf of '.$meta['on_behalf_of'] : null,

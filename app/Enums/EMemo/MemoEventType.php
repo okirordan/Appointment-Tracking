@@ -51,6 +51,7 @@ enum MemoEventType: string
     case Reopened = 'reopened';
     case ScannedIn = 'scanned_in';
     case MarkedForDisposal = 'marked_for_disposal';
+    case ReleasedFromDisposal = 'released_from_disposal';
     case Disposed = 'disposed';
 
     public function label(): string

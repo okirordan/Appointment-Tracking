@@ -10,11 +10,14 @@ use App\Enums\Role;
 use App\Exceptions\ImmutableRecordException;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
+use App\Models\EMemo\MemoDisposalList;
 use App\Models\EMemo\MemoEndorsement;
 use App\Models\EMemo\MemoSavedFilter;
 use App\Models\EMemo\MemoSignature;
 use App\Models\Position;
 use App\Models\PrincipalDelegate;
+use App\Models\RetentionClass;
+use App\Models\SubjectFile;
 use App\Models\User;
 use App\Models\UserPosition;
 use App\Services\EMemo\MemoOfficeDirectory;
@@ -320,7 +323,8 @@ class MemoMinutesTest extends TestCase
             ->filter(fn ($route) => str_starts_with($route->uri(), 'ememo/') && array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS']) !== []);
         $this->assertGreaterThan(35, $writes->count());
         // Records other than the memo need not exist: the request must be refused before they matter.
-        foreach (['appointment' => UserPosition::class, 'delegation' => PrincipalDelegate::class, 'attachment' => MemoAttachment::class, 'filter' => MemoSavedFilter::class] as $parameter => $model) {
+        foreach (['appointment' => UserPosition::class, 'delegation' => PrincipalDelegate::class, 'attachment' => MemoAttachment::class, 'filter' => MemoSavedFilter::class,
+            'file' => SubjectFile::class, 'class' => RetentionClass::class, 'list' => MemoDisposalList::class] as $parameter => $model) {
             Route::bind($parameter, fn () => new $model);
         }
         foreach ($writes as $route) {
@@ -341,6 +345,23 @@ class MemoMinutesTest extends TestCase
         $this->get(route('ememo.print', $memo))->assertOk();
         $entry = $memo->history()->get()->last();
         $this->assertSame([$admin->full_name, "Through Login As, viewing as {$this->commissioner->full_name}"], [$entry->actor_name_snapshot, $entry->metadata['note']]);
+    }
+
+    public function test_login_as_sees_the_registry_of_a_records_officer_but_changes_nothing(): void
+    {
+        $memo = $this->send([$this->sito]);
+        $file = SubjectFile::query()->create(['code' => 'ICT/01', 'title' => 'ICT', 'status' => 'open']);
+        $list = MemoDisposalList::query()->create(['title' => 'List', 'status' => 'draft']);
+        $records = User::factory()->role(Role::Clerk)->create();
+        $this->loginAs($records);
+
+        foreach (['index', 'register', 'files.index', 'disposal.index'] as $page) {
+            $this->get(route("ememo.registry.{$page}"))->assertOk();
+        }
+        $this->assertFalse($records->can('registry', Memo::class) || $records->can('fileInRegistry', $memo) || $records->can('approve', $list));
+        $this->assertSame(['print'], array_keys(array_filter($this->get(route('ememo.show', $memo))->viewData('page')['props']['memo']['can'])));
+        $this->post(route('ememo.registry.file', $memo), ['subject_file_id' => $file->id])->assertSessionHasErrors('memo');
+        $this->assertNull($memo->refresh()->folio_number);
     }
 
     public function test_login_as_cannot_submit_a_memo_or_use_up_the_officers_password_attempts(): void

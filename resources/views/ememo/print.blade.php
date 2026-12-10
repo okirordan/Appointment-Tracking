@@ -127,10 +127,11 @@
         <table class="hdr">
             <tr><th scope="row">TO:</th><td>{{ implode('; ', $memo['address']['to']) ?: '—' }}</td></tr>
             @foreach($memo['address']['thru'] as $line)<tr><th scope="row">{{ $line['label'] }}</th><td>{{ $line['officer'] }}@if($minute = $line['minute'])@if($minuteSignatures[$minute['signature_id']] ?? null)<img class="from-sig" src="{{ $minuteSignatures[$minute['signature_id']] }}" alt="Signature of {{ $minute['name'] }}">@endif <span class="from-date">{{ $minute['status'] }}</span>@if($minute['comment'])<div class="thru-comment">{{ $minute['comment'] }}</div>@endif @endif</td></tr>@endforeach
-            <tr><th scope="row">FROM:</th><td>{{ $memo['address']['from'] ?? '—' }}@if($memo['signature'])@if($signature)<img class="from-sig" src="{{ $signature }}" alt="Signature">@endif<span class="from-date">{{ $memo['signature']['mode'] === 'for' ? $memo['signature']['statement'].' · ' : 'Signed ' }}{{ $memo['signature']['signed_at'] }}</span>@else <span class="from-date">(signature and date added on submission)</span>@endif</td></tr>
+            <tr><th scope="row">FROM:</th><td>{{ $memo['address']['from'] ?? '—' }}@if($memo['signature'])@if($signature)<img class="from-sig" src="{{ $signature }}" alt="Signature">@endif<span class="from-date">{{ $memo['signature']['mode'] === 'for' ? $memo['signature']['statement'].' · ' : 'Signed ' }}{{ $memo['signature']['signed_at'] }}</span>@elseif($memo['paper'])<span class="from-date">Signed on the paper original</span>@else <span class="from-date">(signature and date added on submission)</span>@endif</td></tr>
             @if($memo['address']['cc'])<tr><th scope="row">CC:</th><td>{{ implode('; ', $memo['address']['cc']) }}</td></tr>@endif
             <tr><th scope="row">DATE:</th><td>{{ $memo['date'] ?? 'Draft – issued on submission' }}</td></tr>
             <tr><th scope="row">REF:</th><td class="ref">{{ $memo['reference'] ?? 'Draft – issued on submission' }}</td></tr>
+            @if($memo['paper'])<tr><th scope="row">ORIGINAL:</th><td>Paper memo dated {{ $memo['paper']['date'] }}@if($memo['paper']['reference']), reference {{ $memo['paper']['reference'] }}@endif</td></tr>@endif
             @if($memo['revision'])<tr><th scope="row">REVISION:</th><td>Version {{ $memo['revision']['version'] }}, resubmitted {{ $memo['revision']['date'] }}</td></tr>@endif
             <tr><th scope="row">SUBJECT:</th><td class="subject">{{ $memo['subject'] }}</td></tr>
         </table>

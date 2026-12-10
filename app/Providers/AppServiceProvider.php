@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\EMemo\ActingAppointmentFeed;
+use App\Contracts\EMemo\EdrmsExporter;
 use App\Enums\Role;
 use App\Livewire\Pulse\AssignmentOperationsCard;
 use App\Models\AnnotationTitle;
@@ -15,6 +16,7 @@ use App\Models\CorrespondenceUpdate;
 use App\Models\Department;
 use App\Models\Division;
 use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoDisposalList;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\MailRecord;
 use App\Models\OrganizationalUnit;
@@ -26,6 +28,7 @@ use App\Models\User;
 use App\Models\UserPosition;
 use App\Models\Workstream;
 use App\Observers\MailRecordObserver;
+use App\Policies\EMemo\MemoDisposalListPolicy;
 use App\Policies\EMemo\MemoHistoryEntryPolicy;
 use App\Policies\EMemo\MemoPolicy;
 use App\Pulse\WindowsServerMetrics;
@@ -33,6 +36,7 @@ use App\Services\AuditLogger;
 use App\Services\DiagnosticRecorder;
 use App\Services\EMemo\MemoTaskLinkService;
 use App\Services\EMemo\NullActingAppointmentFeed;
+use App\Services\EMemo\NullEdrmsExporter;
 use App\Services\EMemo\Signing\ImageOtpSignatureProvider;
 use App\Services\EMemo\Signing\SignatureProvider;
 use App\Services\ImpersonationService;
@@ -68,6 +72,7 @@ class AppServiceProvider extends ServiceProvider
         // e-Memo signing: signature image plus re-authentication (decision D1).
         $this->app->bind(SignatureProvider::class, ImageOtpSignatureProvider::class);
         $this->app->bind(ActingAppointmentFeed::class, NullActingAppointmentFeed::class);
+        $this->app->bind(EdrmsExporter::class, NullEdrmsExporter::class);
     }
 
     public function boot(): void
@@ -106,6 +111,7 @@ class AppServiceProvider extends ServiceProvider
         // e-Memo (docs/ememo/IMPLEMENTATION_PLAN.md). Models live in a
         // sub-namespace, so the policies are registered explicitly.
         Gate::policy(Memo::class, MemoPolicy::class);
+        Gate::policy(MemoDisposalList::class, MemoDisposalListPolicy::class);
         Gate::policy(MemoHistoryEntry::class, MemoHistoryEntryPolicy::class);
         // Progress on an assignment created from a memo posts Feedback in its thread (FR-5.3).
         TaskHistory::created(fn (TaskHistory $history) => app(MemoTaskLinkService::class)->historyWritten($history));

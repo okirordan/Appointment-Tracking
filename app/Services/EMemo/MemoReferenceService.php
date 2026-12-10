@@ -2,7 +2,6 @@
 
 namespace App\Services\EMemo;
 
-use App\Enums\EMemo\MemoType;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoReferenceSeries;
 use Illuminate\Support\Facades\DB;
@@ -20,12 +19,16 @@ use LogicException;
  */
 class MemoReferenceService
 {
+    /** The series for paper memos Records scans in. */
+    public const PAPER = 'paper';
+
     private const TYPE_CODES = [
         'internal_memo' => 'MEMO',
         'loose_minute' => 'LM',
         'circular' => 'CIRC',
         'submission' => 'SUB',
         'custom' => 'GEN',
+        self::PAPER => 'PAPER',
     ];
 
     public function __construct(private EMemoSettings $settings) {}
@@ -41,16 +44,16 @@ class MemoReferenceService
         }
 
         return DB::transaction(function () use ($memo) {
-            $type = $memo->type;
+            $type = $memo->paper_origin ? self::PAPER : $memo->type->value;
             $pattern = $this->settings->referencePattern($type);
             $year = (int) now()->setTimezone(config('ememo.timezone'))->format('Y');
             $office = $this->officeCode($memo);
             $officeKey = str_contains($pattern, '{OFFICE}') ? $office : '*';
-            $scope = "{$type->value}|{$officeKey}|{$year}";
+            $scope = "{$type}|{$officeKey}|{$year}";
 
             DB::table('memo_reference_series')->insertOrIgnore([
                 'scope_key' => $scope,
-                'memo_type' => $type->value,
+                'memo_type' => $type,
                 'office_code' => $officeKey,
                 'year' => $year,
                 'last_number' => 0,
@@ -80,14 +83,20 @@ class MemoReferenceService
     /** The reference the memo would get if dispatched now. Nothing is reserved. */
     public function preview(Memo $memo): string
     {
-        $type = $memo->type;
+        $type = $memo->type->value;
         $pattern = $this->settings->referencePattern($type);
         $year = (int) now()->setTimezone(config('ememo.timezone'))->format('Y');
         $office = $this->officeCode($memo);
         $officeKey = str_contains($pattern, '{OFFICE}') ? $office : '*';
-        $last = (int) MemoReferenceSeries::query()->where('scope_key', "{$type->value}|{$officeKey}|{$year}")->value('last_number');
+        $last = (int) MemoReferenceSeries::query()->where('scope_key', "{$type}|{$officeKey}|{$year}")->value('last_number');
 
         return $this->render($pattern, $office, $year, $type, $last + 1);
+    }
+
+    /** The next reference in a series. Nothing is reserved. */
+    public function nextIn(MemoReferenceSeries $series): string
+    {
+        return $this->render($this->settings->referencePattern($series->memo_type), $series->office_code, $series->year, $series->memo_type, $series->last_number + 1);
     }
 
     /** Office code from the originating department (default) or unit. */
@@ -105,11 +114,11 @@ class MemoReferenceService
         return $clean === '' ? 'MOES' : mb_substr($clean, 0, 20);
     }
 
-    public function render(string $pattern, string $office, int $year, MemoType $type, int $number): string
+    public function render(string $pattern, string $office, int $year, string $type, int $number): string
     {
         $text = str_replace(
             ['{OFFICE}', '{YYYY}', '{YY}', '{TYPE}'],
-            [$office, (string) $year, substr((string) $year, -2), self::TYPE_CODES[$type->value]],
+            [$office, (string) $year, substr((string) $year, -2), self::TYPE_CODES[$type]],
             $pattern,
         );
 

@@ -61,6 +61,8 @@ class EMemoSettings
         foreach (MemoType::cases() as $type) {
             $definitions["ememo.reference.pattern.{$type->value}"] = ['pattern', $type->defaultReferencePattern(), "{$type->label()} reference pattern"];
         }
+        // Paper memos scanned in by Records are numbered apart, so they never take a number an office will issue.
+        $definitions['ememo.reference.pattern.paper'] = ['pattern', 'MoES/PAPER/{YYYY}/{NNNN}', 'Scanned paper memo reference pattern'];
 
         return $definitions;
     }
@@ -143,9 +145,10 @@ class EMemoSettings
         return $this->bool('ememo.filing.block_close_unfiled');
     }
 
-    public function referencePattern(MemoType $type): string
+    /** @param MemoType|string $type a memo type, its value, or "paper" */
+    public function referencePattern(MemoType|string $type): string
     {
-        return $this->raw("ememo.reference.pattern.{$type->value}");
+        return $this->raw('ememo.reference.pattern.'.($type instanceof MemoType ? $type->value : $type));
     }
 
     public function officeCodeSource(): string

@@ -32,7 +32,7 @@ use App\Services\ImpersonationService;
 class MemoPolicy
 {
     /** What a Super Admin may still do while logged in as an officer: look. */
-    private const VIEW_ONLY_ABILITIES = ['viewAny', 'view', 'viewHistory', 'viewCoverage', 'print', 'downloadAttachment'];
+    private const VIEW_ONLY_ABILITIES = ['viewAny', 'view', 'viewHistory', 'viewCoverage', 'print', 'downloadAttachment', 'viewRegistry'];
 
     public function __construct(
         private MemoActorResolver $actors,
@@ -324,6 +324,27 @@ class MemoPolicy
     public function linkSubjectFile(User $user, Memo $memo): bool
     {
         return $memo->folio_number === null && $this->minute($user, $memo);
+    }
+
+    /** E8: look at the registry desk, the register, the subject files and retention. Never in a delegate session. */
+    public function viewRegistry(User $user): bool
+    {
+        $actor = $this->actor($user);
+
+        return $actor->registry && $actor->canView();
+    }
+
+    /** E8: scan in paper memos and keep the subject files and retention classes. Refused during Login As. */
+    public function registry(User $user): bool
+    {
+        return $this->viewRegistry($user);
+    }
+
+    /** FR-8.3: Records files any issued memo it may see, and may move one that is filed. Confidential memos are filed by their holder. */
+    public function fileInRegistry(User $user, Memo $memo): bool
+    {
+        return $this->registry($user) && ! $memo->confidential && $memo->isDispatched() && $memo->status !== MemoStatus::Recalled
+            && $memo->disposal_list_id === null && $memo->disposed_at === null;
     }
 
     /** FR-5.5: anyone the memo has reached may set it aside until a date. */

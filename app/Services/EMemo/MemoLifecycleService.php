@@ -87,8 +87,19 @@ class MemoLifecycleService
         if ($open->isNotEmpty()) {
             $blockers[] = 'Linked ATS assignment '.$open->implode(', ').($open->count() > 1 ? ' are' : ' is').' not yet complete.';
         }
+        if ($memo->folio_number === null && $this->settings->blockCloseUnfiled()) {
+            $blockers[] = 'This memo is not on a subject file. Link it to a file, or ask Records to file it, before closing it.';
+        }
 
         return $blockers;
+    }
+
+    /** BR-17: while closing is not blocked, an unfiled memo only warns. */
+    public function unfiledWarning(Memo $memo): ?string
+    {
+        return $memo->folio_number === null && ! $this->settings->blockCloseUnfiled()
+            ? 'This memo is not on a subject file yet. You can still close it, and it stays in the unfiled queue until it is filed.'
+            : null;
     }
 
     public function close(Memo $memo, MemoActor $actor, ?string $note): Memo
@@ -186,7 +197,8 @@ class MemoLifecycleService
     /** BR-10: the closing office within the window, otherwise Records. */
     public function mayReopen(Memo $memo, MemoActor $actor): bool
     {
-        if (! $memo->status->isClosed() || $memo->closed_at === null) {
+        // A memo on a disposal list, or disposed of through one, stays closed (BR-18).
+        if (! $memo->status->isClosed() || $memo->closed_at === null || $memo->disposal_list_id !== null || $memo->disposed_at !== null) {
             return false;
         }
         $withinWindow = CarbonImmutable::instance($memo->closed_at)->addDays($this->settings->reopenWindowDays())->isFuture();

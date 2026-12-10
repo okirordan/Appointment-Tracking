@@ -7,6 +7,7 @@ use App\Models\UserPosition;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoFolders;
 use App\Services\EMemo\MemoOfficeDirectory;
+use App\Services\EMemo\MemoRegistryService;
 use Closure;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -34,6 +35,10 @@ class ShareEMemoRail
                     'folders' => app(MemoFolders::class)->rail($actor),
                     'canCompose' => $user->can('create', Memo::class),
                     'work' => [
+                        ...($user->can('viewRegistry', Memo::class) ? [
+                            ['key' => 'registry', 'label' => 'Registry desk', 'url' => route('ememo.registry.index'), 'count' => app(MemoRegistryService::class)->unfiled()->count()],
+                            ['key' => 'register', 'label' => 'Memo register', 'url' => route('ememo.registry.register')],
+                        ] : []),
                         ['key' => 'circulars', 'label' => 'Circulars', 'url' => route('ememo.circulars.index')],
                         ['key' => 'delegation', 'label' => 'Acting & delegation', 'url' => route('ememo.acting.index')],
                         ['key' => 'signature', 'label' => 'My signature', 'url' => route('ememo.my-signature')],

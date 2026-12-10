@@ -113,10 +113,10 @@ class MemoDispatchService
 
             // A subject file chosen in the draft gives the memo its folio now, if the file is still open.
             if ($memo->subject_file_id !== null && $memo->folio_number === null) {
-                $file = SubjectFile::query()->whereKey($memo->subject_file_id)->where('status', 'open')->first();
+                $file = SubjectFile::query()->whereKey($memo->subject_file_id)->where('status', 'open')
+                    ->when(! $memo->confidential, fn ($files) => $files->where('confidential', false))->first();
                 if ($file !== null) {
-                    $folio = $this->filing->file($memo, $file);
-                    $this->history->record($memo, MemoEventType::Filed, $actor->user, ['subject_file' => "{$file->code} · Folio {$folio}"]);
+                    $this->filing->file($memo, $file, $actor);
                 } else {
                     $memo->forceFill(['subject_file_id' => null])->save();
                 }
@@ -133,6 +133,16 @@ class MemoDispatchService
 
             return $memo->refresh();
         });
+    }
+
+    /** FR-8.5: a paper memo Records scanned in continues from here like any other. Call it inside the scan-in transaction. */
+    public function receivePaper(Memo $memo, MemoActor $actor): void
+    {
+        $memo->forceFill(['dispatched_at' => now(), 'last_submitted_at' => now(), 'version' => 1])->save();
+        $memo->forceFill(['search_text' => $this->searchText($memo)])->save();
+        $this->settleRoute($memo);
+        $this->saveVersion($memo, $actor);
+        $this->advance($memo, $actor);
     }
 
     /**
