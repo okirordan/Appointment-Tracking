@@ -5,6 +5,7 @@ namespace App\Services\EMemo;
 use App\Models\EMemo\MemoSignature;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\EMemo\Signing\MemoSigningCodes;
 use App\Services\ImpersonationService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class MemoSpecimenService
         private EMemoSettings $settings,
         private AuditLogger $audit,
         private ImpersonationService $support,
+        private MemoSigningCodes $codes,
     ) {}
 
     public function active(User $user): ?MemoSignature
@@ -104,9 +106,9 @@ class MemoSpecimenService
     /**
      * What the sign and act dialogs need: whether a specimen is on file (with
      * its image), whether one is required, where to upload one, and why signing
-     * is not possible at all from this session.
+     * is not possible at all from this session, and how a one-time code reaches them.
      *
-     * @return array{blocked: ?string, on_file: bool, required: bool, image_url: ?string, upload_url: string, store_url: string}
+     * @return array{blocked: ?string, on_file: bool, required: bool, image_url: ?string, upload_url: string, store_url: string, code: array{email: ?string, app: bool, shown: bool, setup_url: string}}
      */
     public function summary(User $user, ?string $back = null): array
     {
@@ -119,6 +121,7 @@ class MemoSpecimenService
             'image_url' => $specimen === null ? null : route('ememo.my-signature.image', ['v' => $specimen->id]),
             'upload_url' => route('ememo.my-signature', $back === null ? [] : ['back' => $back]),
             'store_url' => route('ememo.my-signature.store'),
+            'code' => $this->codes->options($user),
         ];
     }
 

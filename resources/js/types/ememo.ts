@@ -320,4 +320,21 @@ export interface Specimen {
     image_url: string | null;
     upload_url: string;
     store_url: string;
+    /** How the one-time signing code reaches them: their masked email, their app, or (development only) this page. */
+    code?: SigningCodeOptions;
+}
+
+export interface SigningCodeOptions {
+    email: string | null;
+    app: boolean;
+    shown: boolean;
+    setup_url: string;
+}
+
+/** The server's answer to a request for a signing code. The code itself is included in development only. */
+export interface SigningCodeSent {
+    sent_to: string | null;
+    minutes: number;
+    resend_seconds: number;
+    code?: string;
 }

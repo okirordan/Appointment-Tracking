@@ -24,6 +24,10 @@ return [
     // File types accepted as memo attachments (the size limit is a setting).
     'attachment_types' => ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'],
 
+    // Show the one-time signing code on the page. Left unset, it shows in development
+    // and test environments only. It never shows when APP_ENV is production.
+    'show_signing_code' => env('EMEMO_SHOW_SIGNING_CODE'),
+
     // Training data mirroring the prototype. Never runs in production.
     'demo_seed' => (bool) env('EMEMO_DEMO_SEED', false),
 ];

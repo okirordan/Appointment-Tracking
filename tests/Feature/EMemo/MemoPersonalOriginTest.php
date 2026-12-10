@@ -13,6 +13,7 @@ use App\Models\PrincipalDelegate;
 use App\Models\User;
 use App\Models\UserPosition;
 use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\Signing\MemoSigningCodes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
@@ -229,7 +230,7 @@ class MemoPersonalOriginTest extends TestCase
         $this->actingAs($pa)->post(route('acting-for.start', $principal))->assertRedirect();
         $uuid = $this->postJson(route('ememo.drafts.store'), $this->fields([$this->cHrm]))->assertOk()->json('uuid');
         $memo = Memo::query()->where('uuid', $uuid)->firstOrFail();
-        $this->post(route('ememo.dispatch', $memo), ['credential' => self::PASSWORD, 'confirm' => '1'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->post(route('ememo.dispatch', $memo), ['credential' => app(MemoSigningCodes::class)->issue($pa, $memo), 'confirm' => '1'])->assertSessionHasNoErrors()->assertRedirect();
         $memo->refresh();
         $this->assertSame($principal->full_name, $memo->originator_name);
         $this->assertSame('Permanent Secretary', $memo->originator_rank);

@@ -31,7 +31,7 @@ class EMemoSettingsTest extends TestCase
         $this->assertSame([480, 1020], $settings->officeHours());
         $this->assertSame([1, 2, 3, 4, 5], $settings->workingDays());
         $this->assertFalse($settings->blockCloseUnfiled());
-        $this->assertSame('image_reauth', $settings->raw('ememo.signing.method'));
+        $this->assertSame('image_otp', $settings->raw('ememo.signing.method'));
         // D2: reference patterns.
         $this->assertSame('MoES/{OFFICE}/MEMO/{YYYY}/{NNNN}', $settings->referencePattern(MemoType::InternalMemo));
         $this->assertSame('MoES/{OFFICE}/LM/{YYYY}/{NNNN}', $settings->referencePattern(MemoType::LooseMinute));

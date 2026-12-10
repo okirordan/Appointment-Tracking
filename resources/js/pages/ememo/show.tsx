@@ -57,7 +57,7 @@ type Dialog =
     | 'clarify-reply'
     | 'clarify-withdraw'
     | 'link-file';
-type Tab = 'thread' | 'route' | 'history';
+type Tab = 'history' | 'thread' | 'route';
 
 /** DATE and REF are issued once, when the originator first submits the memo. */
 const DRAFT_ISSUE = 'Draft – issued on submission';
@@ -65,7 +65,7 @@ const DRAFT_ISSUE = 'Draft – issued on submission';
 export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const errors = usePage().props.errors as Record<string, string>;
     const [dialog, setDialog] = useState<Dialog>(null);
-    const [tab, setTab] = useState<Tab>(memo.thread ? 'thread' : 'route');
+    const [tab, setTab] = useState<Tab>('history');
     const [processing, setProcessing] = useState(false);
     const [decisionOutcome, setDecisionOutcome] = useState<string | undefined>(undefined);
     const can = memo.can;
@@ -462,6 +462,16 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
 
                 <aside className="em-card em-side-panel">
                     <div className="em-tabs" role="tablist" aria-label="Memo details">
+                        <button
+                            type="button"
+                            role="tab"
+                            id="em-tab-history"
+                            aria-selected={tab === 'history'}
+                            aria-controls="em-panel-history"
+                            onClick={() => setTab('history')}
+                        >
+                            History
+                        </button>
                         {memo.thread && (
                             <button
                                 type="button"
@@ -483,16 +493,6 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                             onClick={() => setTab('route')}
                         >
                             Route
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            id="em-tab-history"
-                            aria-selected={tab === 'history'}
-                            aria-controls="em-panel-history"
-                            onClick={() => setTab('history')}
-                        >
-                            History
                         </button>
                     </div>
                     {tab === 'thread' && memo.thread ? (
@@ -607,6 +607,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     confirmError={errors.confirm}
                     specimen={memo.specimen}
                     reload={['memo']}
+                    memoForCode={async () => memo.uuid}
                     signatureError={errors.signature}
                     problems={Object.entries(errors)
                         .filter(([key]) => !['credential', 'confirm', 'signature'].includes(key))

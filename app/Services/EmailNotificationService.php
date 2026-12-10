@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Mail\MemoSigningCodeMail;
 use App\Mail\SystemNotificationMail;
 use App\Models\Notification;
 use App\Models\NotificationDelivery;
@@ -110,6 +111,24 @@ class EmailNotificationService
             return true;
         } catch (\Throwable $exception) {
             Log::error('Summary email failed', ['user_id' => $user->id, 'error' => $exception->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /** Sent straight away, not queued: the signer is waiting for it. The code is never logged. */
+    public function sendSigningCode(User $user, #[\SensitiveParameter] string $code, int $minutes): bool
+    {
+        if (! $this->isConfigured() || blank($user->email)) {
+            return false;
+        }
+        try {
+            $this->applyRuntimeConfiguration();
+            OutboundDelivery::measure('smtp', fn () => Mail::to($user->email)->send(new MemoSigningCodeMail($code, $minutes)));
+
+            return true;
+        } catch (\Throwable $exception) {
+            Log::error('Memo signing code email failed', ['user_id' => $user->id, 'error' => $exception->getMessage()]);
 
             return false;
         }

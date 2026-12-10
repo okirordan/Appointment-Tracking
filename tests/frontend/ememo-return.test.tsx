@@ -37,6 +37,7 @@ function memo(overrides: Record<string, unknown>, can: Record<string, boolean>):
         clocks: [],
         tasks: [],
         history: [],
+        versions: [],
         phrases: [],
         close_blockers: [],
         clarify_targets: [],
@@ -49,6 +50,18 @@ function memo(overrides: Record<string, unknown>, can: Record<string, boolean>):
 }
 
 beforeEach(() => post.mockClear());
+
+it('puts History first beside the memo, and opens on it', () => {
+    const history = [{ sequence: 1, event: 'Submitted', actor: 'B. Officer', post: 'ITO', when: '9 Dec 2026, 10:00', detail: null, version: null }];
+    render(<ShowMemo memo={memo({ history, thread: { messages: [] } }, {})} />);
+    const tabs = within(screen.getByRole('tablist', { name: 'Memo details' })).getAllByRole('tab');
+    expect(tabs.map((tab) => [tab.textContent?.trim(), tab.getAttribute('aria-selected')])).toEqual([
+        ['History', 'true'],
+        ['Thread', 'false'],
+        ['Route', 'false'],
+    ]);
+    expect(within(screen.getByRole('tabpanel', { name: 'History' })).getByText('Submitted')).toBeTruthy();
+});
 
 describe('Clarification on the memo page', () => {
     it('asks only an officer who has already acted, with a question', () => {

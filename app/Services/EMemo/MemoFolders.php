@@ -31,7 +31,7 @@ class MemoFolders
     public const FOLDERS = [
         'gateway' => ['Gateway queue', 'Memos waiting at your gateway to be placed before the principal, sent for advice or returned.', true],
         'decision' => ['For my decision', 'For-approval memos waiting for your office’s decision.', true],
-        'inbox' => ['Inbox', 'Memos addressed, forwarded or minuted to your offices, and your own memos that came back to you.', true],
+        'inbox' => ['Inbox', 'Memos addressed, forwarded or minuted to your offices, and your own memos that came back to you. They stay here after you read, answer or close them.', true],
         'pending' => ['Needs my action', 'Memos with a clock running for your office, oldest deadline first.', true],
         'thru' => ['To endorse (Thru)', 'Memos waiting for your office to endorse them and send them on.', true],
         'sent' => ['Sent', 'Memos your offices have dispatched.', true],
@@ -123,18 +123,19 @@ class MemoFolders
                     ->whereColumn('memo_parties.memo_id', 'memos.id')
                     ->whereIn('memo_parties.state', [MemoPartyState::Current->value, MemoPartyState::Done->value])
                     ->whereIn('memo_parties.position_id', $actor->actingPositionIds)),
-            'inbox' => $query->whereNotNull('memos.dispatched_at')->where(fn (Builder $inbox) => $inbox
-                ->where(fn (Builder $received) => $received
-                    ->whereNotIn('memos.status', [MemoStatus::Recalled->value, ...MemoStatus::closedValues()])
-                    ->whereExists($partyIn([MemoPartyRole::To, MemoPartyRole::Forwardee, MemoPartyRole::Minutee], $reached)))
-                // Back with the originator: closed and waiting to be received, or returned for revision.
-                ->orWhere(fn (Builder $back) => $back
-                    ->whereIn('memos.status', [MemoStatus::ClosedReturned->value, MemoStatus::Returned->value])
-                    ->where($mine))
-                // An officer further along asked for clarification.
-                ->orWhere(fn (Builder $asked) => $asked
-                    ->where('memos.status', MemoStatus::Clarification->value)
-                    ->whereRaw('('.$this->askedSql($actor).') is not null'))),
+            // Once a memo has come to the inbox it stays, whatever is done with it. Only a recall takes it away.
+            'inbox' => $query->whereNotNull('memos.dispatched_at')
+                ->where('memos.status', '!=', MemoStatus::Recalled->value)
+                ->where(fn (Builder $inbox) => $inbox
+                    ->whereExists(fn (QueryBuilder $parties) => $partyIn([MemoPartyRole::To, MemoPartyRole::Forwardee, MemoPartyRole::Minutee], [...$reached, MemoPartyState::Returned, MemoPartyState::Pending])($parties)
+                        ->whereNotNull('memo_parties.reached_at'))
+                    // Came back to the originator at some point: closed, or returned for revision.
+                    ->orWhere(fn (Builder $back) => $back->where($mine)
+                        ->where(fn (Builder $came) => $came->whereNotNull('memos.returned_to_originator_at')
+                            ->orWhere('memos.status', MemoStatus::Returned->value)
+                            ->orWhereRaw("({$this->cameBackSql()}) is not null")))
+                    // Asked for clarification, answered or not.
+                    ->orWhereRaw('('.$this->askedSql($actor, false).') is not null')),
             'pending' => $query->whereIn('memos.status', [...MemoStatus::openValues(), MemoStatus::UnderReview->value])
                 ->where(fn (Builder $due) => $due
                     ->whereExists(fn (QueryBuilder $clocks) => $clocks->selectRaw('1')->from('memo_clocks')
@@ -196,16 +197,24 @@ class MemoFolders
         };
     }
 
-    /** When the actor was asked for the clarification the memo is waiting for, if they were. */
-    private function askedSql(MemoActor $actor): string
+    /** When the actor was last asked for clarification, if they were: the one the memo is waiting for, or any. */
+    private function askedSql(MemoActor $actor, bool $open = true): string
     {
         // Integers only, so they are safe in the SQL (it is also used for ordering).
         $positions = implode(',', array_map('intval', $actor->positionIds() ?: [0]));
         $users = implode(',', array_map('intval', [$actor->user->id, $actor->realUser()->id]));
 
-        return 'select max(asked.asked_at) from memo_clarifications as asked where asked.memo_id = memos.id and asked.ended_at is null'
+        return 'select max(asked.asked_at) from memo_clarifications as asked where asked.memo_id = memos.id'
+            .($open ? ' and asked.ended_at is null' : '')
             ." and (asked.asked_position_id in ({$positions}) or (asked.asked_originator = 1"
             ." and (memos.created_by_user_id in ({$users}) or memos.created_on_behalf_of_user_id = ".(int) $actor->user->id.')))';
+    }
+
+    /** When the memo last came back to its originator, not just to an earlier officer in the chain. */
+    private function cameBackSql(): string
+    {
+        return "select max(back.created_at) from memo_events as back where back.memo_id = memos.id and (back.event = 'returned_to_originator'"
+            ." or (back.event = 'returned' and json_extract(back.metadata, '$.to') is null))";
     }
 
     /**
@@ -213,8 +222,19 @@ class MemoFolders
      * returned, returned for revision, or sent to them for clarification. Such
      * a memo is unread again and goes to the top, however old it is.
      */
-    private function newsSql(MemoActor $actor): string
+    private function newsSql(MemoActor $actor, string $folder): string
     {
+        if ($folder === 'inbox') {
+            // Closed and answered memos stay in the inbox, so a return is news only to the originator it came back to.
+            $positions = implode(',', array_map('intval', $actor->positionIds() ?: [0]));
+            $users = implode(',', array_map('intval', [$actor->user->id, $actor->realUser()->id]));
+            $mine = "(memos.origin_position_id in ({$positions}) or memos.created_by_user_id in ({$users}) or memos.created_on_behalf_of_user_id = ".(int) $actor->user->id.')';
+
+            return "case when {$mine} and memos.status in ('closed_returned', 'closed') and memos.returned_to_originator_at is not null then memos.returned_to_originator_at"
+                ." when {$mine} and memos.status = 'returned' then ({$this->cameBackSql()})"
+                ." else coalesce(({$this->askedSql($actor, false)}), case when {$mine} then ({$this->cameBackSql()}) end) end";
+        }
+
         return "case when memos.status in ('closed_returned', 'closed') then memos.returned_to_originator_at"
             ." when memos.status = 'returned' then (select max(back.created_at) from memo_events as back where back.memo_id = memos.id and back.event = 'returned')"
             ." when memos.status = 'clarification' then ({$this->askedSql($actor)}) end";
@@ -277,7 +297,7 @@ class MemoFolders
                 'reached_me_at' => DB::table('memo_parties')->selectRaw('max(reached_at)')
                     ->whereColumn('memo_parties.memo_id', 'memos.id')
                     ->where(fn (QueryBuilder $who) => $who->whereIn('memo_parties.position_id', $positions)->orWhere('memo_parties.user_id', $userId)),
-                'news_at' => DB::query()->selectRaw($this->newsSql($actor)),
+                'news_at' => DB::query()->selectRaw($this->newsSql($actor, $folder)),
                 'bring_up_on' => DB::table('memo_bring_ups')->select('bring_up_on')
                     ->whereColumn('memo_bring_ups.memo_id', 'memos.id')->where('memo_bring_ups.user_id', $userId)
                     ->whereNull('memo_bring_ups.fired_at')->whereNull('memo_bring_ups.cancelled_at')->limit(1),
@@ -289,7 +309,7 @@ class MemoFolders
             'drafts' => $query->orderByDesc('memos.updated_at'),
             'bu' => $query->orderBy('bring_up_on'),
             'closed' => $query->orderByDesc('memos.closed_at'),
-            'inbox', 'copied' => $query->orderByRaw("coalesce({$this->newsSql($actor)}, memos.dispatched_at) desc"),
+            'inbox', 'copied' => $query->orderByRaw("coalesce({$this->newsSql($actor, $folder)}, memos.dispatched_at) desc"),
             default => $query->orderByDesc('memos.dispatched_at'),
         };
 
@@ -353,7 +373,8 @@ class MemoFolders
                 match (true) {
                     $memo->status === MemoStatus::Clarification => 'Received',
                     $folder === 'copied' => 'Closed',
-                    default => 'Returned',
+                    $memo->status->isClosed() || $memo->status === MemoStatus::Returned => 'Returned',
+                    default => 'Received',
                 },
                 CarbonImmutable::parse($news, config('app.timezone')),
             ],
@@ -405,11 +426,11 @@ class MemoFolders
                     $userId = $actor->user->id;
                     $query->whereNotExists(fn (QueryBuilder $reads) => $reads->selectRaw('1')->from('memo_reads')
                         ->whereColumn('memo_reads.memo_id', 'memos.id')->where('memo_reads.user_id', $userId)
-                        ->whereRaw("memo_reads.last_read_at >= coalesce({$this->newsSql($actor)}, memo_reads.last_read_at)"));
+                        ->whereRaw("memo_reads.last_read_at >= coalesce({$this->newsSql($actor, $key)}, memo_reads.last_read_at)"));
                 }
                 $count = $query->count();
                 $overdue = $count > 0 && in_array($key, self::URGENT, true)
-                    && (clone $query)->where('memos.current_tag', MemoTag::Red->value)->exists();
+                    && (clone $query)->where('memos.current_tag', MemoTag::Red->value)->whereNotIn('memos.status', MemoStatus::closedValues())->exists();
                 // For my decision appears only when something is waiting.
                 if ($key === 'decision' && $count === 0) {
                     continue;

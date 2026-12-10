@@ -8,6 +8,9 @@ use App\Models\Position;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoDispatchService;
 use App\Services\EMemo\MemoDraftService;
+use App\Services\EMemo\MemoSpecimenService;
+use App\Services\EMemo\Signing\MemoSigningCodes;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -19,17 +22,32 @@ class MemoActionController extends Controller
         private MemoActorResolver $actors,
         private MemoDispatchService $service,
         private MemoDraftService $drafts,
+        private MemoSpecimenService $specimens,
+        private MemoSigningCodes $codes,
     ) {}
+
+    /** Email the signer a one-time code for this memo, once it is ready to go. */
+    public function code(Request $request, Memo $memo): JsonResponse
+    {
+        $this->authorize('dispatch', $memo);
+        $signer = $this->actor($request)->realUser();
+        $this->specimens->assertMaySign($signer);
+        if ($memo->status->isPreDispatch()) {
+            $this->drafts->assertComplete($memo);
+        }
+
+        return response()->json($this->codes->send($signer, $memo));
+    }
 
     public function dispatch(Request $request, Memo $memo): RedirectResponse
     {
         $this->authorize('dispatch', $memo);
         $data = $request->validate([
-            'credential' => ['required', 'string', 'max:255'],
+            'credential' => ['required', 'string', 'max:20'],
             'confirm' => ['accepted'],
             'lock_version' => ['nullable', 'integer', 'min:0'],
         ], [
-            'credential.required' => 'Enter your password or authenticator code to sign.',
+            'credential.required' => 'Enter your 6-digit code to sign.',
             'confirm.accepted' => 'Confirm that you are authorised to sign for this office.',
         ]);
 

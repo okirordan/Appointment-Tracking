@@ -124,6 +124,7 @@ Route::middleware('auth')->group(function () {
         Route::post('drafts/{memo}/attachments', [MemoAttachmentController::class, 'store'])->name('drafts.attachments.store');
         Route::delete('drafts/{memo}/attachments/{attachment}', [MemoAttachmentController::class, 'destroy'])->name('drafts.attachments.destroy');
         Route::post('memos/{memo}/dispatch', [MemoActionController::class, 'dispatch'])->middleware('throttle:10,1')->name('dispatch');
+        Route::post('memos/{memo}/signing-code', [MemoActionController::class, 'code'])->middleware('throttle:10,1')->name('signing-code');
         Route::get('memos/{memo}', [MemoController::class, 'show'])->name('show');
         Route::get('memos/{memo}/print', [MemoController::class, 'print'])->name('print');
         Route::get('memos/{memo}/signature', [MemoController::class, 'signature'])->name('signature');

@@ -102,6 +102,7 @@ describe('SignDialog', () => {
                 problems={['This memo was changed in another window.']}
                 processing={false}
                 onCancel={() => {}}
+                memoForCode={async () => 'm1'}
                 onSign={onSign}
             />,
         );
@@ -129,6 +130,7 @@ describe('SignDialog', () => {
                 signatureError="The officer must first sign in and set their own password."
                 processing={false}
                 onCancel={() => {}}
+                memoForCode={async () => 'm1'}
                 onSign={() => {}}
             />,
         );

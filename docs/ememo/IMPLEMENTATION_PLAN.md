@@ -642,14 +642,27 @@ The memo now follows the Ministry's real flow, replacing the review-and-sign-by-
 - **Actions in the chain.** "Forward / endorse" passes the memo on, with an optional minute. "Return for revision" needs a reason and goes straight to the originator, whoever returns it, including the addressee.
 - **Return and resubmit.** The originator revises the text (subject, body, due date, attachments). The route, addressees, type and confidentiality are locked while revising. Resubmission keeps DATE and REF, increments `memos.version`, saves the text in the append-only `memo_versions` table, and records a `resubmitted` event with the version and where it resumes. Setting `ememo.routing.resume_at_returner` (default on) resumes at the officer who returned it; officers before them stay done. When the setting is off, routing restarts at the first Thru officer. "Copy to a new draft" is now only for recalled memos.
 - **Address block** (memo page and print/PDF):
-  - TO: the addressees.
-  - THRU: numbered, in order, and omitted when there are none.
-  - FROM: the originator's name, rank (post) and office (unit), snapshotted on `memos.originator_*` at first submission.
-  - DATE and REF: issued once, on first submission. Before that they read "Draft – issued on submission". After a resubmission, a REVISION line shows the version and the resubmission date.
-  - REF follows the existing per-type reference pattern setting (`ememo.reference.pattern.*`, D2).
+    - TO: the addressees.
+    - THRU: numbered, in order, and omitted when there are none.
+    - FROM: the originator's name, rank (post) and office (unit), snapshotted on `memos.originator_*` at first submission.
+    - DATE and REF: issued once, on first submission. Before that they read "Draft – issued on submission". After a resubmission, a REVISION line shows the version and the resubmission date.
+    - REF follows the existing per-type reference pattern setting (`ememo.reference.pattern.*`, D2).
 - **Audit trail.** Every entry stores the officer's post and the memo version in its metadata, alongside the existing name, time, action and comment or reason. The memo page labels actions Created, Submitted, Forwarded, Returned for revision, Resubmitted and Minuted. The Versions list under the history shows every submitted version.
 - **Migration** `2026_12_09_000006` (additive, reversible): `memos.version`, `last_submitted_at`, `originator_name`, `originator_rank`, `originator_office`, and the `memo_versions` table.
 - **Tests:** `MemoChainTest` covers the acceptance checks; the compose UI tests check the FROM text and the route line.
+
+### 10.8 One-time codes for signing (as built)
+
+- **No passwords.** Submitting or resubmitting a memo needs a 6-digit one-time code: emailed to the person signing, or the current code from their authenticator app. This replaces the password described in sections 2 and 10.1. `signature_method` is `image_otp`; memos signed before keep `image_reauth`.
+- **Emailed codes** (`MemoSigningCodes`, table `memo_signing_codes`) work once, for one signer and one memo, for 10 minutes. Only a hash is stored. Asking again cancels the previous code, after 30 seconds. No code is sent until the memo is complete, and a submission that fails for another reason leaves the code usable. Five wrong codes in 15 minutes still lock signing for that person.
+- **Delegates** receive and enter their own code.
+- **Development.** The code is also shown in the dialog when `APP_ENV` is `local`, `development`, `dev` or `testing`. `EMEMO_SHOW_SIGNING_CODE` turns this on for another test server, or off. It never shows when `APP_ENV=production`.
+- **Before go-live.** `APP_ENV` must be `production`. Email must be set up under Settings, and each person needs an email address on their account or an authenticator app (Security page). Someone with neither cannot submit a memo; the dialog tells them what to do.
+
+### 10.9 Inbox and memo page (as built)
+
+- **The inbox keeps its memos.** A memo that came to an officer's inbox stays there after they read, answer, return or close it, and after the originator receives or resubmits it. Closed memos are in Closed as well. Only a recalled memo leaves. The unread count is unchanged: a memo is new again only to the person it came back to. Memos to endorse stay in To endorse (Thru), as before.
+- **History first.** The panel beside a memo opens on History, followed by Thread and Route.
 
 ## 11. Risks
 

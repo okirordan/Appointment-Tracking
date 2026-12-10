@@ -9,8 +9,10 @@ use App\Models\Position;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\EMemo\Signing\SignatureProvider;
+use Closure;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use SensitiveParameter;
 
 /**
  * Who may sign a memo and how the signature is applied (E2).
@@ -21,7 +23,8 @@ use Illuminate\Validation\ValidationException;
  *   acting for the holder with the "dispatch for" scope (FR-2.3). The memo
  *   then reads "Signed for <principal> by <delegate> under delegation".
  * - A memo from someone who holds no office is signed by its writer.
- * - Signing always needs fresh re-authentication, throttled per person.
+ * - Signing always needs a one-time code, emailed for that memo or from the
+ *   signer's authenticator app. Attempts are throttled per person.
  */
 class MemoSigningService
 {
@@ -91,12 +94,15 @@ class MemoSigningService
     }
 
     /**
-     * Re-authenticate the person really signing (the delegate in a delegate
-     * session). Failures are throttled and written to the audit log.
+     * Check the one-time code of the person really signing (the delegate in a
+     * delegate session). Failures are throttled and written to the audit log.
+     * The closure returned uses the code up; call it in the signing transaction.
+     *
+     * @return Closure(): bool
      *
      * @throws ValidationException
      */
-    public function reauthenticate(User $signer, string $credential, ?string $ip = null): void
+    public function reauthenticate(User $signer, Memo $memo, #[SensitiveParameter] string $code, ?string $ip = null): Closure
     {
         $key = 'ememo-sign:'.$signer->id;
         if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
@@ -106,13 +112,16 @@ class MemoSigningService
             ]);
         }
 
-        if (! $this->provider->authenticate($signer, $credential)) {
+        $proof = $this->provider->authenticate($signer, $memo, trim($code));
+        if ($proof === null) {
             RateLimiter::hit($key, self::DECAY_SECONDS);
             $this->audit->log('ememo', 'Failed e-Memo signing re-authentication', $signer, 'User', $signer->id, ['ip' => $ip]);
-            throw ValidationException::withMessages(['credential' => 'That password or code is not correct.']);
+            throw ValidationException::withMessages(['credential' => 'That code is not correct or has expired. Check it, or ask for a new one.']);
         }
 
         RateLimiter::clear($key);
+
+        return $proof;
     }
 
     public function method(): string

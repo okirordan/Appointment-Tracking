@@ -665,6 +665,15 @@ export default function Compose({ draft, detail, options, limits, author, specim
                     processing={processing}
                     onCancel={() => setSigning(false)}
                     onSign={(credential) => void onSign(credential)}
+                    memoForCode={async () => (await save('manual'))?.uuid ?? null}
+                    onNotReady={(errs) => {
+                        // A field to fix: back to the form, with the field highlighted.
+                        if (!Object.keys(errs).some((key) => FORM_FIELDS.includes(key))) return false;
+                        setErrors(errs);
+                        setSigning(false);
+                        pushToast('error', 'Please check the highlighted fields.');
+                        return true;
+                    }}
                 />
             )}
         </EMemoLayout>

@@ -14,6 +14,7 @@ use App\Models\PrincipalDelegate;
 use App\Models\SubjectFile;
 use App\Models\User;
 use App\Services\EMemo\EMemoSettings;
+use App\Services\EMemo\Signing\MemoSigningCodes;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
@@ -99,16 +100,16 @@ class MemoDispatchTest extends TestCase
         $this->signAs($this->pitoUser, $memo)->assertSessionHasErrors('thru');
     }
 
-    public function test_a_wrong_password_is_refused_audited_and_throttled(): void
+    public function test_a_wrong_code_is_refused_audited_and_throttled(): void
     {
         $memo = $this->draftAs($this->pitoUser, $this->pito, [$this->cHrm], ['thru' => [$this->acIct->id]]);
 
         for ($attempt = 1; $attempt <= 5; $attempt++) {
-            $this->signAs($this->pitoUser, $memo, 'wrong-password')->assertSessionHasErrors(['credential' => 'That password or code is not correct.']);
+            $this->signAs($this->pitoUser, $memo, 'wrong')->assertSessionHasErrors(['credential' => 'That code is not correct or has expired. Check it, or ask for a new one.']);
         }
         $this->assertSame(5, AuditLog::query()->where('action', 'Failed e-Memo signing re-authentication')->where('actor_user_id', $this->pitoUser->id)->count());
 
-        // The sixth attempt is locked out, even with the right password.
+        // The sixth attempt is locked out, even with the right code.
         $this->signAs($this->pitoUser, $memo)->assertSessionHasErrors('credential');
         $this->assertStringStartsWith('Too many failed attempts', session('errors')->first('credential'));
         $this->assertNull($memo->refresh()->reference);
@@ -151,8 +152,10 @@ class MemoDispatchTest extends TestCase
         $this->post(route('ememo.dispatch', $memo), ['credential' => self::PASSWORD, 'confirm' => '1'])->assertForbidden();
 
         $assignment->update(['memo_scopes' => ['view', 'draft', 'dispatch_for']]);
-        // The delegate confirms with their own password, never the principal's.
-        $this->post(route('ememo.dispatch', $memo), ['credential' => self::PASSWORD, 'confirm' => '1'])->assertSessionHasNoErrors();
+        // The delegate confirms with their own code, never the principal's.
+        $codes = app(MemoSigningCodes::class);
+        $this->post(route('ememo.dispatch', $memo), ['credential' => $codes->issue($this->pitoUser, $memo), 'confirm' => '1'])->assertSessionHasErrors('credential');
+        $this->post(route('ememo.dispatch', $memo), ['credential' => $codes->issue($pa, $memo), 'confirm' => '1'])->assertSessionHasNoErrors();
         $memo->refresh();
 
         $this->assertNotNull($memo->reference);

@@ -8,6 +8,7 @@ use App\Models\EMemo\MemoGateway;
 use App\Models\OrganizationalUnit;
 use App\Models\Position;
 use App\Models\User;
+use App\Services\EMemo\Signing\MemoSigningCodes;
 use Illuminate\Testing\TestResponse;
 
 /**
@@ -109,8 +110,11 @@ trait UsesEMemoOffices
         return Memo::query()->where('uuid', $response->json('uuid'))->firstOrFail();
     }
 
-    protected function signAs(User $user, Memo $memo, string $credential = self::PASSWORD): TestResponse
+    /** Sign with a fresh one-time code, or with the credential given. */
+    protected function signAs(User $user, Memo $memo, ?string $credential = null): TestResponse
     {
+        $credential ??= app(MemoSigningCodes::class)->issue($user, $memo);
+
         return $this->actingAs($user)->post(route('ememo.dispatch', $memo), ['credential' => $credential, 'confirm' => '1']);
     }
 

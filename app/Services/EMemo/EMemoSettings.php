@@ -45,9 +45,9 @@ class EMemoSettings
             'ememo.escalation.second_level' => ['bool', '0', 'Second-level escalation'],
             'ememo.reopen_window_days' => ['int', '90', 'Closing office may reopen within (days)'],
             'ememo.routing.resume_at_returner' => ['bool', '1', 'A resubmitted memo resumes at the officer who returned it (off: from the start of the chain)'],
-            // D1: legal opinion pending on signature image plus re-authentication.
-            'ememo.signing.method' => ['string', 'image_reauth', 'Signing method'],
-            'ememo.signing.allow_totp' => ['bool', '1', 'Accept an authenticator code instead of the password when signing'],
+            // D1: legal opinion pending on signature image plus a one-time code.
+            'ememo.signing.method' => ['string', 'image_otp', 'Signing method'],
+            'ememo.signing.allow_totp' => ['bool', '1', 'Accept a code from an authenticator app when signing, as well as an emailed code'],
             'ememo.signing.require_specimen' => ['bool', '1', 'Officers need a specimen signature on file before they submit or act on a memo'],
             'ememo.signing.minimum_hierarchy_level' => ['int', '40', 'Positions at this level or more senior may sign'],
             // D2: registry reference format.
@@ -248,7 +248,7 @@ class EMemoSettings
                 if ($key === 'ememo.reference.office_code_source' && ! in_array($text, ['department', 'unit'], true)) {
                     $fail('Choose department or unit.');
                 }
-                if ($key === 'ememo.signing.method' && ! in_array($text, ['image_reauth'], true)) {
+                if ($key === 'ememo.signing.method' && ! in_array($text, ['image_otp'], true)) {
                     $fail('Only signature image with re-authentication is available until PKI signing (phase 3).');
                 }
 

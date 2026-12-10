@@ -53,18 +53,21 @@ class MemoDispatchService
     ) {}
 
     /**
-     * Sign and dispatch (FR-2.1–2.3). Re-authentication happens first and is
-     * throttled; then, in one transaction, the reference is issued, the
-     * signature applied, the text locked and the memo routed.
+     * Sign and dispatch (FR-2.1–2.3). The one-time code is checked first, with
+     * throttling; then, in one transaction, the code is used up, the reference
+     * issued, the signature applied, the text locked and the memo routed.
      */
     public function dispatch(Memo $memo, MemoActor $actor, string $credential, ?int $lockVersion = null, ?string $ip = null): Memo
     {
-        // Before the password check, so a refused session never uses up the officer's attempts.
+        // Before the code is checked, so a refused session never uses up the officer's attempts.
         $this->specimens->assertMaySign($actor->realUser());
-        $this->signing->reauthenticate($actor->realUser(), $credential, $ip);
+        $useCode = $this->signing->reauthenticate($actor->realUser(), $memo, $credential, $ip);
 
-        return DB::transaction(function () use ($memo, $actor, $lockVersion) {
+        return DB::transaction(function () use ($memo, $actor, $lockVersion, $useCode) {
             $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            if (! $useCode()) {
+                throw ValidationException::withMessages(['credential' => 'That code has already been used. Ask for a new one.']);
+            }
             if ($memo->status === MemoStatus::Returned) {
                 return $this->resubmit($memo, $actor, $lockVersion);
             }

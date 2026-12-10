@@ -2881,3 +2881,29 @@ button.em-rail-compose {
         width: auto;
     }
 }
+
+/* One-time code in the sign dialog */
+.em-code-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.em-code-row input {
+    flex: 0 1 160px;
+    width: 160px;
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.2em;
+}
+.em-dev-code {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.em-dev-code strong {
+    font-size: 16px;
+    letter-spacing: 0.12em;
+}

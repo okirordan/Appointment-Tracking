@@ -33,7 +33,7 @@ use App\Services\AuditLogger;
 use App\Services\DiagnosticRecorder;
 use App\Services\EMemo\MemoTaskLinkService;
 use App\Services\EMemo\NullActingAppointmentFeed;
-use App\Services\EMemo\Signing\ImageReauthSignatureProvider;
+use App\Services\EMemo\Signing\ImageOtpSignatureProvider;
 use App\Services\EMemo\Signing\SignatureProvider;
 use App\Services\ImpersonationService;
 use App\Services\Mail\MailModePreferences;
@@ -66,7 +66,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // e-Memo signing: signature image plus re-authentication (decision D1).
-        $this->app->bind(SignatureProvider::class, ImageReauthSignatureProvider::class);
+        $this->app->bind(SignatureProvider::class, ImageOtpSignatureProvider::class);
         $this->app->bind(ActingAppointmentFeed::class, NullActingAppointmentFeed::class);
     }
 

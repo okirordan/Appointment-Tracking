@@ -200,7 +200,9 @@ class MemoReturnTest extends TestCase
         $this->actingAs($this->itoUser)->post(route('ememo.actions.receive', $memo), ['note' => 'Thank you.'])->assertSessionHasNoErrors()->assertRedirect();
 
         $this->assertSame(MemoStatus::Closed, $memo->refresh()->status);
-        $this->assertNull($this->row($this->itoUser, 'inbox', $memo), 'Received: it moves to Closed.');
+        $row = $this->row($this->itoUser, 'inbox', $memo);
+        $this->assertSame(['Closed', false], [$row['status']['label'], $row['unread']], 'Received: it stays in the inbox, read, and is in Closed too.');
+        $this->assertSame(0, $this->inboxCount($this->itoUser));
         $this->assertNotNull($this->row($this->itoUser, 'closed', $memo));
         $page = $this->page($this->itoUser, $memo);
         $last = end($page['endorsements']);
@@ -216,6 +218,55 @@ class MemoReturnTest extends TestCase
         $this->actingAs($this->commissioner)->post(route('ememo.actions.close', $memo), ['note' => 'Final.'])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertSame('Final.', $this->page($this->itoUser, $memo)['outcome']['comment']);
         $this->assertSame(2, Notification::query()->where('user_id', $this->itoUser->id)->where('type', 'memo_closed')->count());
+    }
+
+    public function test_a_memo_stays_in_the_inbox_after_it_is_read_answered_and_closed(): void
+    {
+        $memo = $this->send();
+        $this->forward($this->sitoUser, $memo);
+
+        // Asked for clarification, read and answered: still there, no longer new.
+        $this->ask($this->pitoUser, $memo, $this->sito, 'How many units?')->assertSessionHasNoErrors()->assertRedirect();
+        $this->ask($this->pitoUser, $memo, 'originator', 'x')->assertForbidden();
+        $this->reply($this->sitoUser, $memo, 'Two units.')->assertSessionHasNoErrors()->assertRedirect();
+        $this->page($this->sitoUser, $memo);
+        $row = $this->row($this->sitoUser, 'inbox', $memo);
+        $this->assertSame([false, 'Received'], [$row['unread'], $row['when']['label']]);
+        $this->assertNull($this->row($this->sitoUser, 'pending', $memo));
+        // Never in the inbox: the originator's memo has not come back yet, and PITO only endorses it.
+        $this->assertNull($this->row($this->itoUser, 'inbox', $memo));
+        $this->assertNull($this->row($this->pitoUser, 'inbox', $memo));
+
+        // The addressee reads it and closes it: it stays, and closing it does not make it new to them.
+        $this->forward($this->pitoUser, $memo);
+        $this->page($this->commissioner, $memo);
+        $this->assertFalse($this->row($this->commissioner, 'inbox', $memo)['unread']);
+        $this->travel(5)->minutes();
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.close', $memo), ['note' => 'Noted.'])->assertSessionHasNoErrors()->assertRedirect();
+        foreach ([$this->commissioner, $this->sitoUser] as $user) {
+            $row = $this->row($user, 'inbox', $memo);
+            $this->assertFalse($row['unread']);
+            $this->assertSame(0, $this->inboxCount($user));
+        }
+    }
+
+    public function test_a_returned_memo_stays_in_both_inboxes_after_it_is_resubmitted(): void
+    {
+        $memo = $this->sendAs($this->itoUser, $this->ito, [$this->cLeit]);
+        $this->travel(5)->minutes();
+        $this->page($this->commissioner, $memo);
+        $this->actingAs($this->commissioner)->post(route('ememo.actions.return', $memo), ['reason' => 'Attach the quotation.', 'to' => 'originator'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(MemoStatus::Returned, $memo->refresh()->status);
+        $this->assertFalse($this->row($this->commissioner, 'inbox', $memo)['unread'], 'The officer who returned it keeps it, read.');
+        $this->assertTrue($this->row($this->itoUser, 'inbox', $memo)['unread']);
+
+        $this->page($this->itoUser, $memo);
+        $this->travel(5)->minutes();
+        $this->signAs($this->itoUser, $memo)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame(MemoStatus::WithHolder, $memo->refresh()->status);
+        $row = $this->row($this->itoUser, 'inbox', $memo);
+        $this->assertSame([false, 'Received'], [$row['unread'], $row['when']['label']]);
+        $this->assertNotNull($this->row($this->commissioner, 'inbox', $memo));
     }
 
     public function test_a_deferred_decision_keeps_the_memo_with_the_addressee(): void
