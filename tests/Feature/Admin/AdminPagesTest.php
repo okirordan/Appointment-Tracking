@@ -98,7 +98,7 @@ class AdminPagesTest extends TestCase
         $this->actingAs($officer)->get(route('home'))
             ->assertInertia(fn ($page) => $page
                 ->where('branding.ministry_full_name', 'Ministry of Education and Sports')
-                ->where('branding.system_title', 'Assignment Tracking System'));
+                ->where('branding.system_title', 'ATS'));
 
         Setting::put('ministry_full_name', 'Ministry of Education, Science and Sports');
         Setting::put('system_title', 'Assignment Tracking Portal');

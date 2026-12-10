@@ -14,7 +14,7 @@ interface BasicHomeProps {
  */
 export default function BasicHome({ q, results, homeSummary }: BasicHomeProps) {
     return (
-        <BasicSettingsShell title="Assignment Tracking System" active="home">
+        <BasicSettingsShell title="Home" active="home">
             <BasicHomePanel q={q} results={results} summary={homeSummary} />
         </BasicSettingsShell>
     );

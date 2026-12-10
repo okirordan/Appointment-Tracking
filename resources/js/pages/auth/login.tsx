@@ -32,7 +32,7 @@ export default function Login({ status, loginPhotoUrl = null }: Props) {
             <div className={loginPhotoUrl ? 'login-hero has-photo' : 'login-hero'}>
                 {loginPhotoUrl && <img className="login-hero-photo" src={loginPhotoUrl} alt="" />}
                 <img className="login-hero-crest" src="/images/moes-crest.jpg" alt="MoES crest" />
-                <h1>Assignment Tracking System</h1>
+                <h1>ATS</h1>
                 <p>
                     Ministry of Education and Sports — Republic of Uganda. A central register for assignment ownership, progress, evidence, and
                     accountability.

@@ -123,7 +123,7 @@ self.addEventListener('push', (event) => {
                 payload = {};
             }
 
-            await self.registration.showNotification(payload.title || 'Assignment Tracking System', {
+            await self.registration.showNotification(payload.title || 'ATS', {
                 body: payload.body || 'You have a new notification. Open the system to view it.',
                 icon: '/pwa/icons/icon-192x192.png',
                 badge: '/pwa/icons/icon-96x96.png',

@@ -3,10 +3,10 @@ import ImpersonationBanner from '@/components/ats/impersonation-banner';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import BasicCorrespondenceList from './basic-correspondence-list';
+import BasicFooter from './basic-footer';
 import { BasicAssignmentForm, BasicCorrespondenceForm, BasicMailForm } from './basic-forms';
 import BasicHomePanel from './basic-home-panel';
 import { basicRoute, BasicRouteFrom } from './basic-route';
-import BasicFooter from './basic-footer';
 import BasicSiteHeader from './basic-site-header';
 import './basic.css';
 import type { MailDetail, Props } from './index';
@@ -25,8 +25,7 @@ export default function BasicMail(props: BasicProps) {
     const view = new URL(current, 'http://ats.local').searchParams.get('view') ?? props.mailView;
     const home = view === 'home' && !mail;
     const title =
-        mail?.subject ??
-        (home ? 'Assignment Tracking System' : direction === 'outgoing' ? 'Outgoing Mail' : direction === 'filed' ? 'Filed Mail' : 'Incoming Mail');
+        mail?.subject ?? (home ? 'Home' : direction === 'outgoing' ? 'Outgoing Mail' : direction === 'filed' ? 'Filed Mail' : 'Incoming Mail');
     const register = direction === 'outgoing' ? 'mail.outgoing.index' : direction === 'filed' ? 'mail.filed.index' : 'mail.incoming.index';
     return (
         <div className="mail-basic">

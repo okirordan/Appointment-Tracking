@@ -10,7 +10,7 @@ const form = vi.hoisted(() => ({ data: { photo: null as File | null, username: '
 
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
-    usePage: () => ({ props: { branding: { system_title: 'Assignment Tracking System', ministry_full_name: 'Ministry of Education and Sports' } } }),
+    usePage: () => ({ props: { branding: { system_title: 'ATS', ministry_full_name: 'Ministry of Education and Sports' } } }),
     useForm: () => ({ data: form.data, setData, post, processing: false, errors: {}, reset: vi.fn() }),
     router: { delete: del },
 }));
@@ -32,7 +32,7 @@ describe('login page photo', () => {
         expect(hero).not.toHaveClass('has-photo');
         expect(hero.querySelector('.login-hero-photo')).toBeNull();
         expect(screen.getByRole('img', { name: 'MoES crest' })).toBeInTheDocument();
-        expect(screen.getByRole('heading', { name: 'Assignment Tracking System' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'ATS' })).toBeInTheDocument();
     });
 
     it('puts the photo behind the crest and text, as decoration', () => {
@@ -44,16 +44,14 @@ describe('login page photo', () => {
         expect(photo).toHaveAttribute('alt', '');
         // The crest and title still render on top of the photo.
         expect(photo.compareDocumentPosition(screen.getByRole('img', { name: 'MoES crest' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(screen.getByRole('heading', { name: 'Assignment Tracking System' })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'ATS' })).toBeInTheDocument();
     });
 });
 
 describe('Settings: login page photo card', () => {
     it('previews the panel and offers saving only once a file is chosen', () => {
         withConfirm(<LoginPhotoCard currentUrl={null} />);
-        expect(screen.getByRole('img', { name: 'Preview of the sign-in panel' })).toHaveTextContent(
-            'Assignment Tracking SystemMinistry of Education and Sports',
-        );
+        expect(screen.getByRole('img', { name: 'Preview of the sign-in panel' })).toHaveTextContent('ATSMinistry of Education and Sports');
         expect(screen.getByRole('button', { name: /Save photo/ })).toBeDisabled();
         expect(screen.queryByRole('button', { name: /Remove photo/ })).not.toBeInTheDocument();
 

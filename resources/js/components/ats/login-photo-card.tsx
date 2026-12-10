@@ -66,7 +66,7 @@ export default function LoginPhotoCard({ currentUrl }: { currentUrl: string | nu
             >
                 {shown && <img className="login-hero-photo" src={shown} alt="" />}
                 <img className="login-hero-crest" src="/images/moes-crest.jpg" alt="" />
-                <strong>{branding?.system_title ?? 'Assignment Tracking System'}</strong>
+                <strong>{branding?.system_title ?? 'ATS'}</strong>
                 <span>{branding?.ministry_full_name ?? 'Ministry of Education and Sports'}</span>
             </div>
             {previewUrl && <p className="login-photo-status">Preview of the new photo. Save to use it on the sign-in page.</p>}

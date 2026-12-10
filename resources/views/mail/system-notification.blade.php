@@ -11,7 +11,7 @@
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#ffffff;border:1px solid #dce4df;border-radius:14px;overflow:hidden;">
             <tr><td style="padding:20px 28px;background:#075c37;color:#ffffff;">
                 <div style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.82;">{{ config('ats.ministry_short_name') }}</div>
-                <div style="margin-top:5px;font-size:18px;font-weight:700;">Assignment Tracking System</div>
+                <div style="margin-top:5px;font-size:18px;font-weight:700;">ATS</div>
             </td></tr>
             <tr><td style="padding:30px 28px;">
                 <h1 style="margin:0;font-size:21px;line-height:1.35;color:#17221c;">{{ $heading }}</h1>

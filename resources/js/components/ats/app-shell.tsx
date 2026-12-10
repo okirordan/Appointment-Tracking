@@ -3,9 +3,9 @@ import ImpersonationBanner from '@/components/ats/impersonation-banner';
 import Sidebar from '@/components/ats/sidebar';
 import TempCredentialModal from '@/components/ats/temp-credential-modal';
 import Topbar from '@/components/ats/topbar';
+import { getSidebarCollapsed, setSidebarCollapsed } from '@/lib/sidebar';
 import BasicSettingsShell from '@/pages/mail/basic-settings-shell';
 import ModeExperience from '@/pages/mail/mode-experience';
-import { getSidebarCollapsed, setSidebarCollapsed } from '@/lib/sidebar';
 import { Head, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 
@@ -26,7 +26,7 @@ export default function AppShell(props: AppShellProps) {
 
     if (basic) {
         return (
-            <BasicSettingsShell title={props.title ?? 'Assignment Tracking System'}>
+            <BasicSettingsShell title={props.title ?? 'Home'}>
                 <div className="workspace-basic">{props.children}</div>
             </BasicSettingsShell>
         );

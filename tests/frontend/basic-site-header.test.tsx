@@ -228,7 +228,7 @@ describe('Basic mode navigation', () => {
         render(<BasicSiteHeader />);
 
         const brand = screen.getByRole('link', { name: /Ministry of Education and Sports/ });
-        expect(brand).toHaveTextContent('Assignment Tracking System');
+        expect(brand).toHaveTextContent('ATS');
         expect(brand).not.toHaveTextContent('MoES');
     });
 });

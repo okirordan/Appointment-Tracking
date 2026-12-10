@@ -22,7 +22,7 @@ export default function Sidebar({ open, collapsed, onClose }: SidebarProps) {
                     <img src="/images/moes-crest.jpg" alt="MoES crest" />
                     <div className="brand-copy">
                         <div className="brand-t">{branding?.ministry_full_name ?? 'Ministry of Education and Sports'}</div>
-                        <div className="brand-s">{branding?.system_title ?? 'Assignment Tracking System'}</div>
+                        <div className="brand-s">{branding?.system_title ?? 'ATS'}</div>
                     </div>
                 </div>
                 <nav className="nav" aria-label="Main navigation">

@@ -162,7 +162,7 @@ export default function Settings({ branding, emailConfiguration, purgeEnabled, m
                         <Check aria-hidden="true" />
                         Save Branding
                     </button>
-                    <TypeSpecimen systemTitle={brandingForm.data.system_title || 'Assignment Tracking System'} />
+                    <TypeSpecimen systemTitle={brandingForm.data.system_title || 'ATS'} />
                 </form>
                 <LoginPhotoCard currentUrl={loginPhotoUrl} />
                 <HeroImageCard currentUrl={heroImageUrl} />
@@ -268,7 +268,7 @@ export default function Settings({ branding, emailConfiguration, purgeEnabled, m
                                 id="mail-from-name"
                                 value={emailForm.data.from_name}
                                 onChange={(event) => emailForm.setData('from_name', event.target.value)}
-                                placeholder="MoES Assignment Tracking System"
+                                placeholder="ATS"
                             />
                         </div>
                     </div>

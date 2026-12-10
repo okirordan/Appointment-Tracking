@@ -58,7 +58,13 @@ describe('officer dashboard board', () => {
     });
 
     it('lists upcoming deadlines beside the table', () => {
-        render(<OfficerDashboard stats={{ total: 1, completed: 0, overdue: 0, active: 1 }} upcoming={[row(9, 'active', 'Term report')]} assignments={[]} />);
+        render(
+            <OfficerDashboard
+                stats={{ total: 1, completed: 0, overdue: 0, active: 1 }}
+                upcoming={[row(9, 'active', 'Term report')]}
+                assignments={[]}
+            />,
+        );
 
         const deadlines = screen.getByRole('complementary', { name: 'Upcoming deadlines' });
         expect(within(deadlines).getByText('Term report')).toBeInTheDocument();
@@ -68,7 +74,7 @@ describe('officer dashboard board', () => {
 
 describe('type specimen', () => {
     it('names the three typefaces and their roles', () => {
-        render(<TypeSpecimen systemTitle="Assignment Tracking System" />);
+        render(<TypeSpecimen systemTitle="ATS" />);
 
         expect(screen.getByText('Mulish 700–800')).toBeInTheDocument();
         expect(screen.getByText('Instrument Sans')).toBeInTheDocument();

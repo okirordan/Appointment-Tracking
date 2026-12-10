@@ -15,7 +15,7 @@ class PwaTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/manifest+json')
             ->assertJson([
-                'name' => 'Assignment Tracking System',
+                'name' => 'ATS',
                 'short_name' => 'ATS',
                 'start_url' => '/',
                 'scope' => '/',

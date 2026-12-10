@@ -146,7 +146,7 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
                 <Link className="ats-brand" href={url('/home?type=all', clean)}>
                     <img src="/images/moes-crest.jpg" alt="Uganda coat of arms" width={40} height={40} />
                     <span>
-                        <strong>{props.branding?.system_title ?? 'Assignment Tracking System'}</strong>
+                        <strong>{props.branding?.system_title ?? 'ATS'}</strong>
                         <small>{props.branding?.ministry_full_name ?? 'Ministry of Education and Sports'}</small>
                     </span>
                 </Link>

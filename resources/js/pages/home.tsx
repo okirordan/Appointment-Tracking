@@ -271,7 +271,7 @@ export default function Home({ q, type, results }: Props) {
                                 setSearching(false);
                             }
                         }}
-                        aria-label="Search the Assignment Tracking System"
+                        aria-label="Search ATS"
                         placeholder="Search mail senders, task titles, subjects, references or staff"
                     />
                     <button type="submit" disabled={term.trim().length < minLength}>

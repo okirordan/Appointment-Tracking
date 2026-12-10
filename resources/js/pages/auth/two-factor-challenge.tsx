@@ -29,7 +29,7 @@ export default function TwoFactorChallenge() {
             </div>
             <div className="login-hero">
                 <img src="/images/moes-crest.jpg" alt="MoES crest" />
-                <h1>Assignment Tracking System</h1>
+                <h1>ATS</h1>
                 <p>Your password was accepted. Complete the second verification step to open your secure workspace.</p>
             </div>
             <div className="login-form-wrap">

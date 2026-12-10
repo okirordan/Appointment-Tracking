@@ -10,7 +10,7 @@ return [
 
     'ministry_full_name' => 'Ministry of Education and Sports',
     'ministry_short_name' => 'MoES',
-    'system_title' => 'Assignment Tracking System',
+    'system_title' => 'ATS',
 
     // Code of the department whose staff a Super Admin may make System Administrators.
     'administrator_department' => env('ATS_ADMINISTRATOR_DEPARTMENT', 'LEIT'),

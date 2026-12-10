@@ -103,7 +103,7 @@ export default function InstallPrompt() {
                 </div>
                 <div className="pwa-card-body">
                     <strong>Install ATS</strong>
-                    <p>Install the Assignment Tracking System on this device for faster access and an app-like experience.</p>
+                    <p>Install ATS on this device for faster access and an app-like experience.</p>
                     <div className="pwa-card-actions">
                         <button type="button" className="pwa-btn-primary" onClick={install}>
                             Install

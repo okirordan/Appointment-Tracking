@@ -22,7 +22,7 @@ export default function ConfirmPassword() {
             </div>
             <div className="login-hero">
                 <img src="/images/moes-crest.jpg" alt="MoES crest" />
-                <h1>Assignment Tracking System</h1>
+                <h1>ATS</h1>
                 <p>
                     Ministry of Education and Sports — Republic of Uganda. A central register for assignment ownership, progress, evidence, and
                     accountability.

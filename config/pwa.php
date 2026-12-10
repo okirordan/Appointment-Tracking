@@ -16,7 +16,7 @@ return [
 
     'enabled' => (bool) env('PWA_ENABLED', true),
 
-    'name' => env('PWA_NAME', 'Assignment Tracking System'),
+    'name' => env('PWA_NAME', 'ATS'),
     'short_name' => env('PWA_SHORT_NAME', 'ATS'),
     'description' => 'A digital system for assigning, tracking, updating, reviewing, and reporting organizational assignments.',
 

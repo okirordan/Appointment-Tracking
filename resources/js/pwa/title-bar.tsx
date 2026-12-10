@@ -118,7 +118,7 @@ export default function TitleBar() {
     return (
         <header className="pwa-titlebar" aria-label="Application title bar">
             <img src="/pwa/icons/icon-72x72.png" alt="" aria-hidden="true" />
-            <span className="pwa-titlebar-name">Assignment Tracking System</span>
+            <span className="pwa-titlebar-name">ATS</span>
             {!online && (
                 <span className="pwa-titlebar-status" role="status">
                     <WifiOff aria-hidden="true" />

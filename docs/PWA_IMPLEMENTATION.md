@@ -34,7 +34,7 @@ authorization, CSRF, sessions, routes and workflows are untouched.
 `config/pwa.php`, so name, short name and colours are configurable via env
 without editing a static file:
 
-- name: **Assignment Tracking System**, short name: **ATS**
+- name: **ATS**, short name: **ATS**
 - `start_url` `/`, `scope` `/`, `display: standalone`, `orientation: any`
 - `display_override: ["window-controls-overlay", "standalone"]` — desktop
   Chromium offers the Window Controls Overlay; everything else uses the
@@ -211,7 +211,7 @@ availability, icon files, worker/offline assets, conditional tags).
 Manual checklist (Chrome/Edge DevTools → Application):
 
 - **Install:** install from the address-bar icon or the in-app card; the
-  installed app opens standalone, named "Assignment Tracking System"
+  installed app opens standalone, named "ATS"
   ("ATS" short) with the crest icon; start URL `/` redirects through auth
   correctly.
 - **Offline:** DevTools → Network → Offline → navigate: branded offline

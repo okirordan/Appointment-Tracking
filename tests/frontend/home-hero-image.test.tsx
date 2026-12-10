@@ -20,7 +20,7 @@ vi.mock('@inertiajs/react', () => ({
             basicFeatures: { mail: true, ememo: true },
             auth: { user: { first_name: 'Amina', full_name: 'Amina Nakato' } },
             branding: {
-                system_title: 'Assignment Tracking System',
+                system_title: 'ATS',
                 ministry_full_name: 'Ministry of Education and Sports',
                 hero_image_url: shared.heroImage,
             },
