@@ -58,6 +58,8 @@ class MemoDispatchService
      */
     public function dispatch(Memo $memo, MemoActor $actor, string $credential, ?int $lockVersion = null, ?string $ip = null): Memo
     {
+        // Before the password check, so a refused session never uses up the officer's attempts.
+        $this->specimens->assertMaySign($actor->realUser());
         $this->signing->reauthenticate($actor->realUser(), $credential, $ip);
 
         return DB::transaction(function () use ($memo, $actor, $lockVersion) {

@@ -44,8 +44,13 @@ User Management shows Super Admins the reason in place of the button.
 
 Staff who have not yet set their own password are eligible. The forced password
 change is skipped for the support session only, and still applies when they sign
-in themselves. Until then no e-Memo can be signed, endorsed or minuted from the
-account and no specimen signature can be uploaded to it.
+in themselves.
+
+Memos can be read but not signed during support access, whoever the target is.
+Submitting, endorsing, returning, forwarding, minuting, deciding, recording the
+Minister's decision, closing with a minute and uploading a specimen signature are
+refused, and the dialogs say so. `MemoSpecimenService::assertMaySign` enforces it;
+call it from any new action that puts an officer's name to a memo.
 
 Session locking uses the shared database cache store by default, independently
 of the application's read/write cache failover. Redis lock acquisition can fail

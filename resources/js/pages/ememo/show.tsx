@@ -65,7 +65,8 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const can = memo.can;
     // Every action on the chain writes a signed minute: without a specimen on file the officer uploads one first.
     const acts = can.endorse || can.return || can.decide || can.close || can.forward;
-    const needsSpecimen = acts && !memo.specimen.on_file && memo.type.value !== 'circular';
+    const blocked = Boolean(memo.specimen.blocked);
+    const needsSpecimen = !blocked && acts && !memo.specimen.on_file && memo.type.value !== 'circular';
     const openDecision = (outcome?: string) => {
         setDecisionOutcome(outcome);
         setDialog('decision');
@@ -272,7 +273,12 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     {errors.memo}
                 </div>
             )}
-            {(needsSpecimen || errors.signature) && (
+            {blocked && (acts || can.minute || can.dispatch) && (
+                <div className="em-note em-note-bad" role="status">
+                    {memo.specimen.blocked}
+                </div>
+            )}
+            {!blocked && (needsSpecimen || errors.signature) && (
                 <div className="em-note em-note-bad" role="alert">
                     {errors.signature ?? 'Upload your specimen signature before you act on this memo. It is added to your minute automatically.'}{' '}
                     <a className="em-link" href={memo.specimen.upload_url}>
@@ -565,7 +571,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     submitLabel="Sign and forward"
                     phrases={memo.phrases}
                     footer={<SignaturePreview specimen={memo.specimen} error={errors.signature} />}
-                    blocked={!memo.specimen.on_file}
+                    blocked={blocked || !memo.specimen.on_file}
                     processing={processing}
                     error={errors.note}
                     onCancel={() => setDialog(null)}
@@ -744,7 +750,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                         optional={circular}
                         phrases={circular ? undefined : memo.phrases}
                         footer={circular ? undefined : <SignaturePreview specimen={memo.specimen} error={errors.signature} />}
-                        blocked={!circular && !memo.specimen.on_file}
+                        blocked={!circular && (blocked || !memo.specimen.on_file)}
                         processing={processing}
                         error={errors.note}
                         onCancel={() => setDialog(null)}
@@ -1142,7 +1148,12 @@ function ReturnDialog({
                     <button type="button" className="em-btn" onClick={onCancel}>
                         Cancel
                     </button>
-                    <button type="submit" form="em-return-form" className="em-btn em-btn-primary" disabled={processing || !specimen.on_file}>
+                    <button
+                        type="submit"
+                        form="em-return-form"
+                        className="em-btn em-btn-primary"
+                        disabled={processing || Boolean(specimen.blocked) || !specimen.on_file}
+                    >
                         Sign and return
                     </button>
                 </>
@@ -1227,7 +1238,7 @@ function ForwardDialog({
                     <button type="button" className="em-btn" onClick={onCancel}>
                         Cancel
                     </button>
-                    <button type="submit" form="em-forward-form" className="em-btn em-btn-primary" disabled={processing}>
+                    <button type="submit" form="em-forward-form" className="em-btn em-btn-primary" disabled={processing || Boolean(specimen.blocked)}>
                         Forward
                     </button>
                 </>

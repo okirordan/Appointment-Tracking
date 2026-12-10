@@ -233,23 +233,82 @@ class MemoMinutesTest extends TestCase
         $this->assertNull($draft->refresh()->reference);
     }
 
-    public function test_login_as_cannot_sign_for_an_officer_who_has_not_set_their_password(): void
+    /** Log in as an officer from a Super Admin account, through the real support session. */
+    private function loginAs(User $officer): User
     {
-        Storage::fake(config('ememo.disk'));
-        $memo = $this->send([$this->sito, $this->pito]);
-        $specimens = MemoSignature::query()->count();
-        $this->sitoUser->forceFill(['force_password_change' => true])->save();
         $admin = User::factory()->role(Role::Sysadmin)->create();
         $admin->assignRole('super_admin');
+        $this->flushSession();
+        $this->actingAs($admin)->post(route('admin.users.impersonate', $officer))->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($officer);
 
-        $this->actingAs($admin)->post(route('admin.users.impersonate', $this->sitoUser))->assertRedirect(route('home'));
-        $this->get(route('ememo.show', $memo))->assertOk();
-        $this->post(route('ememo.actions.endorse', $memo), ['note' => 'Supported.'])->assertSessionHasErrors('signature');
-        $this->post(route('ememo.my-signature.store'), ['file' => UploadedFile::fake()->image('signature.png', 400, 120)])->assertSessionHasErrors('file');
+        return $admin;
+    }
 
-        $this->assertSame(0, $memo->endorsements()->count());
-        $this->assertSame($this->sito->id, $this->current($memo->refresh()));
-        $this->assertSame($specimens, MemoSignature::query()->count());
+    public function test_login_as_can_read_a_memo_but_not_act_on_it_for_a_thru_officer(): void
+    {
+        Storage::fake(config('ememo.disk'));
+        // Whether or not the officer has set their own password.
+        foreach ([false, true] as $pending) {
+            $memo = $this->send([$this->sito, $this->pito]);
+            $specimens = MemoSignature::query()->count();
+            $this->sitoUser->forceFill(['force_password_change' => $pending])->save();
+
+            $this->loginAs($this->sitoUser);
+            $blocked = $this->get(route('ememo.show', $memo))->assertOk()->viewData('page')['props']['memo']['specimen']['blocked'];
+            $this->assertStringContainsString('Login As', $blocked);
+            $this->post(route('ememo.actions.endorse', $memo), ['note' => 'Supported.'])->assertSessionHasErrors(['signature' => $blocked]);
+            $this->post(route('ememo.actions.return', $memo), ['to' => 'originator', 'reason' => 'Revise.'])->assertSessionHasErrors('signature');
+            $this->post(route('ememo.my-signature.store'), ['file' => UploadedFile::fake()->image('signature.png', 400, 120)])->assertSessionHasErrors('file');
+
+            $this->assertSame(0, $memo->endorsements()->count());
+            $this->assertSame($this->sito->id, $this->current($memo->refresh()));
+            $this->assertSame($specimens, MemoSignature::query()->count());
+            $this->post(route('impersonation.stop'));
+        }
+
+        // The officer themself is not affected.
+        $this->sitoUser->forceFill(['force_password_change' => false])->save();
+        $this->flushSession();
+        $this->assertNull($this->page($this->sitoUser, $memo)['specimen']['blocked']);
+        $this->forward($this->sitoUser, $memo);
+        $this->assertSame(1, $memo->endorsements()->count());
+    }
+
+    public function test_login_as_cannot_minute_forward_decide_or_close_for_the_addressee(): void
+    {
+        $memo = $this->send([]);
+        $approval = $this->send([], ['action_required' => 'for_approval']);
+
+        $this->loginAs($this->commissioner);
+        $this->post(route('ememo.actions.minute', $memo), [
+            'targets' => [['type' => 'position', 'id' => $this->acIct->id]], 'body' => 'Please handle.', 'action_type' => 'for_action',
+        ])->assertSessionHasErrors('signature');
+        $this->post(route('ememo.actions.forward', $memo), ['position_id' => $this->cHrm->id, 'note' => 'For you.'])->assertSessionHasErrors('signature');
+        $this->post(route('ememo.actions.close', $memo), ['note' => 'Done.'])->assertSessionHasErrors('signature');
+        $this->post(route('ememo.actions.decision', $approval), ['outcome' => 'approved'])->assertSessionHasErrors('signature');
+
+        $this->assertDatabaseCount('memo_minutes', 0);
+        $this->assertDatabaseCount('memo_endorsements', 0);
+        $this->assertDatabaseCount('memo_decisions', 0);
+        $this->assertTrue($memo->refresh()->status->isOpen());
+    }
+
+    public function test_login_as_cannot_submit_a_memo_or_use_up_the_officers_password_attempts(): void
+    {
+        $draft = $this->draftAs($this->itoUser, $this->ito, [$this->cLeit]);
+
+        $this->loginAs($this->itoUser);
+        foreach ([self::PASSWORD, 'wrong', 'wrong', 'wrong', 'wrong', 'wrong'] as $credential) {
+            $this->post(route('ememo.dispatch', $draft), ['credential' => $credential, 'confirm' => '1'])
+                ->assertSessionHasErrors('signature')->assertSessionDoesntHaveErrors('credential');
+        }
+        $this->assertNull($draft->refresh()->reference);
+
+        $this->post(route('impersonation.stop'));
+        $this->flushSession();
+        $this->signAs($this->itoUser, $draft)->assertSessionHasNoErrors();
+        $this->assertNotNull($draft->refresh()->reference);
     }
 
     public function test_an_officer_uploads_their_specimen_once_and_a_replacement_keeps_old_minutes(): void

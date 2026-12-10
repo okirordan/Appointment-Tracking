@@ -5,6 +5,7 @@ namespace App\Services\EMemo;
 use App\Models\EMemo\MemoSignature;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\ImpersonationService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -19,7 +20,11 @@ use Illuminate\Validation\ValidationException;
  */
 class MemoSpecimenService
 {
-    public function __construct(private EMemoSettings $settings, private AuditLogger $audit) {}
+    public function __construct(
+        private EMemoSettings $settings,
+        private AuditLogger $audit,
+        private ImpersonationService $support,
+    ) {}
 
     public function active(User $user): ?MemoSignature
     {
@@ -27,14 +32,14 @@ class MemoSpecimenService
     }
 
     /**
-     * Stop the action when the officer has not set their own password, or has
-     * no specimen signature and one is required.
+     * Stop the action when nothing may be signed from this session, or the
+     * officer has no specimen signature and one is required.
      *
      * @throws ValidationException
      */
     public function require(User $user): ?MemoSignature
     {
-        $this->requireOwnPassword($user, 'signature');
+        $this->assertMaySign($user);
         $signature = $this->active($user);
         if ($signature === null && $this->settings->requireSpecimen()) {
             throw ValidationException::withMessages([
@@ -47,7 +52,7 @@ class MemoSpecimenService
 
     public function store(User $user, UploadedFile $file, ?User $uploadedBy = null): MemoSignature
     {
-        $this->requireOwnPassword($user, 'file');
+        $this->assertMaySign($user, 'file');
         $disk = (string) config('ememo.disk');
         $extension = $file->getMimeType() === 'image/png' ? 'png' : 'jpg';
         $path = $file->storeAs('ememo/signatures/'.$user->id, Str::uuid()->toString().'.'.$extension, $disk);
@@ -74,32 +79,41 @@ class MemoSpecimenService
     }
 
     /**
-     * An account still on its issued password can be opened through Super Admin
-     * "Login As". Nothing may be signed in that officer's name until they have
-     * signed in themselves and set a password only they know.
-     *
-     * @throws ValidationException
+     * Why nothing may be signed, minuted or decided in this officer's name from
+     * the current session, or null when it may. Super Admin "Login As" is for
+     * viewing and support: only the officer puts their name to a memo.
      */
-    private function requireOwnPassword(User $user, string $field): void
+    public function blockedReason(User $user): ?string
     {
-        if ($user->force_password_change) {
-            throw ValidationException::withMessages([
-                $field => 'Memos cannot be signed from this account yet. The officer must first sign in and set their own password.',
-            ]);
+        return match (true) {
+            $this->support->active() => 'You are using Login As, so you cannot sign, minute or decide memos for this officer. They must sign in and do it themselves.',
+            (bool) $user->force_password_change => 'Memos cannot be signed from this account yet. The officer must first sign in and set their own password.',
+            default => null,
+        };
+    }
+
+    /** @throws ValidationException */
+    public function assertMaySign(User $user, string $field = 'signature'): void
+    {
+        $reason = $this->blockedReason($user);
+        if ($reason !== null) {
+            throw ValidationException::withMessages([$field => $reason]);
         }
     }
 
     /**
      * What the sign and act dialogs need: whether a specimen is on file (with
-     * its image), whether one is required, and where to upload one.
+     * its image), whether one is required, where to upload one, and why signing
+     * is not possible at all from this session.
      *
-     * @return array{on_file: bool, required: bool, image_url: ?string, upload_url: string, store_url: string}
+     * @return array{blocked: ?string, on_file: bool, required: bool, image_url: ?string, upload_url: string, store_url: string}
      */
     public function summary(User $user, ?string $back = null): array
     {
         $specimen = $this->active($user);
 
         return [
+            'blocked' => $this->blockedReason($user),
             'on_file' => $specimen !== null,
             'required' => $this->settings->requireSpecimen(),
             'image_url' => $specimen === null ? null : route('ememo.my-signature.image', ['v' => $specimen->id]),

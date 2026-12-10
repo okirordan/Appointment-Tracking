@@ -22,6 +22,14 @@ class ImpersonationService
         return is_string($id) ? ImpersonationSession::find($id) : null;
     }
 
+    /** True while a Super Admin is logged in as another user. */
+    public function active(?Request $request = null): bool
+    {
+        $request ??= request();
+
+        return $request->hasSession() && $request->session()->has(self::KEY);
+    }
+
     public function eligible(User $target): bool
     {
         return $this->blockedReason($target) === null;

@@ -24,7 +24,7 @@ class RequirePasswordChange
 
         // A Super Admin logged in as this user cannot set the password for them
         // (GuardImpersonation blocks it and has already validated the session).
-        $support = $request->hasSession() && $request->session()->has(ImpersonationService::KEY);
+        $support = app(ImpersonationService::class)->active($request);
 
         if ($user !== null
             && ! $acting

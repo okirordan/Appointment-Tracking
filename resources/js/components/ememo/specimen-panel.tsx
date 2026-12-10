@@ -38,6 +38,14 @@ export default function SpecimenPanel({
         return () => URL.revokeObjectURL(url);
     }, [file]);
 
+    if (specimen.blocked) {
+        return (
+            <div className="em-note em-note-bad" role="alert">
+                {specimen.blocked}
+            </div>
+        );
+    }
+
     if (specimen.on_file && specimen.image_url) {
         return (
             <>

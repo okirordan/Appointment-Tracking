@@ -36,7 +36,7 @@ export default function SignDialog({
     const [credential, setCredential] = useState('');
     const [confirmed, setConfirmed] = useState(false);
     const [touched, setTouched] = useState(false);
-    const blocked = specimen !== undefined && specimen.required && !specimen.on_file;
+    const blocked = specimen !== undefined && (Boolean(specimen.blocked) || (specimen.required && !specimen.on_file));
 
     const submit = (event: FormEvent) => {
         event.preventDefault();

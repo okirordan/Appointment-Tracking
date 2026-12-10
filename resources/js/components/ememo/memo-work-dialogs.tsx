@@ -17,16 +17,38 @@ interface DialogProps {
     onSubmit: (data: Payload) => void;
 }
 
-function Footer({ form, label, processing, onCancel }: { form: string; label: string; processing: boolean; onCancel: () => void }) {
+function Footer({
+    form,
+    label,
+    processing,
+    blocked = false,
+    onCancel,
+}: {
+    form: string;
+    label: string;
+    processing: boolean;
+    blocked?: boolean;
+    onCancel: () => void;
+}) {
     return (
         <>
             <button type="button" className="em-btn" onClick={onCancel}>
                 Cancel
             </button>
-            <button type="submit" form={form} className="em-btn em-btn-primary" disabled={processing}>
+            <button type="submit" form={form} className="em-btn em-btn-primary" disabled={processing || blocked}>
                 {label}
             </button>
         </>
+    );
+}
+
+/** For actions that carry no specimen signature but are still the officer's own word. */
+function SigningRefused({ reason }: { reason?: string | null }) {
+    if (!reason) return null;
+    return (
+        <div className="em-note em-note-bad" role="alert">
+            {reason}
+        </div>
     );
 }
 
@@ -64,7 +86,15 @@ export function MinuteDialog({ memo, processing, errors, onCancel, onSubmit, can
             title="Minute this memo"
             description="Each office or officer you minute to gets the memo and, unless it is for information, their own clock."
             onClose={onCancel}
-            footer={<Footer form="em-minute-form" label="Send minute" processing={processing} onCancel={onCancel} />}
+            footer={
+                <Footer
+                    form="em-minute-form"
+                    label="Send minute"
+                    processing={processing}
+                    blocked={Boolean(memo.specimen.blocked)}
+                    onCancel={onCancel}
+                />
+            }
         >
             <form
                 id="em-minute-form"
@@ -87,6 +117,7 @@ export function MinuteDialog({ memo, processing, errors, onCancel, onSubmit, can
                     });
                 }}
             >
+                <SigningRefused reason={memo.specimen.blocked ?? errors.signature} />
                 <OfficePicker
                     id="em-minute-offices"
                     label="Offices"
@@ -368,7 +399,9 @@ export function DecisionDialog({
                     : 'The decision locks once recorded and is shown on the memo history. Only the office holder can record it, never a delegate or PA.'
             }
             onClose={onCancel}
-            footer={<Footer form={form} label="Record decision" processing={processing} onCancel={onCancel} />}
+            footer={
+                <Footer form={form} label="Record decision" processing={processing} blocked={Boolean(memo.specimen.blocked)} onCancel={onCancel} />
+            }
         >
             <form
                 id={form}
@@ -437,7 +470,11 @@ export function DecisionDialog({
                         {errors.note ?? (touched && noteMissing ? `${decisionNoteLabel(outcome)} is required for this decision.` : '')}
                     </span>
                 </div>
-                {!minister && <SignaturePreview specimen={memo.specimen} error={errors.signature} />}
+                {minister ? (
+                    <SigningRefused reason={memo.specimen.blocked ?? errors.signature} />
+                ) : (
+                    <SignaturePreview specimen={memo.specimen} error={errors.signature} />
+                )}
                 {minister && (
                     <div className="em-field">
                         <label htmlFor={`${form}-file`}>Signed copy (optional)</label>

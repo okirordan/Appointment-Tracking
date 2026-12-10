@@ -34,6 +34,7 @@ class SignatureController extends Controller
                 'uploaded_at' => $signature->created_at?->timezone(config('ememo.timezone'))->format('j M Y, H:i'),
             ],
             'name' => $user->full_name,
+            'blocked' => $this->specimens->blockedReason($user),
             'back' => $this->safeBack($request->query('back')),
         ]);
     }

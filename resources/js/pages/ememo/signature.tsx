@@ -6,6 +6,8 @@ import { useState, type FormEvent } from 'react';
 interface Props {
     signature: { image_url: string; uploaded_at: string | null } | null;
     name: string;
+    /** Why a signature cannot be uploaded from this session. */
+    blocked?: string | null;
     back: string | null;
 }
 
@@ -14,7 +16,7 @@ interface Props {
  * automatically to the FROM line of memos they submit and to every minute
  * they write as a memo passes through them.
  */
-export default function Signature({ signature, name, back }: Props) {
+export default function Signature({ signature, name, blocked, back }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
@@ -48,6 +50,12 @@ export default function Signature({ signature, name, back }: Props) {
                 </div>
             </div>
 
+            {blocked && (
+                <div className="em-note em-note-bad" role="status">
+                    {blocked}
+                </div>
+            )}
+
             <div className="em-card em-specimen">
                 <div>
                     <h3>On file for {name}</h3>
@@ -70,6 +78,7 @@ export default function Signature({ signature, name, back }: Props) {
                             id="em-specimen-file"
                             type="file"
                             accept="image/png,image/jpeg"
+                            disabled={Boolean(blocked)}
                             aria-describedby="em-specimen-hint em-specimen-error"
                             aria-invalid={error ? true : undefined}
                             onChange={(event) => choose(event.target.files?.[0] ?? null)}
@@ -83,7 +92,7 @@ export default function Signature({ signature, name, back }: Props) {
                         </span>
                     </div>
                     <div className="em-actions">
-                        <button type="submit" className="em-btn em-btn-primary" disabled={processing}>
+                        <button type="submit" className="em-btn em-btn-primary" disabled={processing || Boolean(blocked)}>
                             <UploadCloud aria-hidden="true" /> Save signature
                         </button>
                         {back && (

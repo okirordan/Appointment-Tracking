@@ -96,6 +96,8 @@ class MemoDecisionService
      */
     public function recordMinisterDecision(Memo $memo, MemoActor $actor, MemoDecisionOutcome $outcome, ?string $note, string $decidedBy, ?UploadedFile $file = null): MemoDecision
     {
+        $this->specimens->assertMaySign($actor->realUser());
+
         return DB::transaction(function () use ($memo, $actor, $outcome, $note, $decidedBy, $file) {
             $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
             if ($memo->decisions()->where('decision_for', 'minister')->exists()) {

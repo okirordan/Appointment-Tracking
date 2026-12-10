@@ -71,6 +71,19 @@ describe('DecisionDialog', () => {
         expect(screen.getByRole('link', { name: 'Open My signature' }).getAttribute('href')).toBe('/ememo/signature');
     });
 
+    it('says why and disables the button when nothing can be signed from this session', () => {
+        const blocked = { ...memo, specimen: { ...memo.specimen, blocked: 'You are using Login As.' } } as MemoDetail;
+        for (const minister of [false, true]) {
+            const { unmount } = render(
+                <DecisionDialog memo={blocked} minister={minister} processing={false} errors={{}} onCancel={() => {}} onSubmit={() => {}} />,
+            );
+            expect(screen.getByRole('alert').textContent).toBe('You are using Login As.');
+            expect((screen.getByRole('button', { name: 'Record decision' }) as HTMLButtonElement).disabled).toBe(true);
+            expect(screen.queryByAltText('Your specimen signature')).toBeNull();
+            unmount();
+        }
+    });
+
     it('records the Minister’s decision with who took it', () => {
         const onSubmit = vi.fn();
         render(<DecisionDialog memo={memo} minister processing={false} errors={{}} onCancel={() => {}} onSubmit={onSubmit} />);

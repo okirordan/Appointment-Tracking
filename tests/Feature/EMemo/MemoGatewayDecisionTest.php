@@ -231,6 +231,15 @@ class MemoGatewayDecisionTest extends TestCase
         $this->actingAs($this->ps)->post(route('ememo.actions.close', $memo))->assertForbidden();
 
         $this->actingAs($this->pa)->get(route('ememo.folders.show', 'gateway'))->assertInertia(fn (AssertableInertia $page) => $page->has('rows', 1));
+        // Nor from a Super Admin "Login As" session on the PS office.
+        $admin = User::factory()->role(Role::Sysadmin)->create();
+        $admin->assignRole('super_admin');
+        $this->actingAs($admin)->post(route('admin.users.impersonate', $this->pa))->assertRedirect(route('home'));
+        $this->post(route('ememo.actions.minister-decision', $memo), ['outcome' => 'approved', 'decided_by' => 'Hon. Minister'])->assertSessionHasErrors('signature');
+        $this->assertDatabaseCount('memo_decisions', 0);
+        $this->post(route('impersonation.stop'));
+        $this->flushSession();
+
         $this->actingAs($this->pa)->post(route('ememo.actions.minister-decision', $memo), [
             'outcome' => 'approved', 'decided_by' => 'Hon. Minister of Education and Sports', 'note' => 'Approved as submitted.',
         ])->assertSessionHasNoErrors();

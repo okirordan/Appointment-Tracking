@@ -41,6 +41,7 @@ class MemoMinuteService
         private MemoTaskLinkService $taskLinks,
         private WorkingCalendar $calendar,
         private EMemoSettings $settings,
+        private MemoSpecimenService $specimens,
     ) {}
 
     /**
@@ -78,6 +79,8 @@ class MemoMinuteService
      */
     public function minute(Memo $memo, MemoActor $actor, array $data): MemoMinute
     {
+        $this->specimens->assertMaySign($actor->realUser());
+
         return DB::transaction(function () use ($memo, $actor, $data) {
             $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
             $seat = $this->minutingSeat($memo, $actor);

@@ -288,6 +288,8 @@ export interface MemoThread {
 
 /** The signed-in officer's specimen signature, as the sign and act dialogs need it. */
 export interface Specimen {
+    /** Why nothing can be signed from this session (Login As, or no own password yet). */
+    blocked?: string | null;
     on_file: boolean;
     required: boolean;
     image_url: string | null;
