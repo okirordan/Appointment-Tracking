@@ -160,12 +160,9 @@ class User extends Authenticatable
 
     public function currentPositionAssignment(): HasOne
     {
+        // The newest of the current ones: a planned, cancelled or acting row added later must not hide the post.
         return $this->hasOne(UserPosition::class)
-            ->where('active', true)
-            ->where('is_primary', true)
-            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>=', now()))
-            ->latestOfMany();
+            ->ofMany(['id' => 'max'], fn ($query) => $query->current()->where('is_primary', true));
     }
 
     public function profileChanges(): HasMany

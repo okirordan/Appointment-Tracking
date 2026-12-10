@@ -104,6 +104,17 @@ class PositionAudit
         return $differences === 1;
     }
 
+    /**
+     * The rank a title stands for, whatever its specialism: every “Senior IT
+     * Officer – …” is one grade. Each Commissioner’s post is its own.
+     */
+    public static function grade(string $title): string
+    {
+        $rank = self::normalize(preg_split('/\s+[–—-]\s+|,|\(/u', $title, 2)[0]);
+
+        return preg_match('/(commissioner|director|secretary)$/', $rank) === 1 ? self::normalize($title) : $rank;
+    }
+
     /** @return list<array<string, string|int>> */
     private function shortNames(): array
     {
@@ -241,7 +252,7 @@ class PositionAudit
                 continue;
             }
             $department = $position->organizationalUnit?->department_id;
-            $candidates = $waiting->filter(fn (User $user) => $department !== null && $user->department_id === $department && $this->fits($user, $position));
+            $candidates = $waiting->filter(fn (User $user) => $department !== null && $user->department_id === $department && self::fits($user, $position));
             $reports = $this->reports($position);
             [$fix, $advice] = match (true) {
                 isset($this->merging[$position->id]) => ['Merge', "Merge into #{$this->merging[$position->id]}; see the Duplicates sheet."],
@@ -266,7 +277,7 @@ class PositionAudit
                 continue;
             }
             $matches = $this->positions->filter(fn (Position $position) => $user->department_id !== null
-                && $position->organizationalUnit?->department_id === $user->department_id && $this->fits($user, $position))
+                && $position->organizationalUnit?->department_id === $user->department_id && self::fits($user, $position))
                 ->sortBy(fn (Position $position) => count($this->holders($position)));
             $rows[] = $this->userRow('No post', $user, 'Reassign', match (true) {
                 $matches->isNotEmpty() => 'Assign to '.$matches->take(4)->map(fn (Position $position) => "#{$position->id} “{$position->title}” ({$this->place($position)}; ".(($held = count($this->holders($position))) === 0 ? 'vacant' : "{$held} holder(s)").')')->implode(' or ').'.',
@@ -378,7 +389,7 @@ class PositionAudit
     }
 
     /** The officer's job title is this post's, or one of the two leaves out the specialism. */
-    private function fits(User $user, Position $position): bool
+    public static function fits(User $user, Position $position): bool
     {
         $base = fn (string $title) => self::normalize(preg_split('/\s+[–—-]\s+|,|\(/u', $title, 2)[0]);
         [$title, $post] = [self::normalize((string) $user->title), self::normalize($position->title)];

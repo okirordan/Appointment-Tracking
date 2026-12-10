@@ -17,6 +17,7 @@ use App\Models\UserProfileChange;
 use App\Services\AdministratorAccessService;
 use App\Services\AuditLogger;
 use App\Services\ImpersonationService;
+use App\Services\PositionAdministration;
 use App\Services\StaffOrganizationalPlacementService;
 use App\Services\Tasks\AssignmentWorkflowService;
 use App\Services\UserPositionService;
@@ -39,6 +40,7 @@ class UserController extends Controller
         private UserPositionService $positions,
         private StaffOrganizationalPlacementService $placement,
         private AdministratorAccessService $administrators,
+        private PositionAdministration $posts,
     ) {}
 
     public function index(Request $request): Response
@@ -143,6 +145,7 @@ class UserController extends Controller
         $organizationalUnit = $position?->organizationalUnit
             ?? ($organizationalUnitId === null ? null : OrganizationalUnit::findOrFail($organizationalUnitId));
         if ($position !== null) {
+            $this->posts->refuseFullPost($position, null);
             // The appointment below writes the title, so the history starts with it.
             $data['title'] = null;
         }
@@ -365,6 +368,9 @@ class UserController extends Controller
         }
         if ($position !== null && $position->role_id !== $role->id && $role->name !== Role::Sysadmin->value) {
             throw ValidationException::withMessages(['role_id' => 'The system role must match the selected position’s configured role.']);
+        }
+        if ($position !== null && $user->currentPositionAssignment()->first()?->position_id !== $position->id) {
+            $this->posts->refuseFullPost($position, $user, $data['effective_date'] ?? null);
         }
         $organizationalUnit = $position?->organizationalUnit
             ?? (filled($data['organizational_unit_id'] ?? null) ? OrganizationalUnit::findOrFail($data['organizational_unit_id']) : null);

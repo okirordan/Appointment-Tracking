@@ -1,6 +1,6 @@
 # Positions, titles and abbreviations: audit and plan
 
-Status: **for review. No application code or data has been changed.**
+Status: **phases 1 to 3 are built** (10 December 2026). Phases 4 to 6 have not started: the modules still keep their own reading code, and the data clean-up has not run. The findings below describe the system before this work.
 Audited on 10 December 2026, on branch `feature/ememo-routing-previews` and the **local** database. Production counts may differ, so phase 5 starts with a dry run there.
 
 ## Summary

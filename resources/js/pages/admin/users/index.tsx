@@ -87,7 +87,7 @@ export default function UsersIndex({ search, status = '', users, roleOptions, or
         const ok = await confirm({
             title: user.active ? `Deactivate ${user.full_name}?` : `Activate ${user.full_name}?`,
             message: user.active
-                ? 'They will immediately lose access to ATS. Their tasks and history are preserved.'
+                ? 'They will immediately lose access to ATS and any post they hold becomes vacant. Their tasks and history are preserved.'
                 : 'They will regain access to ATS at their next sign-in.',
             confirmLabel: user.active ? 'Deactivate' : 'Activate',
             variant: user.active ? 'danger' : 'default',

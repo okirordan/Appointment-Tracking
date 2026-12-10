@@ -8,6 +8,7 @@ use App\Models\Department;
 use App\Models\RecipientAlias;
 use App\Models\User;
 use App\Services\Mail\RecipientSearchService;
+use App\Services\Mail\SharedTitleDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -48,9 +49,9 @@ class SharedTitleDirectoryTest extends TestCase
             'shorthand' => 'D/TEST', 'full_title' => $department->name,
         ])->assertCreated()->json('title');
 
-        $this->actingAs($admin)->get(route('admin.recipient-aliases.index'))->assertInertia(fn (Assert $page) => $page
-            ->component('admin/recipient-aliases/index')
-            ->where('titles', fn ($titles) => collect($titles)->contains('id', $created['id'])));
+        $this->actingAs($admin)->get(route('admin.positions.index', ['tab' => 'titles', 'q' => 'D/TEST']))->assertInertia(fn (Assert $page) => $page
+            ->component('admin/positions/index')
+            ->where('rows.data', fn ($titles) => collect($titles)->contains('id', $created['id'])));
 
         $this->actingAs($admin)->post(route('admin.recipient-aliases.store'), [
             'alias' => 'D/RECORDS', 'target_type' => 'department', 'target_id' => $department->id,
@@ -88,9 +89,11 @@ class SharedTitleDirectoryTest extends TestCase
         $admin = User::factory()->role(Role::Sysadmin)->create();
         $viewer = User::factory()->role(Role::Ps)->create();
         $officer = User::factory()->role(Role::Officer)->create();
+        // Shorthand can no longer be given to a person, but what exists keeps working.
         $this->actingAs($admin)->post(route('admin.recipient-aliases.store'), [
             'alias' => 'TEST/ROUTE', 'target_type' => 'officer', 'target_id' => $officer->id,
-        ])->assertSessionHasNoErrors();
+        ])->assertSessionHasErrors('target_type');
+        app(SharedTitleDirectory::class)->link(RecipientAlias::create(['alias' => 'TEST/ROUTE', 'target_type' => User::class, 'target_id' => $officer->id, 'active' => true]));
         $alias = RecipientAlias::where('normalized_alias', 'testroute')->firstOrFail();
         $title = $alias->annotationTitle;
         $this->actingAs($admin)->put(route('admin.annotation-titles.update', $title), [

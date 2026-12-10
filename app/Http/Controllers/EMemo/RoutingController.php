@@ -45,7 +45,7 @@ class RoutingController extends Controller
             ->where('alias', 'like', $like)->limit(15)->pluck('target_id');
 
         $positions = Position::query()->with('organizationalUnit')->where('active', true)
-            ->where(fn ($query) => $query->where('title', 'like', $like)->orWhereIn('id', $aliased))
+            ->where(fn ($query) => $query->where('title', 'like', $like)->orWhere('abbreviation', 'like', $like)->orWhereIn('id', $aliased))
             ->orderBy('hierarchy_level')->orderBy('title')->limit(15)->get();
         $labels = $this->offices->labelsFor($positions);
 

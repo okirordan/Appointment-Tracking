@@ -252,13 +252,13 @@ class RecipientSearchTest extends TestCase
 
         $this->assertFalse($alias->refresh()->active);
         $this->assertSame(3, AuditLog::where('target_type', 'RecipientAlias')->where('target_id', $alias->id)->count());
-        $this->actingAs($admin)->get(route('admin.recipient-aliases.index'))
+        $this->actingAs($admin)->get(route('admin.recipient-aliases.index'))->assertRedirect('/admin/positions?tab=words');
+        $this->actingAs($admin)->get(route('admin.positions.index', ['tab' => 'words', 'q' => 'C-HRM']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('admin/recipient-aliases/index')
-                ->where('aliases.0.alias', 'C-HRM')
-                ->where('aliases.0.active', false)
-                ->has('aliases.0.history', 3));
+                ->component('admin/positions/index')
+                ->where('rows.data.0.alias', 'C-HRM')
+                ->where('rows.data.0.active', false));
     }
 
     /** @return array{User, MailRecord, User, Department, OrganizationalUnit, Position} */

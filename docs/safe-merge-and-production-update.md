@@ -45,6 +45,7 @@ Review pending migrations. This branch adds database indexes, which may take tim
 
 ```bash
 php artisan migrate --force
+php artisan ats:store-mail-labels
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
@@ -52,6 +53,10 @@ php artisan event:cache
 php artisan queue:restart
 php artisan up
 ```
+
+`ats:store-mail-labels` stores the titles old letters were issued with. Allow about 10 minutes for 150,000 records; if it stops, run it again and it continues. Positions & Titles refuses to change a title or abbreviation until it has finished.
+
+The scheduler (`php artisan schedule:run` every minute) must be running. It brings changes of position into effect on their date.
 
 If your hosting uses prebuilt assets, use its normal build pipeline instead of running npm on production. Refresh PHP processes using your hosting procedure if required for OPcache.
 

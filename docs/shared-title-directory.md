@@ -4,7 +4,8 @@ Administrator recipient shorthands and the titles used to record or forward mail
 
 ## Behaviour
 
-- Administrators manage shared titles and recipient links on the recipient shorthands page. Titles added by secretaries appear there immediately.
+- Administrators manage shared titles and search words in **Positions & Titles** (`/admin/positions`), which replaced the recipient shorthands page. Titles added by secretaries appear under **Titles to match**.
+- A post's own abbreviation is edited on the post; its search word and mail title follow. A word can no longer be given to a person, because it belongs to the post they hold. Words already given to a person keep working.
 - Recording and forwarding title pickers search the shared designation, primary abbreviation and active alternative recipient abbreviations.
 - Adding an existing abbreviation or designation reuses its title. Alternative abbreviations for the same designation link to the existing title instead of creating duplicates.
 - Secretaries can add missing officer or department titles using **Abbreviation** and **Full designation**. The new title is selected without submitting the enclosing correspondence form.

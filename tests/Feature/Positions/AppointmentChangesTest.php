@@ -43,6 +43,8 @@ class AppointmentChangesTest extends TestCase
         $this->assertSame('IT Officer', $this->itoUser->title);
         $this->assertSame(Role::Officer, $this->itoUser->role);
         $this->assertSame([$this->ito->id], $this->heldBy($this->itoUser));
+        $this->assertSame($this->ito->id, $this->itoUser->currentPositionAssignment()->first()?->position_id);
+        $this->assertSame($this->ito->id, User::query()->with('currentPositionAssignment')->find($this->itoUser->id)->currentPositionAssignment?->position_id);
 
         $this->artisan('ats:apply-appointments')->assertSuccessful();
         $this->assertSame('IT Officer', $this->itoUser->refresh()->title);

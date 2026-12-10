@@ -31,12 +31,16 @@ class CoverageGapDetector
             ->where('memo_parties.state', MemoPartyState::Current->value)
             ->whereIn('memos.status', MemoStatus::openValues())
             ->whereNotNull('memo_parties.position_id')
-            ->whereNotIn('memo_parties.position_id', UserPosition::query()->current()
-                ->whereHas('user', fn ($user) => $user->where('active', true)->where('locked', false))
-                ->select('position_id'))
             ->groupBy('memo_parties.position_id')
             ->selectRaw('memo_parties.position_id, count(distinct memo_parties.memo_id) as open')
             ->pluck('open', 'position_id');
+        // A merged post's memos wait on the post it became.
+        $into = Position::withTrashed()->whereIn('id', $waiting->keys())->whereNotNull('merged_into_position_id')->pluck('merged_into_position_id', 'id');
+        $covered = UserPosition::query()->current()
+            ->whereHas('user', fn ($user) => $user->where('active', true)->where('locked', false))
+            ->pluck('position_id')->flip();
+        $waiting = $waiting->groupBy(fn ($open, $id) => $into[$id] ?? $id, preserveKeys: true)->map->sum()
+            ->reject(fn ($open, $id) => $covered->has($id));
         if ($waiting->isEmpty()) {
             return [];
         }

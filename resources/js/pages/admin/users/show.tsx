@@ -4,7 +4,7 @@ import FormErrorSummary from '@/components/ats/form-error-summary';
 import Modal from '@/components/ats/modal';
 import { ArrowLeft, Check, History, RotateCcw, Trash2, UserRound } from '@/components/icons';
 import type { SelectOption } from '@/types';
-import { router, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import OrganizationEntitySelect, { type StaffOrganizationOption } from './organization-entity-select';
 import RecordingDelegates, { type DelegateRow } from './recording-delegates';
@@ -336,7 +336,13 @@ export default function UserProfile({
                             </div>
                             <div>
                                 <span>Position</span>
-                                {userRecord.position_name ?? userRecord.title ?? '—'}
+                                {userRecord.position_id ? (
+                                    <Link href={route('admin.positions.show', userRecord.position_id)} className="text-[var(--pri)] underline">
+                                        {userRecord.position_name}
+                                    </Link>
+                                ) : (
+                                    (userRecord.title ?? '—')
+                                )}
                             </div>
                             <div>
                                 <span>Organizational entity</span>

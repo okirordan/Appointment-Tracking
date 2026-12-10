@@ -36,7 +36,7 @@ class NavigationService
                 ['key' => 'users', 'label' => 'User Management', 'icon' => 'users', 'route' => 'admin.users.index'],
                 ['key' => 'roles', 'label' => 'Roles & Permissions', 'icon' => 'shield-check', 'route' => 'admin.roles.index'],
                 ['key' => 'organization-structure', 'label' => 'Organization Structure', 'icon' => 'network', 'route' => 'admin.organization-structure.index'],
-                ['key' => 'recipient-aliases', 'label' => 'Recipient Shorthand', 'icon' => 'tags', 'route' => 'admin.recipient-aliases.index'],
+                ['key' => 'positions', 'label' => 'Positions & Titles', 'icon' => 'tags', 'route' => 'admin.positions.index'],
                 ['key' => 'reports', 'label' => 'Reports', 'icon' => 'bar-chart-3', 'route' => 'reports.index'],
                 ['key' => 'performance', 'label' => 'Performance Monitor', 'icon' => 'check-circle-2', 'route' => 'performance.index'],
                 ['key' => 'pulse', 'label' => 'System Pulse', 'icon' => 'activity', 'route' => 'pulse'],
@@ -113,7 +113,7 @@ class NavigationService
                 ['key' => 'users', 'label' => 'User Management', 'icon' => 'users', 'route' => 'admin.users.index'],
                 ['key' => 'roles', 'label' => 'Roles & Permissions', 'icon' => 'shield-check', 'route' => 'admin.roles.index'],
                 ['key' => 'organization-structure', 'label' => 'Organization Structure', 'icon' => 'network', 'route' => 'admin.organization-structure.index'],
-                ['key' => 'recipient-aliases', 'label' => 'Recipient Shorthand', 'icon' => 'tags', 'route' => 'admin.recipient-aliases.index'],
+                ['key' => 'positions', 'label' => 'Positions & Titles', 'icon' => 'tags', 'route' => 'admin.positions.index'],
             ]);
         }
 
@@ -157,7 +157,7 @@ class NavigationService
             'users', 'officer' => 'cyan',
             'roles', 'settings', 'admin' => 'purple',
             'organization-structure', 'imports' => 'orange',
-            'recipient-aliases' => 'pink',
+            'positions' => 'pink',
             'departments', 'divisions', 'dept', 'secretary', 'performance' => 'green',
             'mail', 'correspondence', 'exec' => 'amber',
             'audit', 'filed' => 'slate',

@@ -10,6 +10,7 @@ use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class SharedTitleController extends Controller
@@ -43,6 +44,28 @@ class SharedTitleController extends Controller
         ]);
 
         return back()->with('success', 'Shared title updated for recording and forwarding correspondence.');
+    }
+
+    /** Say what a mail title is: the name of a post, or a label used only in mail. */
+    public function match(Request $request, AnnotationTitle $annotationTitle, AuditLogger $audit): RedirectResponse
+    {
+        $data = $request->validate([
+            'position_id' => ['nullable', 'integer', Rule::exists('positions', 'id')->whereNull('deleted_at')->where('active', true)],
+            'mail_label' => ['required', 'boolean'],
+        ]);
+        $annotationTitle->update([
+            'position_id' => $data['position_id'] ?? null,
+            'mail_label' => ! isset($data['position_id']) && $request->boolean('mail_label'),
+            'updated_by_user_id' => $request->user()->id,
+        ]);
+        $position = $annotationTitle->position;
+        $audit->log('settings', match (true) {
+            $position !== null => "Linked mail title {$annotationTitle->shorthand} to {$position->title}",
+            $annotationTitle->mail_label => "Kept {$annotationTitle->shorthand} as a mail label",
+            default => "Returned mail title {$annotationTitle->shorthand} to the list to match",
+        }, $request->user(), 'AnnotationTitle', $annotationTitle->id, ['position_id' => $position?->id]);
+
+        return back()->with('success', $position !== null ? "{$annotationTitle->shorthand} now belongs to {$position->title}." : ($annotationTitle->mail_label ? "{$annotationTitle->shorthand} is kept as a mail label." : "{$annotationTitle->shorthand} is back on the list."));
     }
 
     public function toggle(Request $request, AnnotationTitle $annotationTitle, AuditLogger $audit): RedirectResponse
