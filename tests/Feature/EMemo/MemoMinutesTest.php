@@ -401,7 +401,9 @@ class MemoMinutesTest extends TestCase
         }
         // The minutes are below the memo body, oldest first.
         $this->assertStringContainsString(e($this->sitoUser->full_name).' – '.MemoShortTitle::for($this->label($this->sito)), $html);
-        $order = array_map(fn (string $text) => strpos($html, $text), ['<hr class="headrule">', '<p class="mtype">', 'TO:</th>', '<div class="body">', 'Minutes and comments</h2>', 'Supported for approval.', 'Recommended.']);
+        $order = array_map(fn (string $text) => strpos($html, $text), ['<hr class="headrule">', '<p class="mtype">', 'TO:</th>', '<div class="body">', 'Minutes and comments</h2>']);
+        $minutes = substr($html, (int) end($order));
+        array_push($order, ...array_map(fn (string $text) => end($order) + strpos($minutes, $text), ['Supported for approval.', 'Recommended.']));
         $this->assertNotContains(false, $order);
         $this->assertSame(collect($order)->sort()->values()->all(), $order);
         $this->assertStringContainsString($memo->reference, $html);
@@ -438,10 +440,56 @@ class MemoMinutesTest extends TestCase
         $this->assertCount(4, $page['flow']);
 
         $html = $this->actingAs($this->commissioner)->get(route('ememo.print', $memo))->assertOk()->getContent();
-        $order = array_map(fn (string $text) => strpos($html, $text), ['<p class="mtype">', '<div class="body">', 'Minutes and comments</h2>', e(implode(' → ', $page['flow'])), 'Prices were checked.', 'Supported.', 'Forwarded for approval.', '<div class="footer">']);
+        $this->assertLessThan(strpos($html, 'Minutes and comments</h2>'), strpos($html, '<div class="body">'));
+        $html = substr($html, strpos($html, '<div class="body">'));
+        $order = array_map(fn (string $text) => strpos($html, $text), ['<div class="body">', 'Minutes and comments</h2>', e(implode(' → ', $page['flow'])), 'Prices were checked.', 'Supported.', 'Forwarded for approval.', '<div class="footer">']);
         $this->assertNotContains(false, $order);
         $this->assertSame(collect($order)->sort()->values()->all(), $order);
         $this->assertStringNotContainsString('Only for the originator.', $html);
+    }
+
+    public function test_each_thru_officer_signs_and_comments_beside_their_name_like_from(): void
+    {
+        Storage::fake(config('ememo.disk'));
+        $this->actingAs($this->sitoUser)->post(route('ememo.my-signature.store'), ['file' => UploadedFile::fake()->image('signature.png', 400, 120)])
+            ->assertSessionHasNoErrors();
+        $memo = $this->send([$this->sito, $this->pito]);
+        $header = fn () => $this->page($this->itoUser, $memo)['address']['thru_minutes'];
+        $this->assertSame([null, null], $header());
+
+        $this->forward($this->sitoUser, $memo, 'Supported <b>fully</b>.');
+        [$first, $second] = $header();
+        $this->assertSame([$this->sitoUser->full_name.' – SITO', 'Supported <b>fully</b>.', null], [$first['officer'], $first['comment'], $second]);
+        $this->assertStringStartsWith('Signed ', $first['status']);
+        $this->assertNotNull($first['signature_url']);
+
+        $html = $this->actingAs($this->itoUser)->get(route('ememo.print', $memo))->assertOk()->getContent();
+        $top = substr($html, strpos($html, 'THRU:</th>'), strpos($html, 'FROM:</th>') - strpos($html, 'THRU:</th>'));
+        $this->assertStringContainsString('<img class="from-sig"', $top);
+        $this->assertStringContainsString(e('Supported <b>fully</b>.'), $top);
+        $this->assertStringContainsString($this->label($this->pito), $top);
+        $this->assertStringContainsString(e('Supported <b>fully</b>.'), substr($html, strpos($html, 'Minutes and comments</h2>')), 'The minutes below stay as they were.');
+        $this->get(route('ememo.print', $memo).'?format=pdf')->assertOk();
+    }
+
+    public function test_an_old_signature_never_stands_beside_revised_text_it_must_still_pass(): void
+    {
+        $memo = $this->send([$this->sito, $this->pito]);
+        $this->forward($this->sitoUser, $memo, 'Supported.');
+        $this->actingAs($this->pitoUser)->post(route('ememo.actions.return', $memo), ['reason' => 'Add the cost.', 'to' => 'originator'])->assertSessionHasNoErrors();
+        $header = fn () => $this->page($this->itoUser, $memo)['address']['thru_minutes'];
+        $this->assertSame('Add the cost.', $header()[1]['comment']);
+        $this->assertStringStartsWith('Returned ', $header()[1]['status']);
+
+        $this->signAs($this->itoUser, $memo->refresh())->assertSessionHasNoErrors();
+        $this->assertSame(2, (int) $memo->refresh()->version);
+        // It resumes at the officer who returned it: the first officer's signature says which version it was for.
+        $this->assertStringEndsWith('(version 1)', $header()[0]['status']);
+        $this->assertNull($header()[1]);
+
+        $this->forward($this->pitoUser, $memo, 'Now complete.');
+        $this->assertSame('Now complete.', $header()[1]['comment']);
+        $this->assertStringNotContainsString('version', $header()[1]['status']);
     }
 
     public function test_a_thru_comment_from_before_minutes_were_signed_is_still_shown(): void
@@ -452,6 +500,9 @@ class MemoMinutesTest extends TestCase
         DB::table('memo_endorsements')->where('memo_id', $memo->id)->delete();
         $this->actingAs($this->pitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Written after.'])->assertSessionHasNoErrors()->assertRedirect();
 
+        $top = $this->page($this->commissioner, $memo)['address']['thru_minutes'][0];
+        $this->assertSame(['Written before.', null], [$top['comment'], $top['signature_url']]);
+        $this->assertStringStartsWith('Forwarded ', $top['status']);
         $entries = $this->page($this->commissioner, $memo)['endorsements'];
         $this->assertSame([
             ['history', 'Thru 1', $this->sitoUser->full_name, 'Written before.', 'Forwarded to '.$this->label($this->pito)],

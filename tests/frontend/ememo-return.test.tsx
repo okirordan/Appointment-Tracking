@@ -27,7 +27,7 @@ function memo(overrides: Record<string, unknown>, can: Record<string, boolean>):
         tag: { value: 'green', label: 'On time' },
         personal: { flagged: false, bring_up: null },
         specimen: { on_file: true, required: true, image_url: '/sig', upload_url: '/up', store_url: '/store', blocked: null },
-        address: { to: ['C/LEIT'], thru: ['SITO', 'PITO'], cc: [], from: 'ITO' },
+        address: { to: ['C/LEIT'], thru: ['SITO', 'PITO'], thru_minutes: [null, null], cc: [], from: 'ITO' },
         letterhead: { address: 'P.O. Box 7063, Kampala', department: null },
         body_html: '<p>Body</p>',
         tracker: { steps: [], holder: null },
@@ -64,6 +64,24 @@ it('puts History first beside the memo, and opens on it', () => {
         ['Route', 'false'],
     ]);
     expect(within(screen.getByRole('tabpanel', { name: 'History' })).getByText('Submitted')).toBeTruthy();
+});
+
+it('shows each Thru officer who acted with their signature and comment beside the name', () => {
+    const minute = {
+        officer: 'A. Officer – SITO',
+        name: 'A. Officer',
+        comment: 'Supported, please approve.',
+        signature_url: '/sig/3',
+        status: 'Signed 9 Dec 2026, 10:05',
+    };
+    render(<ShowMemo memo={memo({ address: { to: ['C/LEIT'], thru: ['SITO', 'PITO'], thru_minutes: [minute, null], cc: [], from: 'ITO' } }, {})} />);
+    const line = screen.getByText('A. Officer – SITO').closest('dd')!;
+    expect(line.className).toBe('em-from');
+    expect(within(line).getByAltText('Signature of A. Officer').getAttribute('src')).toBe('/sig/3');
+    expect(within(line).getByText('Signed 9 Dec 2026, 10:05')).toBeTruthy();
+    expect(within(line).getByText('Supported, please approve.')).toBeTruthy();
+    // The next officer has not acted: only the office is named.
+    expect(line.nextElementSibling?.nextElementSibling?.innerHTML).toBe('PITO');
 });
 
 describe('Clarification on the memo page', () => {

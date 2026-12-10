@@ -47,6 +47,28 @@ class MemoMinuteTrail
     }
 
     /**
+     * What stands beside each Thru officer at the top of the memo, as the
+     * signature stands beside FROM: their latest minute that passed the memo on
+     * or sent it back. Null for an officer who has not acted. Once the memo is
+     * revised and has to come to them again, what they signed before is left to
+     * the minutes below, so it never reads as agreeing to the new text.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     * @return list<array<string, mixed>|null> in the order of the THRU lines
+     */
+    public function besideThru(Memo $memo, array $entries): array
+    {
+        $acted = [MemoEndorsementAction::Forwarded->value, MemoEndorsementAction::Returned->value];
+        $version = max(1, (int) $memo->version);
+
+        return $this->thru($memo)->map(fn (MemoParty $party) => collect($entries)->last(
+            fn (array $entry) => $entry['source'] !== 'thread' && in_array($entry['action']['value'], $acted, true)
+                && $entry['party_role'] === MemoPartyRole::Thru && $entry['position_id'] === $party->position_id
+                && ($entry['version'] === $version || $party->state === MemoPartyState::Done)
+        ))->all();
+    }
+
+    /**
      * Where the memo started: its originator, and the office it went to first.
      *
      * @return array{label: string, target: string}|null
@@ -106,6 +128,8 @@ class MemoMinuteTrail
         return $signed->map(fn (MemoEndorsement $entry) => [
             'id' => $entry->id,
             'source' => 'minute',
+            'party_role' => $entry->role,
+            'position_id' => $entry->position_id,
             'sequence' => $entry->sequence,
             'title' => $entry->officer_title,
             'short_title' => $entry->officer_abbreviation,
@@ -148,6 +172,8 @@ class MemoMinuteTrail
                 return [
                     'id' => $event->id,
                     'source' => 'history',
+                    'party_role' => $party->role,
+                    'position_id' => $party->position_id,
                     'sequence' => $event->sequence,
                     'title' => $title,
                     'short_title' => MemoShortTitle::for($title),
@@ -180,6 +206,8 @@ class MemoMinuteTrail
                 return [
                     'id' => $message->id,
                     'source' => 'thread',
+                    'party_role' => MemoPartyRole::Thru,
+                    'position_id' => $message->author_position_id,
                     'sequence' => $message->id,
                     'title' => $title,
                     'short_title' => $message->author_abbreviation,

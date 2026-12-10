@@ -125,6 +125,8 @@ class MemoPresenter
                 'to' => $byRole(MemoPartyRole::To)->pluck('label_snapshot')->all(),
                 // In the order the originator chose; only officers the memo passes through.
                 'thru' => $byRole(MemoPartyRole::Thru)->pluck('label_snapshot')->all(),
+                // Beside each of them, once they have acted: name, signature, time and comment.
+                'thru_minutes' => array_map(fn (?array $entry) => $entry === null ? null : $this->thruMinute($memo, $entry), $this->trail->besideThru($memo, $minutes)),
                 'cc' => $byRole(MemoPartyRole::Cc)->pluck('label_snapshot')->all(),
                 // Name and short role title only: "Aneru – ITO".
                 'from' => implode(' – ', array_filter([$originator['name'], $originator['role']])) ?: null,
@@ -169,7 +171,7 @@ class MemoPresenter
                 'value' => $target['key'],
                 'label' => $target['label'].($target['name'] ? " – {$target['name']}" : '').($target['key'] === MemoClarificationService::ORIGINATOR ? ' (originator)' : ''),
             ])->all() : [],
-            'endorsements' => array_map(fn (array $entry) => [...array_diff_key($entry, ['at' => true]), 'when' => $this->dateTime($entry['at'])], $minutes),
+            'endorsements' => array_map(fn (array $entry) => [...array_diff_key($entry, ['at' => true, 'party_role' => true, 'position_id' => true]), 'when' => $this->dateTime($entry['at'])], $minutes),
             // How the memo moved, office by office, and how it set out.
             'flow' => $this->trail->flow($memo, $minutes),
             'submitted' => ($start = $this->trail->start($memo)) === null ? null : [
@@ -290,6 +292,25 @@ class MemoPresenter
             ] : null,
             'flagged_urgent' => $memo->isDispatched() && $this->gateway->isFlaggedUrgent($memo),
             'close_blockers' => $gate->allows('close', $memo) ? $this->lifecycle->blockers($memo) : [],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $entry  from MemoMinuteTrail
+     * @return array<string, mixed>
+     */
+    private function thruMinute(Memo $memo, array $entry): array
+    {
+        $returned = $entry['action']['value'] === MemoEndorsementAction::Returned->value;
+        $verb = $returned || $entry['signature_id'] === null ? $entry['action']['label'] : 'Signed';
+
+        return [
+            'officer' => $entry['name'].' – '.($entry['short_title'] ?? $entry['title']),
+            'name' => $entry['name'],
+            'comment' => $entry['comment'],
+            'signature_id' => $entry['signature_id'],
+            'signature_url' => $entry['signature_url'],
+            'status' => $verb.' '.$this->dateTime($entry['at']).($entry['version'] < (int) $memo->version ? " (version {$entry['version']})" : ''),
         ];
     }
 

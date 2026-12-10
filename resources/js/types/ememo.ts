@@ -77,6 +77,8 @@ export interface MemoDetail {
     address: {
         to: string[];
         thru: string[];
+        /** Beside each Thru officer, in the same order; null until they act. */
+        thru_minutes: ({ officer: string; name: string; comment: string | null; signature_url: string | null; status: string } | null)[];
         cc: string[];
         from: string | null;
         from_parts: { name: string | null; role: string | null };

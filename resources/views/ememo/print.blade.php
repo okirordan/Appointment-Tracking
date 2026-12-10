@@ -28,6 +28,7 @@
         .hdr td { padding: 3px 0; vertical-align: top; }
         .hdr .from-sig { height: 34px; width: auto; vertical-align: middle; margin: 0 10px; }
         .hdr .from-date { font-size: 9pt; color: #5f5a50; }
+        .hdr .thru-comment { margin: 1px 0 3px; font-size: 10pt; font-style: italic; white-space: pre-wrap; }
         .hdr .subject { font-weight: bold; text-transform: uppercase; text-decoration: underline; }
         /* Minutes and comments follow the memo, one numbered step per officer. The area grows with them and runs on to the next page if it must. */
         .minutes { margin: 20px 0 0; padding: 6px 10px 4px; border: 1px solid #b4ad9f; page-break-inside: auto; }
@@ -96,7 +97,7 @@
 
         <table class="hdr">
             <tr><th scope="row">TO:</th><td>{{ implode('; ', $memo['address']['to']) ?: '—' }}</td></tr>
-            @foreach($memo['address']['thru'] as $office)<tr><th scope="row">{{ $loop->first ? 'THRU:' : '' }}</th><td>{{ $office }}</td></tr>@endforeach
+            @foreach($memo['address']['thru'] as $office)<tr><th scope="row">{{ $loop->first ? 'THRU:' : '' }}</th><td>@if($minute = $memo['address']['thru_minutes'][$loop->index] ?? null){{ $minute['officer'] }}@if($minuteSignatures[$minute['signature_id']] ?? null)<img class="from-sig" src="{{ $minuteSignatures[$minute['signature_id']] }}" alt="Signature of {{ $minute['name'] }}">@endif <span class="from-date">{{ $minute['status'] }}</span>@if($minute['comment'])<div class="thru-comment">{{ $minute['comment'] }}</div>@endif @else{{ $office }}@endif</td></tr>@endforeach
             @if($memo['address']['cc'])<tr><th scope="row">CC:</th><td>{{ implode('; ', $memo['address']['cc']) }}</td></tr>@endif
             <tr><th scope="row">FROM:</th><td>{{ $memo['address']['from'] ?? '—' }}@if($memo['signature'])@if($signature)<img class="from-sig" src="{{ $signature }}" alt="Signature">@endif<span class="from-date">{{ $memo['signature']['mode'] === 'for' ? $memo['signature']['statement'].' · ' : 'Signed ' }}{{ $memo['signature']['signed_at'] }}</span>@else <span class="from-date">(signature and date added on submission)</span>@endif</td></tr>
             <tr><th scope="row">DATE:</th><td>{{ $memo['date'] ?? 'Draft – issued on submission' }}</td></tr>

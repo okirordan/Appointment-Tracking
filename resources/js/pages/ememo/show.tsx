@@ -423,7 +423,12 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                         <dt>TO:</dt>
                         <dd>{memo.address.to.join('; ') || '—'}</dd>
                         {memo.address.thru.map((office, index) => (
-                            <FieldRow key={`thru-${index}`} label={index === 0 ? 'THRU:' : ''} value={office} />
+                            <ThruRow
+                                key={`thru-${index}`}
+                                label={index === 0 ? 'THRU:' : ''}
+                                office={office}
+                                minute={memo.address.thru_minutes[index]}
+                            />
                         ))}
                         {memo.address.cc.length > 0 && <FieldRow label="CC:" value={memo.address.cc.join('; ')} />}
                         <dt>FROM:</dt>
@@ -1168,6 +1173,23 @@ function FieldRow({ label, value }: { label: string; value: string }) {
         <>
             <dt>{label}</dt>
             <dd>{value}</dd>
+        </>
+    );
+}
+
+/** A Thru officer: their office until they act, then name, signature and comment, set out like FROM. */
+function ThruRow({ label, office, minute }: { label: string; office: string; minute: MemoDetail['address']['thru_minutes'][number] }) {
+    if (!minute) return <FieldRow label={label} value={office} />;
+
+    return (
+        <>
+            <dt>{label}</dt>
+            <dd className="em-from">
+                <span>{minute.officer}</span>
+                {minute.signature_url && <img src={minute.signature_url} alt={`Signature of ${minute.name}`} />}
+                <small>{minute.status}</small>
+                {minute.comment && <p className="em-from-comment">{minute.comment}</p>}
+            </dd>
         </>
     );
 }
