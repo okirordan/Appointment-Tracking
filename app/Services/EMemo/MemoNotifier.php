@@ -21,6 +21,7 @@ use App\Models\User;
 use App\Models\UserPosition;
 use App\Services\DelegatedRecordingService;
 use App\Services\NotificationService;
+use App\Services\PositionDirectory;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -196,7 +197,7 @@ class MemoNotifier
      */
     public function holdersOf(array $positionIds): Collection
     {
-        $positionIds = array_values(array_filter($positionIds));
+        $positionIds = app(PositionDirectory::class)->surviving(array_values(array_filter($positionIds)));
         if ($positionIds === []) {
             return collect();
         }

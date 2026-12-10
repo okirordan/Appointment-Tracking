@@ -34,6 +34,10 @@ class RecipientAliasSeeder extends Seeder
         if ($target === null) {
             return;
         }
+        // The post itself holds its abbreviation; one an administrator has set is kept.
+        if ($target instanceof Position && $target->abbreviation === null) {
+            $target->update(['abbreviation' => $value]);
+        }
 
         $alias = RecipientAlias::withTrashed()->firstOrNew([
             'normalized_alias' => RecipientAlias::normalize($value),

@@ -12,7 +12,6 @@ use App\Models\Role as PermissionRole;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\UserLifecycleEvent;
-use App\Models\UserPosition;
 use App\Models\UserPositionChange;
 use App\Models\UserProfileChange;
 use App\Services\AdministratorAccessService;
@@ -25,6 +24,7 @@ use App\Support\TemporaryPassword;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -143,7 +143,8 @@ class UserController extends Controller
         $organizationalUnit = $position?->organizationalUnit
             ?? ($organizationalUnitId === null ? null : OrganizationalUnit::findOrFail($organizationalUnitId));
         if ($position !== null) {
-            $data['title'] = $position->title;
+            // The appointment below writes the title, so the history starts with it.
+            $data['title'] = null;
         }
         $data['department_id'] = $organizationalUnit?->department_id;
         $data['division_id'] = $organizationalUnit?->division_id;
@@ -159,7 +160,7 @@ class UserController extends Controller
         unset($data['role_id']);
         $data['role'] = $legacyRole->value;
 
-        $user = DB::transaction(function () use ($data, $temporaryPassword, $permissionRole, $position) {
+        $user = DB::transaction(function () use ($data, $temporaryPassword, $permissionRole, $position, $request) {
             $user = User::create([
                 ...$data,
                 'password' => $temporaryPassword,
@@ -172,17 +173,14 @@ class UserController extends Controller
             }
 
             if ($position !== null) {
-                UserPosition::create([
-                    'user_id' => $user->id,
-                    'position_id' => $position->id,
-                    'is_primary' => true,
-                    'is_acting' => false,
-                    'starts_at' => now(),
-                    'active' => true,
+                $this->positions->change($user, $position, $request->user(), [
+                    'supervisor_user_id' => $user->supervisor_user_id,
+                    'role' => $permissionRole,
+                    'reason' => 'Account created',
                 ]);
             }
 
-            return $user;
+            return $user->refresh();
         });
 
         $this->audit->log('user', "Created user account {$user->username}", $request->user(), 'User', $user->id, [
@@ -215,12 +213,22 @@ class UserController extends Controller
             return back()->with('error', 'The primary administrator account is protected.');
         }
 
-        $user->update(['active' => ! $user->active]);
+        $freed = DB::transaction(function () use ($user, $request) {
+            $user->update(['active' => ! $user->active]);
+
+            // A post cannot be held by an account that is switched off.
+            return $user->active ? [] : $this->positions->endAll($user, $request->user(), 'Account deactivated');
+        });
 
         $action = $user->active ? 'Activated' : 'Deactivated';
         $this->audit->log('user', "{$action} user account {$user->username}", $request->user(), 'User', $user->id);
+        $note = match (true) {
+            $freed !== [] => ' Now vacant: '.implode(', ', $freed).'.',
+            $user->active && $user->role !== Role::Sysadmin && ! $user->currentPositionAssignment()->exists() => ' They hold no post: assign one if they are staff.',
+            default => '',
+        };
 
-        return back()->with('success', "{$action} {$user->full_name}.");
+        return back()->with('success', "{$action} {$user->full_name}.{$note}");
     }
 
     public function show(Request $request, int $user): Response
@@ -394,11 +402,11 @@ class UserController extends Controller
             $currentAssignment = $user->currentPositionAssignment()->lockForUpdate()->first();
             $currentPositionId = $currentAssignment?->position_id;
             $endedApprovedPosition = $position === null && $currentAssignment !== null;
+            if ($endedApprovedPosition && Carbon::parse($effectiveDate)->startOfDay()->isFuture()) {
+                throw ValidationException::withMessages(['effective_date' => 'To end a post on a later date, open the post in Positions & Titles.']);
+            }
             if ($endedApprovedPosition) {
-                $currentAssignment->update([
-                    'active' => false,
-                    'ends_at' => $effectiveDate,
-                ]);
+                $this->positions->end($currentAssignment, $request->user(), $effectiveDate, $reason);
             }
             $user->update($profileData);
             if ($position === null) {
@@ -423,10 +431,11 @@ class UserController extends Controller
                     'reason' => $reason,
                     'role' => $role,
                 ]);
-            } elseif ($endedApprovedPosition || $oldTitle !== $user->fresh()->title || $oldRole !== $role->name) {
+            } elseif ($oldTitle !== $user->fresh()->title || $oldRole !== $role->name) {
                 UserPositionChange::create([
                     'user_id' => $user->id,
-                    'previous_position_id' => $currentPositionId,
+                    // The end of a post has its own entry.
+                    'previous_position_id' => $endedApprovedPosition ? null : $currentPositionId,
                     'new_position_id' => $endedApprovedPosition ? null : $currentPositionId,
                     'previous_role_id' => $oldRoleId,
                     'new_role_id' => $role->id,
@@ -438,7 +447,10 @@ class UserController extends Controller
                     'reason' => $reason,
                 ]);
             }
-            $this->placement->synchronizeSecretaryAttachment($user, $organizationalUnit, $request->user());
+            // A post planned for a later date leaves the account, and whose office it supports, as they are.
+            if ($position === null || ! $this->positions->plannedFor($user)->contains('position_id', $position->id)) {
+                $this->placement->synchronizeSecretaryAttachment($user->refresh(), $organizationalUnit, $request->user());
+            }
         });
         $this->audit->log('user', "Updated profile for {$user->username}", $request->user(), 'User', $user->id, [
             'changed_fields' => array_keys($profileData),
@@ -463,8 +475,11 @@ class UserController extends Controller
                 $this->workflow->reassign($request->user(), $task, $replacement, 'Reassignment during user deletion: '.$data['reason']);
             }
         }
-        $user->forceFill(['active' => false, 'deleted_by_user_id' => $request->user()->id, 'deletion_reason' => $data['reason']])->save();
-        $user->delete();
+        DB::transaction(function () use ($user, $request, $data) {
+            $this->positions->endAll($user, $request->user(), 'Account deleted: '.$data['reason']);
+            $user->forceFill(['active' => false, 'deleted_by_user_id' => $request->user()->id, 'deletion_reason' => $data['reason']])->save();
+            $user->delete();
+        });
         UserLifecycleEvent::create(['user_id' => $user->id, 'event_type' => 'soft_deleted', 'performed_by_user_id' => $request->user()->id, 'reason' => $data['reason'], 'metadata' => ['reassigned_tasks' => $openTasks->count(), 'replacement_user_id' => $data['replacement_user_id'] ?? null], 'created_at' => now()]);
         $this->audit->log('user', "Soft-deleted user {$user->username}", $request->user(), 'User', $user->id, ['reason' => $data['reason'], 'reassigned_tasks' => $openTasks->count()]);
 
@@ -480,6 +495,6 @@ class UserController extends Controller
         UserLifecycleEvent::create(['user_id' => $model->id, 'event_type' => 'restored', 'performed_by_user_id' => $request->user()->id, 'reason' => $data['reason'], 'created_at' => now()]);
         $this->audit->log('user', "Restored user {$model->username}", $request->user(), 'User', $model->id, ['reason' => $data['reason']]);
 
-        return redirect()->route('admin.users.show', $model)->with('success', 'User restored and may sign in again.');
+        return redirect()->route('admin.users.show', $model)->with('success', 'User restored and may sign in again. Assign their post again if they are returning to it.');
     }
 }

@@ -207,4 +207,17 @@ class DepartmentSeederTest extends TestCase
             RecipientAlias::query()->where('normalized_alias', RecipientAlias::normalize('C/LEIT'))->value('target_id'),
         );
     }
+
+    public function test_running_the_structure_seeder_again_changes_nothing(): void
+    {
+        $this->seed([RoleSeeder::class, DepartmentSeeder::class, ApprovedMinistryStructureSeeder::class]);
+        $post = Position::query()->orderBy('id')->firstOrFail();
+        $above = Position::query()->whereKeyNot($post->id)->where('organizational_unit_id', $post->organizational_unit_id)->firstOrFail();
+        $post->update(['title' => 'Renamed by an administrator', 'abbreviation' => 'RBA', 'supervisor_position_id' => $above->id]);
+        $before = Position::withTrashed()->orderBy('id')->get()->toArray();
+
+        $this->seed(ApprovedMinistryStructureSeeder::class);
+
+        $this->assertSame($before, Position::withTrashed()->orderBy('id')->get()->toArray());
+    }
 }

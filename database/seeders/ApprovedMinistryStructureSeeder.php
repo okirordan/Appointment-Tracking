@@ -12,6 +12,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RuntimeException;
 
+/**
+ * Builds the approved structure on a new installation.
+ *
+ * It only creates. Once a department has posts, administrators keep them in
+ * Positions & Titles, so running this again leaves that department's offices,
+ * titles, reporting lines and abbreviations exactly as they are.
+ */
 class ApprovedMinistryStructureSeeder extends Seeder
 {
     /** @var array<string, string> */
@@ -46,13 +53,10 @@ class ApprovedMinistryStructureSeeder extends Seeder
         }
 
         DB::transaction(function () use ($source, $roles): void {
-            $activeDivisionIds = [];
-            $activeUnitIds = [];
-            $activePositionIds = [];
-            $departmentIds = [];
             $department = null;
             $departmentCode = null;
             $unit = null;
+            $managed = false;
 
             foreach (file($source, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
                 $line = trim($line);
@@ -69,9 +73,8 @@ class ApprovedMinistryStructureSeeder extends Seeder
                     }
 
                     $department = Department::query()->where('code', $departmentCode)->firstOrFail();
-                    $departmentIds[] = $department->id;
-                    $unit = $this->departmentUnit($department);
-                    $activeUnitIds[] = $unit->id;
+                    $managed = $this->hasPosts($department);
+                    $unit = $managed ? null : $this->departmentUnit($department);
 
                     continue;
                 }
@@ -81,16 +84,14 @@ class ApprovedMinistryStructureSeeder extends Seeder
                         throw new RuntimeException('The approved structure contains a unit before its department.');
                     }
 
-                    [$unit, $divisionId] = $this->subUnit($department, $departmentCode, trim($match[1]));
-                    $activeUnitIds[] = $unit->id;
-                    if ($divisionId !== null) {
-                        $activeDivisionIds[] = $divisionId;
+                    if (! $managed) {
+                        $unit = $this->subUnit($department, $departmentCode, trim($match[1]));
                     }
 
                     continue;
                 }
 
-                if (! preg_match('/^-\s+(.+)$/u', $line, $match)) {
+                if ($managed || ! preg_match('/^-\s+(.+)$/u', $line, $match)) {
                     continue;
                 }
 
@@ -99,43 +100,27 @@ class ApprovedMinistryStructureSeeder extends Seeder
                 }
 
                 $title = trim($match[1]);
-                $position = Position::withTrashed()
-                    ->where('organizational_unit_id', $unit->id)
-                    ->where('title', $title)
-                    ->first() ?? new Position;
-
-                if ($position->exists && $position->trashed()) {
-                    $position->restore();
-                }
-
-                $position->fill([
-                    'organizational_unit_id' => $unit->id,
+                $level = $this->hierarchyLevel($title);
+                Position::query()->firstOrCreate(['organizational_unit_id' => $unit->id, 'title' => $title], [
                     'role_id' => $roles[$this->roleName($title)]->id,
                     // Positions remain as historical staffing metadata, but
                     // never create an automatic reporting line.
                     'supervisor_position_id' => null,
-                    'title' => $title,
-                    'hierarchy_level' => $this->hierarchyLevel($title),
+                    'hierarchy_level' => $level,
+                    // Commissioner and Assistant Commissioner grades have one holder; lower grades are shared.
+                    'capacity' => $level <= 30 ? 1 : null,
                     'workflow_capabilities' => $this->capabilities($title),
                     'active' => true,
-                ])->save();
-
-                $activePositionIds[] = $position->id;
+                ]);
             }
-
-            Position::query()
-                ->whereHas('organizationalUnit', fn ($query) => $query->whereIn('department_id', $departmentIds))
-                ->whereNotIn('id', $activePositionIds)
-                ->delete();
-            OrganizationalUnit::query()
-                ->whereIn('department_id', $departmentIds)
-                ->whereNotIn('id', $activeUnitIds)
-                ->delete();
-            Division::query()
-                ->whereIn('department_id', $departmentIds)
-                ->whereNotIn('id', $activeDivisionIds)
-                ->delete();
         });
+    }
+
+    private function hasPosts(Department $department): bool
+    {
+        return Position::withTrashed()
+            ->whereIn('organizational_unit_id', OrganizationalUnit::withTrashed()->where('department_id', $department->id)->select('id'))
+            ->exists();
     }
 
     private function departmentUnit(Department $department): OrganizationalUnit
@@ -157,8 +142,7 @@ class ApprovedMinistryStructureSeeder extends Seeder
         return $unit;
     }
 
-    /** @return array{OrganizationalUnit, int|null} */
-    private function subUnit(Department $department, string $departmentCode, string $name): array
+    private function subUnit(Department $department, string $departmentCode, string $name): OrganizationalUnit
     {
         $root = $this->departmentUnit($department);
         $isDivision = Str::contains(Str::lower($name), 'division');
@@ -198,7 +182,7 @@ class ApprovedMinistryStructureSeeder extends Seeder
             'active' => true,
         ])->save();
 
-        return [$unit, $division?->id];
+        return $unit;
     }
 
     private function codeSuffix(string $name): string

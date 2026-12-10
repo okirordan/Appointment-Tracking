@@ -11,10 +11,10 @@ class AnnotationTitle extends Model
 {
     protected $fillable = [
         'shorthand', 'normalized_shorthand', 'full_title', 'normalized_full_title',
-        'active', 'disabled_by_admin', 'created_by_user_id', 'updated_by_user_id',
+        'active', 'disabled_by_admin', 'created_by_user_id', 'updated_by_user_id', 'position_id', 'mail_label',
     ];
 
-    protected $casts = ['active' => 'boolean', 'disabled_by_admin' => 'boolean'];
+    protected $casts = ['active' => 'boolean', 'disabled_by_admin' => 'boolean', 'mail_label' => 'boolean'];
 
     protected static function booted(): void
     {
@@ -34,6 +34,12 @@ class AnnotationTitle extends Model
     public static function displayShorthand(string $value): string
     {
         return Str::upper(preg_replace('/\s*([\/&-])\s*/u', '$1', trim($value)) ?? trim($value));
+    }
+
+    /** The post this title names. Titles that are only mail labels have none. */
+    public function position(): BelongsTo
+    {
+        return $this->belongsTo(Position::class);
     }
 
     public function createdBy(): BelongsTo

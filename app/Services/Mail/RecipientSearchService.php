@@ -110,7 +110,7 @@ class RecipientSearchService
                 'organizationalUnit.department', 'organizationalUnit.division',
                 'department:id,name,code,head_user_id,organizational_unit_id',
                 'division:id,name,code',
-                'currentPositionAssignment.position:id,organizational_unit_id,title',
+                'currentPositionAssignment.position:id,organizational_unit_id,title,official_title,abbreviation',
                 'currentPositionAssignment.position.organizationalUnit:id,department_id,division_id,type,name,code',
                 'currentPositionAssignment.position.organizationalUnit.department:id,name,code,head_user_id,organizational_unit_id',
                 'currentPositionAssignment.position.organizationalUnit.division:id,name,code',
@@ -212,11 +212,11 @@ class RecipientSearchService
         $user->loadMissing([
             'department:id,name,code,head_user_id,organizational_unit_id',
             'division:id,name,code',
-            'currentPositionAssignment.position:id,organizational_unit_id,title',
+            'currentPositionAssignment.position:id,organizational_unit_id,title,official_title,abbreviation',
             'currentPositionAssignment.position.organizationalUnit:id,department_id,division_id,type,name,code',
         ]);
 
-        return $this->titleShorthandCache[$user->id] = $this->titleAlias(
+        return $this->titleShorthandCache[$user->id] = $user->currentPositionAssignment?->position?->abbreviation ?? $this->titleAlias(
             $user,
             $this->applicableAliases(collect([$user])),
         )?->alias ?? $this->sharedTitles()->get(AnnotationTitle::normalize($user->officialTitle() ?? ''))?->shorthand;
@@ -323,7 +323,7 @@ class RecipientSearchService
             'context' => $unit?->name ?? $user->division?->name,
             'office' => $unit?->type === 'office' ? $unit->name : null,
             'shorthand_code' => $displayAlias?->alias,
-            'title_shorthand' => $titleAlias?->alias ?? $this->sharedTitles()->get(AnnotationTitle::normalize($position?->title ?? $user->title ?? ''))?->shorthand,
+            'title_shorthand' => $position?->abbreviation ?? $titleAlias?->alias ?? $this->sharedTitles()->get(AnnotationTitle::normalize($position?->title ?? $user->title ?? ''))?->shorthand,
             'department_shorthand' => $department?->code,
             'staff_id' => $user->employee_number,
             'status' => 'Available',

@@ -5,13 +5,14 @@ namespace App\Services\EMemo;
 use App\Models\Position;
 use App\Models\RecipientAlias;
 use App\Models\UserPosition;
+use App\Services\PositionDirectory;
 use Illuminate\Support\Collection;
 
 /**
  * Office names for memos. Memos are addressed to offices (positions), and
- * their short labels such as "C/LEIT" come from the shared title directory
- * (recipient aliases that target a position). A position without an alias
- * shows its full title.
+ * their short labels such as "C/LEIT" are the post's own abbreviation
+ * or, for posts without one yet, from the shared title directory
+ * (recipient aliases that target a position). Otherwise the full title shows.
  */
 class MemoOfficeDirectory
 {
@@ -41,9 +42,13 @@ class MemoOfficeDirectory
             ->get(['target_id', 'alias'])
             ->groupBy('target_id');
 
+        $abbreviations = Position::withTrashed()->whereIn('id', $ids)->whereNotNull('abbreviation')->pluck('abbreviation', 'id');
+
         $labels = [];
         foreach ($positions as $position) {
-            $labels[$position->id] = $this->labels[$position->id] = $aliases->get($position->id)?->first()?->alias ?? $position->title;
+            $labels[$position->id] = $this->labels[$position->id] = $abbreviations[$position->id]
+                ?? $aliases->get($position->id)?->first()?->alias
+                ?? $position->title;
         }
 
         return $labels;
@@ -58,7 +63,7 @@ class MemoOfficeDirectory
     public function holderIds(Position $position): array
     {
         return UserPosition::query()->current()
-            ->where('position_id', $position->id)
+            ->whereIn('position_id', app(PositionDirectory::class)->surviving([$position->id]))
             ->whereHas('user', fn ($user) => $user->where('active', true)->where('locked', false))
             ->pluck('user_id')
             ->unique()

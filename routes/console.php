@@ -18,3 +18,6 @@ Schedule::command('ememo:tick')->everyFifteenMinutes()->withoutOverlapping()->na
 
 // e-Memo morning run: coverage gaps, acknowledgement reminders, daily digest.
 Schedule::command('ememo:daily')->dailyAt('06:30')->timezone('Africa/Kampala')->withoutOverlapping()->name('ememo:daily');
+
+// Changes of position planned for a later date take effect at the start of that day.
+Schedule::command('ats:apply-appointments')->everyFiveMinutes()->withoutOverlapping()->name('ats:apply-appointments');

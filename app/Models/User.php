@@ -221,7 +221,7 @@ class User extends Authenticatable
             : $this->currentPositionAssignment()->with('position')->first();
 
         return $secretaryAttachment?->official_job_title
-            ?? $positionAssignment?->position?->title
+            ?? $positionAssignment?->position?->officialTitle()
             ?? $this->title
             ?? $this->roleLabel();
     }

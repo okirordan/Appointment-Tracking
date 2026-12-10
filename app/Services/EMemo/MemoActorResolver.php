@@ -10,6 +10,7 @@ use App\Models\SecretaryOfficeAttachment;
 use App\Models\User;
 use App\Models\UserPosition;
 use App\Services\DelegatedRecordingService;
+use App\Services\PositionDirectory;
 use Illuminate\Http\Request;
 
 /**
@@ -22,7 +23,7 @@ class MemoActorResolver
     /** @var array<string, MemoActor> */
     private array $resolved = [];
 
-    public function __construct(private DelegatedRecordingService $delegation) {}
+    public function __construct(private DelegatedRecordingService $delegation, private PositionDirectory $posts) {}
 
     public function for(User $user, ?Request $request = null): MemoActor
     {
@@ -61,6 +62,8 @@ class MemoActorResolver
             ->get(['position_id', 'is_acting']);
         $substantive = $appointments->where('is_acting', false)->pluck('position_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
         $acting = $appointments->where('is_acting', true)->pluck('position_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+        // Memos of a duplicate post go with the post it was merged into.
+        [$substantive, $acting] = [$this->posts->withMerged($substantive), $this->posts->withMerged($acting)];
 
         $scopes = [];
         if ($delegate !== null) {
