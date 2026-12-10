@@ -12,6 +12,7 @@ enum MemoClockKind: string
     case Assignee = 'assignee';
     case Queried = 'queried';
     case Adviser = 'adviser';
+    case Clarification = 'clarification';
 
     public function label(): string
     {
@@ -23,6 +24,7 @@ enum MemoClockKind: string
             self::Assignee => 'Assignee',
             self::Queried => 'Queried office',
             self::Adviser => 'Adviser',
+            self::Clarification => 'Clarification',
         };
     }
 }

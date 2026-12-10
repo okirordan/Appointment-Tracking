@@ -137,7 +137,21 @@ class MemoThreadService
                 ->orWhereIn('author_user_id', $ids)
                 ->orWhereIn('on_behalf_of_user_id', $ids)
                 ->orWhereIn('author_position_id', $positions)
-                ->orWhereIn('direct_position_id', $positions));
+                ->orWhereIn('direct_position_id', $positions)
+                // The answer to a question asked by someone with no office, and corrections to it.
+                ->orWhereIn('answers_message_id', $this->askedBy($memo, $ids))
+                ->orWhereIn('corrects_message_id', MemoMessage::query()->select('id')->where('memo_id', $memo->id)
+                    ->whereIn('answers_message_id', $this->askedBy($memo, $ids))));
+    }
+
+    /**
+     * @param  list<int>  $userIds
+     * @return Builder<MemoMessage>
+     */
+    private function askedBy(Memo $memo, array $userIds): Builder
+    {
+        return MemoMessage::query()->select('id')->where('memo_id', $memo->id)
+            ->where(fn (Builder $asker) => $asker->whereIn('author_user_id', $userIds)->orWhereIn('on_behalf_of_user_id', $userIds));
     }
 
     /**

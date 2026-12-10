@@ -47,11 +47,13 @@ class MemoComposeTest extends TestCase
             ->assertJsonValidationErrors('from_position_id');
     }
 
-    public function test_someone_with_no_office_cannot_originate_a_memo(): void
+    public function test_someone_with_no_office_still_cannot_write_from_an_office(): void
     {
         $officer = User::factory()->role(Role::Officer)->create(['organizational_unit_id' => $this->leit->id]);
-        $this->assertFalse($officer->can('create', Memo::class));
-        $this->actingAs($officer)->get(route('ememo.create'))->assertForbidden();
+        $this->actingAs($officer)->get(route('ememo.create'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('options.from', []));
+        $this->actingAs($officer)->postJson(route('ememo.drafts.store'), $this->payload($this->cLeit, [$this->cHrm]))
+            ->assertJsonValidationErrors('from_position_id');
     }
 
     public function test_autosave_creates_then_updates_the_draft_and_detects_conflicts(): void

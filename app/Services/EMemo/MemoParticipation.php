@@ -74,6 +74,25 @@ class MemoParticipation
         return $offices->unique('id')->values();
     }
 
+    /** The originator: who wrote the memo (or the principal it was written for), or a holder of the office it is from. */
+    public function isOriginator(Memo $memo, MemoActor $actor): bool
+    {
+        return $this->isDrafter($memo, $actor) || $actor->holds($memo->origin_position_id);
+    }
+
+    /** The person who drafted it, or the principal it was drafted for (and that principal's delegates while acting for them). */
+    public function isDrafter(Memo $memo, MemoActor $actor): bool
+    {
+        return in_array($memo->created_by_user_id, [$actor->realUser()->id, $actor->user->id], true)
+            || $memo->created_on_behalf_of_user_id === $actor->user->id;
+    }
+
+    /** The actor is the person (with no office) the memo is from. */
+    public function isPersonalAuthor(Memo $memo, MemoActor $actor): bool
+    {
+        return $memo->isPersonal() && $memo->authorId() === $actor->user->id;
+    }
+
     /** @return Collection<int, MemoParty> */
     private function reached(Memo $memo): Collection
     {

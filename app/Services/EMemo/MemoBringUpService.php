@@ -8,6 +8,7 @@ use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoBringUp;
 use App\Models\Position;
 use App\Models\User;
+use App\Services\ImpersonationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class MemoBringUpService
     public const REASONS = ['follow_up' => 'Follow up', 'external_input' => 'Awaiting external input'];
 
     public function __construct(
+        private ImpersonationService $support,
         private MemoParticipation $participation,
         private MemoClockService $clocks,
         private MemoHistory $history,
@@ -93,6 +95,10 @@ class MemoBringUpService
     /** Fire every due bring-up: on the date, the memo comes back and a paused clock resumes. */
     public function fireDue(?User $user = null): int
     {
+        // Looking through Login As changes nothing; the schedule fires it for the officer.
+        if ($user !== null && $this->support->active()) {
+            return 0;
+        }
         $today = CarbonImmutable::now(config('ememo.timezone'))->toDateString();
         $due = MemoBringUp::query()->whereNull('fired_at')->whereNull('cancelled_at')
             ->whereDate('bring_up_on', '<=', $today)

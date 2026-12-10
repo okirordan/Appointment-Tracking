@@ -24,6 +24,8 @@ use Illuminate\Validation\ValidationException;
  * Decisions on For-approval memos (FR-6.1) and the Minister's decision on a
  * submission (FR-6.5). A decision is written once and locks: the model is
  * append-only and the table allows one decision per memo and decider.
+ * The addressee's decision ends the memo and sends it back to the originator,
+ * unless it is only deferred or a linked ATS assignment is still running.
  */
 class MemoDecisionService
 {
@@ -35,6 +37,8 @@ class MemoDecisionService
         private AuditLogger $audit,
         private MemoSpecimenService $specimens,
         private MemoEndorsementService $endorsements,
+        private MemoLifecycleService $lifecycle,
+        private MemoNotifier $notifier,
     ) {}
 
     /**
@@ -51,7 +55,7 @@ class MemoDecisionService
         return DB::transaction(function () use ($memo, $actor, $outcome, $note) {
             $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
             $party = $this->deciderParty($memo, $actor);
-            if ($party === null || ! $memo->action_required->requiresDecision() || ! $memo->status->isOpen()) {
+            if ($party === null || ! $memo->action_required->requiresDecision() || ! $memo->status->isOpen() || $memo->status === MemoStatus::Clarification) {
                 throw ValidationException::withMessages(['outcome' => 'This memo is not waiting for your decision.']);
             }
             if ($memo->decisions()->where('decision_for', 'addressee')->exists()) {
@@ -70,7 +74,7 @@ class MemoDecisionService
                 'recorded_by_user_id' => $actor->user->id,
             ]);
 
-            // Deciding is the addressee's action: their clock stops and the memo awaits closing.
+            // Deciding is the addressee's action: their clock stops.
             $this->clocks->complete($memo, [MemoClockKind::Holder], $party->position_id, 'decided');
             if ($memo->status === MemoStatus::ForDecision) {
                 $memo->forceFill(['status' => MemoStatus::WithHolder])->save();
@@ -80,8 +84,11 @@ class MemoDecisionService
                 'outcome' => $outcome->label(),
                 'note' => $note,
             ]), $position, $position !== null && $actor->isActingIn($position->id) ? $position : null);
-            // The decision is written on the memo as the addressee's signed minute.
-            $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::forDecision($outcome), $note);
+            // The decision is written on the memo as the addressee's signed minute, and the memo goes back.
+            $final = $outcome !== MemoDecisionOutcome::Deferred && $this->lifecycle->blockers($memo) === [];
+            $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::forDecision($outcome), $note,
+                $final && $this->lifecycle->goesBack($memo, $actor, $party) ? $memo->originLabel() : null);
+            $final ? $this->lifecycle->finish($memo, $actor, $party, $note) : $this->notifier->decisionRecorded($memo);
             $this->audit->log('ememo', 'e-Memo decision recorded', $actor->user, 'Memo', $memo->id, ['outcome' => $outcome->value, 'reference' => $memo->reference]);
 
             return $decision;
@@ -130,6 +137,7 @@ class MemoDecisionService
                 'office' => 'Minister’s decision, decided by '.$decision->decided_by_name_snapshot,
                 'note' => $note,
             ]));
+            $this->notifier->decisionRecorded($memo);
             $this->audit->log('ememo', 'e-Memo Minister’s decision recorded', $actor->user, 'Memo', $memo->id, ['outcome' => $outcome->value, 'reference' => $memo->reference]);
 
             return $decision;
@@ -146,7 +154,7 @@ class MemoDecisionService
         if ($memo->type !== MemoType::Submission || ! $memo->isDispatched() || ! $memo->status->isOpen() || $actor->isDelegateSession()) {
             return false;
         }
-        if (in_array($memo->status, [MemoStatus::AtThru, MemoStatus::AtGateway], true) || $memo->decisions()->where('decision_for', 'minister')->exists()) {
+        if (in_array($memo->status, [MemoStatus::AtThru, MemoStatus::AtGateway, MemoStatus::Clarification], true) || $memo->decisions()->where('decision_for', 'minister')->exists()) {
             return false;
         }
         $ps = $this->routing->principalSecretaryPosition();

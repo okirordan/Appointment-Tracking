@@ -17,6 +17,7 @@ use App\Models\EMemo\MemoCategory;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\EMemo\MemoParty;
 use App\Models\Position;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -42,6 +43,7 @@ class MemoDraftService
         private MemoClockService $clocks,
         private EMemoSettings $settings,
         private MemoSigningService $signing,
+        private MemoPersonalOrigin $personal,
     ) {}
 
     /**
@@ -49,7 +51,8 @@ class MemoDraftService
      * originator is the author and signs their own memo on submission; it
      * then moves up the chain of Thru officers they choose (no officer
      * reviews or signs it on their behalf). Their substantive post comes
-     * first, then any office they are formally acting in.
+     * first, then any office they are formally acting in. Someone who holds
+     * none writes as themselves (MemoPersonalOrigin).
      *
      * @return list<int>
      */
@@ -91,8 +94,10 @@ class MemoDraftService
             if ($from === null && $creating) {
                 $from = Position::query()->whereIn('id', $actor->positionIds())->where('active', true)->orderBy('hierarchy_level')->first();
             }
+            $author = $creating ? $actor->user : User::query()->find($memo->authorId());
+            $personal = $from === null && $author?->id === $actor->user->id && $this->fromOfficeIds($actor) === [];
             if ($from !== null && ! in_array($from->id, $this->fromOfficeIds($actor), true)) {
-                throw ValidationException::withMessages(['from_position_id' => 'Choose one of your offices, or an office on your reporting line.']);
+                throw ValidationException::withMessages(['from_position_id' => 'You can only write a memo from an office you hold.']);
             }
 
             $confidential = (bool) ($data['confidential'] ?? $memo?->confidential ?? false);
@@ -121,13 +126,9 @@ class MemoDraftService
                 'body_text' => $this->sanitizer->text($body),
             ];
             if ($from !== null) {
-                $attributes += [
-                    'origin_position_id' => $from->id,
-                    'signatory_position_id' => $from->id,
-                    'origin_unit_id' => $from->organizational_unit_id,
-                    'origin_department_id' => $from->organizationalUnit?->department_id,
-                    'origin_label' => $this->offices->label($from),
-                ];
+                $attributes += $this->officeAttributes($from);
+            } elseif ($personal) {
+                $attributes += $this->personal->attributes($author);
             }
 
             if ($creating) {
@@ -142,6 +143,7 @@ class MemoDraftService
                 $memo->fill($attributes);
                 $memo->lock_version++;
                 $memo->save();
+                $memo->unsetRelations();
             }
 
             $this->syncParties($memo, $from, $this->ids($data['to'] ?? []), $this->ids($data['thru'] ?? []), $cc, $data['thru_skips'] ?? []);
@@ -194,7 +196,8 @@ class MemoDraftService
         $to = $memo->parties->where('role', MemoPartyRole::To)->pluck('position_id')->filter()->values()->all();
         $thru = $memo->parties->where('role', MemoPartyRole::Thru);
 
-        if ($memo->origin_position_id === null) {
+        // No office is fine for someone who holds none: the memo is from them personally.
+        if ($memo->origin_position_id === null && $memo->origin_label === null) {
             $errors['from_position_id'] = 'Choose the office this memo is from.';
         }
         if (trim($memo->subject) === '') {
@@ -268,12 +271,15 @@ class MemoDraftService
     {
         return DB::transaction(function () use ($source, $actor) {
             $source->loadMissing('parties', 'attachments');
+            // The copy is from whoever makes it: an office they hold, or themselves if they hold none.
+            $offices = $this->fromOfficeIds($actor);
+            $from = Position::query()->find(in_array($source->origin_position_id, $offices, true) ? $source->origin_position_id : ($offices[0] ?? null));
             $memo = new Memo([
                 ...$source->only([
                     'type', 'category_id', 'letterhead_id', 'template_id', 'priority', 'action_required', 'confidential',
-                    'allow_cc_comment', 'require_acknowledgement', 'subject', 'body_html', 'body_text', 'origin_position_id', 'subject_file_id',
-                    'origin_unit_id', 'origin_department_id', 'origin_label', 'signatory_position_id',
+                    'allow_cc_comment', 'require_acknowledgement', 'subject', 'body_html', 'body_text', 'subject_file_id',
                 ]),
+                ...($from === null ? $this->personal->attributes($actor->user) : $this->officeAttributes($from)),
                 'status' => MemoStatus::Draft,
                 'parent_memo_id' => $source->id,
                 'created_by_user_id' => $actor->realUser()->id,
@@ -281,7 +287,8 @@ class MemoDraftService
             ]);
             $memo->save();
 
-            foreach ($source->parties->whereIn('role', [MemoPartyRole::From, MemoPartyRole::To, MemoPartyRole::Thru, MemoPartyRole::Cc]) as $party) {
+            $this->addFrom($memo, $from);
+            foreach ($source->parties->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Thru, MemoPartyRole::Cc]) as $party) {
                 MemoParty::query()->create([
                     ...$party->only(['role', 'sequence', 'position_id', 'user_id', 'label_snapshot', 'unit_snapshot', 'skip_reason', 'skipped_by_user_id']),
                     'memo_id' => $memo->id,
@@ -400,9 +407,7 @@ class MemoDraftService
             ];
         };
 
-        if ($from !== null) {
-            $add(MemoPartyRole::From, $from->id, 1, MemoPartyState::Done);
-        }
+        $this->addFrom($memo, $from);
         foreach ($to as $i => $id) {
             $add(MemoPartyRole::To, $id, $i + 1, MemoPartyState::Pending);
         }
@@ -420,6 +425,36 @@ class MemoDraftService
         foreach ($rows as $row) {
             MemoParty::query()->create(['memo_id' => $memo->id, ...$row]);
         }
+    }
+
+    /** @return array<string, int|string|null> */
+    private function officeAttributes(Position $from): array
+    {
+        return [
+            'origin_position_id' => $from->id,
+            'signatory_position_id' => $from->id,
+            'origin_unit_id' => $from->organizational_unit_id,
+            'origin_department_id' => $from->organizationalUnit?->department_id,
+            'origin_label' => $this->offices->label($from),
+        ];
+    }
+
+    /** FROM on the address block: the office, or the person when they hold none. */
+    private function addFrom(Memo $memo, ?Position $from): void
+    {
+        if ($from === null && ($memo->origin_label === null || $memo->authorId() === null)) {
+            return;
+        }
+        MemoParty::query()->create([
+            'memo_id' => $memo->id,
+            'role' => MemoPartyRole::From,
+            'sequence' => 1,
+            'position_id' => $from?->id,
+            'user_id' => $from === null ? $memo->authorId() : null,
+            'state' => MemoPartyState::Done,
+            'label_snapshot' => $from === null ? $memo->origin_label : $this->offices->label($from),
+            'unit_snapshot' => $from === null ? $memo->originUnit?->name : $from->organizationalUnit?->name,
+        ]);
     }
 
     /** @return list<int> */

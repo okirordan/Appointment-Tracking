@@ -5,6 +5,7 @@ namespace App\Services\EMemo;
 use App\Enums\EMemo\MemoAction;
 use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoDecisionOutcome;
+use App\Enums\EMemo\MemoEndorsementAction;
 use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoMessageKind;
 use App\Enums\EMemo\MemoPartyRole;
@@ -12,6 +13,7 @@ use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoStatus;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
+use App\Models\EMemo\MemoClarification;
 use App\Models\EMemo\MemoClock;
 use App\Models\EMemo\MemoDecision;
 use App\Models\EMemo\MemoEndorsement;
@@ -47,6 +49,7 @@ class MemoPresenter
         private MemoLifecycleService $lifecycle,
         private MemoSpecimenService $specimens,
         private MemoDispatchService $dispatch,
+        private MemoClarificationService $clarifications,
     ) {}
 
     /** The workflow's own words for the audit trail. */
@@ -56,6 +59,8 @@ class MemoPresenter
         'resubmitted' => 'Resubmitted',
         'endorsed' => 'Forwarded',
         'returned' => 'Returned for revision',
+        'returned_to_originator' => 'Returned to originator',
+        'received_by_originator' => 'Received by originator',
         'minuted' => 'Minuted',
         'draft_edited' => 'Edited',
     ];
@@ -71,10 +76,9 @@ class MemoPresenter
         if ($memo->originator_name !== null) {
             return ['name' => $memo->originator_name, 'rank' => $memo->originator_rank, 'office' => $memo->originator_office];
         }
-        $author = User::withTrashed()->find($memo->created_on_behalf_of_user_id ?? $memo->created_by_user_id);
-        $post = $memo->originPosition;
+        $author = User::withTrashed()->find($memo->authorId());
 
-        return ['name' => $author?->full_name, 'rank' => $post?->title, 'office' => $post?->organizationalUnit?->name];
+        return ['name' => $author?->full_name, ...app(MemoPersonalOrigin::class)->line($memo, $author)];
     }
 
     /** @return array<string, mixed> */
@@ -90,13 +94,14 @@ class MemoPresenter
         $signedFor = $memo->signed_for_user_id ? User::withTrashed()->find($memo->signed_for_user_id) : null;
         $gate = Gate::forUser($viewer);
         $actor = $this->actors->for($viewer);
+        $away = $this->clarifications->open($memo);
 
         return [
             'uuid' => $memo->uuid,
             'reference' => $memo->reference,
             'type' => ['value' => $memo->type->value, 'label' => $memo->type->label(), 'heading' => $memo->type->printedHeading()],
             'category' => $memo->category?->name,
-            'status' => ['value' => $memo->status->value, 'label' => $memo->status->label()],
+            'status' => ['value' => $memo->status->value, 'label' => $memo->status->label().($away !== null ? " by {$away->asker_label}" : '')],
             'tag' => ['value' => $memo->current_tag->value, 'label' => $memo->current_tag->label()],
             'priority' => ['value' => $memo->priority->value, 'label' => $memo->priority->label()],
             'action' => ['value' => $memo->action_required->value, 'label' => $memo->action_required->label()],
@@ -106,7 +111,7 @@ class MemoPresenter
             'date' => $this->date($memo->dispatched_at),
             'due' => $this->date($memo->due_at),
             'closed_at' => $this->date($memo->closed_at),
-            'awaiting' => $this->awaiting($memo, $parties),
+            'awaiting' => $this->awaiting($memo, $parties, $away),
             'letterhead' => [
                 'line_1' => $memo->letterhead?->line_1 ?? config('ats.ministry_full_name'),
                 'line_2' => $memo->letterhead?->line_2 ?? $memo->originDepartment?->name ?? $memo->originUnit?->name,
@@ -146,8 +151,19 @@ class MemoPresenter
                 'added_by' => $attachment->uploader?->full_name,
                 'remove_url' => $memo->status->isPreDispatch() ? route('ememo.drafts.attachments.destroy', [$memo, $attachment]) : null,
             ])->values()->all(),
-            'route' => $route = $this->route($memo, $parties),
-            'tracker' => $this->tracker($memo, $parties, $route),
+            'route' => $route = $this->route($memo, $parties, $away),
+            'tracker' => $this->tracker($memo, $parties, $route, $away),
+            'outcome' => $this->outcome($memo, $actor),
+            'clarification' => $away === null ? null : [
+                'asker' => $away->asker_label,
+                'asked' => $away->asked_label,
+                'question' => $away->question?->comment,
+                'when' => $this->dateTime($away->asked_at),
+            ],
+            'clarify_targets' => $gate->allows('requestClarification', $memo) ? $this->clarifications->targets($memo, $actor)->map(fn (array $target) => [
+                'value' => $target['key'],
+                'label' => $target['label'].($target['name'] ? " – {$target['name']}" : '').($target['key'] === MemoClarificationService::ORIGINATOR ? ' (originator)' : ''),
+            ])->all() : [],
             'endorsements' => $this->endorsements($memo),
             'specimen' => $this->specimens->summary($actor->realUser(), parse_url(route('ememo.show', $memo), PHP_URL_PATH) ?: null),
             'return_targets' => $gate->allows('returnForCorrection', $memo) ? $this->dispatch->returnTargets($memo, $actor) : null,
@@ -220,6 +236,10 @@ class MemoPresenter
                 'coverage' => $gate->allows('viewCoverage', $memo),
                 'close' => $gate->allows('close', $memo),
                 'reopen' => $gate->allows('reopen', $memo),
+                'receive' => $gate->allows('receive', $memo),
+                'clarify' => $gate->allows('requestClarification', $memo),
+                'clarify_reply' => $gate->allows('replyClarification', $memo),
+                'clarify_withdraw' => $gate->allows('withdrawClarification', $memo),
                 'link_file' => $canLinkFile = $gate->allows('linkSubjectFile', $memo),
             ],
             'subject_file' => $memo->subjectFile === null ? null : [
@@ -255,7 +275,41 @@ class MemoPresenter
             ] : null,
             'flagged_urgent' => $memo->isDispatched() && $this->gateway->isFlaggedUrgent($memo),
             'close_blockers' => $gate->allows('close', $memo) ? $this->lifecycle->blockers($memo) : [],
-            'closing_note' => $memo->status === MemoStatus::Closed ? $memo->closing_note : null,
+        ];
+    }
+
+    /**
+     * How a closed memo ended, for the originator it went back to and the
+     * officers it passed through: the final minute with who signed it and
+     * when, the decision, and whether the originator has received it.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function outcome(Memo $memo, MemoActor $actor): ?array
+    {
+        if (! $memo->status->isClosed()) {
+            return null;
+        }
+        $minute = $memo->endorsements()->reorder()->whereIn('action', MemoEndorsementAction::closingValues())->latest('sequence')->first();
+        $decision = $memo->decisions()->latest('id')->first()?->outcome;
+        $thru = $memo->parties->where('role', MemoPartyRole::Thru)->whereNotNull('reached_at')->contains(fn (MemoParty $party) => $actor->holds($party->position_id));
+
+        return [
+            'decision' => $decision?->label(),
+            'tone' => match ($decision) {
+                MemoDecisionOutcome::NotApproved => 'bad',
+                MemoDecisionOutcome::Approved, MemoDecisionOutcome::ApprovedWithConditions => 'good',
+                default => 'neutral',
+            },
+            'office' => $minute?->officer_title ?? $memo->parties->firstWhere('position_id', $memo->closed_by_position_id)?->label_snapshot,
+            'name' => $minute?->officer_name ?? $memo->closedBy?->full_name,
+            'comment' => $minute?->comment ?? $memo->closing_note,
+            'when' => $this->dateTime($memo->closed_at),
+            'signature_url' => $minute?->signature_id ? route('ememo.endorsements.signature', [$memo, $minute]) : null,
+            'returned_to' => $memo->returned_to_originator_at === null ? null : $memo->originLabel(),
+            'received' => $memo->received_at === null ? null : ['by' => $memo->receivedBy?->full_name, 'when' => $this->dateTime($memo->received_at)],
+            // For information only: a Thru officer who neither wrote nor closed the memo.
+            'copy' => $thru && ! $actor->holds($memo->closed_by_position_id) && ! $this->participation->isOriginator($memo, $actor),
         ];
     }
 
@@ -319,22 +373,45 @@ class MemoPresenter
         ];
     }
 
-    /** @return list<array{label: string, role: string, state: string, note: ?string}> */
-    private function route(Memo $memo, $parties): array
+    /**
+     * `mark` is what happened at the stop beyond its state (closed, or waiting
+     * for clarification); `rounds` counts the clarifications asked from it.
+     *
+     * @return list<array{label: string, role: string, state: string, note: ?string, mark: ?string, rounds: int}>
+     */
+    private function route(Memo $memo, $parties, ?MemoClarification $away): array
     {
+        $rounds = $memo->clarifications()->whereNotNull('ended_at')->pluck('asker_party_id')->countBy();
+        $decision = $memo->status->isClosed() ? $memo->decisions()->latest('id')->first()?->outcome->label() : null;
+        // The office that closed it: the one it was addressed or forwarded to, before a Thru stop it also held.
+        $closer = ! $memo->status->isClosed() ? null : $parties
+            ->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Forwardee, MemoPartyRole::Thru])
+            ->where('position_id', $memo->closed_by_position_id)->whereNotNull('position_id')
+            ->sortBy(fn (MemoParty $party) => $party->role === MemoPartyRole::Thru ? 1 : 0)->first();
+        $marks = fn (MemoParty $party) => [
+            'mark' => match (true) {
+                $away?->asker_party_id === $party->id => "awaiting clarification from {$away->asked_label}",
+                $closer?->id === $party->id => 'Closed'.($decision !== null ? ": {$decision}" : ''),
+                default => null,
+            },
+            'rounds' => (int) $rounds->get($party->id, 0),
+        ];
         $stops = [[
             'label' => (string) $memo->origin_label,
             'role' => 'Sign',
             'state' => $memo->signed_at ? 'done' : ($memo->status === MemoStatus::UnderReview ? 'current' : 'pending'),
             'note' => $memo->signed_at ? 'Signed '.$this->dateTime($memo->signed_at) : null,
+            'mark' => null,
+            'rounds' => 0,
         ]];
 
         foreach ($parties->where('role', MemoPartyRole::Thru)->sortBy('sequence') as $party) {
             $stops[] = [
                 'label' => $party->label_snapshot,
                 'role' => 'Thru',
-                'state' => $party->state->value,
+                'state' => $away?->asker_party_id === $party->id ? 'clarifying' : $party->state->value,
                 'note' => $party->state === MemoPartyState::Skipped ? 'Removed: '.$party->skip_reason : null,
+                ...$marks($party),
             ];
         }
 
@@ -347,6 +424,8 @@ class MemoPresenter
                 'role' => 'Gateway',
                 'state' => $gatewayClock === null ? 'pending' : ($gatewayClock->completed_at ? 'done' : 'current'),
                 'note' => null,
+                'mark' => null,
+                'rounds' => 0,
             ];
         }
 
@@ -354,8 +433,21 @@ class MemoPresenter
             $stops[] = [
                 'label' => $party->label_snapshot,
                 'role' => $party->role === MemoPartyRole::To ? 'To' : 'Forwarded',
-                'state' => $party->state->value,
+                'state' => $away?->asker_party_id === $party->id ? 'clarifying' : $party->state->value,
                 'note' => $party->first_opened_at ? 'Opened '.$this->dateTime($party->first_opened_at) : null,
+                ...$marks($party),
+            ];
+        }
+
+        // The journey ends where it began.
+        if ($memo->status->isClosed() && $memo->returned_to_originator_at !== null) {
+            $stops[] = [
+                'label' => "Returned to {$memo->originLabel()}",
+                'role' => 'Return',
+                'state' => $memo->received_at === null ? 'current' : 'done',
+                'note' => 'Returned '.$this->dateTime($memo->returned_to_originator_at).($memo->received_at !== null ? ' · Received '.$this->dateTime($memo->received_at) : ''),
+                'mark' => $memo->received_at === null ? 'not yet received' : 'Received',
+                'rounds' => 0,
             ];
         }
 
@@ -381,7 +473,7 @@ class MemoPresenter
             'title' => $entry->officer_title,
             'name' => $entry->officer_name.($entry->on_behalf_of_user_id ? ' for '.$principals->get($entry->on_behalf_of_user_id)?->full_name : ''),
             'role' => $entry->role === MemoPartyRole::From ? 'From' : $entry->role->label(),
-            'action' => ['value' => $entry->action->value, 'label' => $entry->action->label(), 'tone' => $entry->action->tone()],
+            'action' => ['value' => $entry->action->value, 'label' => $entry->action->label(), 'tone' => $entry->action->tone(), 'text' => $entry->action->describe($entry->target_label)],
             'target' => $entry->target_label,
             'comment' => $entry->comment,
             'when' => $this->dateTime($entry->created_at),
@@ -393,12 +485,13 @@ class MemoPresenter
 
     /**
      * The status tracker: ITO ✔ → SITO ✔ → PITO (with it now) → C/LEIT, and
-     * who holds the memo and for how long.
+     * who holds the memo and for how long. A clarification shows as a loop at
+     * the officer who asked, and a closed memo ends with its return.
      *
-     * @param  list<array{label: string, role: string, state: string, note: ?string}>  $route
-     * @return array{steps: list<array{label: string, role: string, state: string}>, holder: ?array{label: string, since: ?string, for: ?string}}
+     * @param  list<array{label: string, role: string, state: string, note: ?string, mark: ?string, rounds: int}>  $route
+     * @return array{steps: list<array{label: string, role: string, state: string, mark: ?string, rounds: int}>, holder: ?array{label: string, since: ?string, for: ?string}}
      */
-    private function tracker(Memo $memo, $parties, array $route): array
+    private function tracker(Memo $memo, $parties, array $route, ?MemoClarification $away): array
     {
         $steps = [];
         foreach ($route as $index => $stop) {
@@ -417,6 +510,8 @@ class MemoPresenter
                 'label' => $stop['label'],
                 'role' => $index === 0 ? 'From' : $stop['role'],
                 'state' => $state,
+                'mark' => $stop['mark'],
+                'rounds' => $stop['rounds'],
             ];
         }
 
@@ -433,8 +528,10 @@ class MemoPresenter
             ],
             MemoStatus::Returned => [
                 (string) $memo->origin_label,
-                $memo->history()->where('event', MemoEventType::Returned->value)->latest('sequence')->value('created_at'),
+                $memo->history()->where('event', MemoEventType::Returned->value)->reorder('sequence', 'desc')->value('created_at'),
             ],
+            MemoStatus::Clarification => [$away?->asked_label, $away?->asked_at],
+            MemoStatus::ClosedReturned => [$memo->originLabel(), $memo->returned_to_originator_at],
             MemoStatus::Closed, MemoStatus::Recalled => [null, null],
             default => [
                 $current->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Forwardee])->pluck('label_snapshot')->implode(', '),
@@ -457,7 +554,7 @@ class MemoPresenter
         ];
     }
 
-    private function awaiting(Memo $memo, $parties): ?string
+    private function awaiting(Memo $memo, $parties, ?MemoClarification $away): ?string
     {
         $current = fn (array $roles) => $parties->whereIn('role', $roles)->where('state', MemoPartyState::Current)->pluck('label_snapshot')->implode(', ');
 
@@ -470,7 +567,9 @@ class MemoPresenter
             MemoStatus::ForDecision => 'Awaiting decision by '.$current([MemoPartyRole::To]),
             MemoStatus::Returned => 'Returned to the originator for revision',
             MemoStatus::Recalled => 'Recalled by the sender',
-            MemoStatus::Closed => 'Closed',
+            MemoStatus::Clarification => "Awaiting a reply from {$away?->asked_label}",
+            MemoStatus::ClosedReturned => "Waiting for {$memo->originLabel()} to mark it as received",
+            MemoStatus::Closed => $memo->received_at !== null ? "Received by {$memo->originLabel()} on {$this->dateTime($memo->received_at)}" : null,
         };
     }
 

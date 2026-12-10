@@ -134,7 +134,9 @@ export default function Compose({ draft, detail, options, limits, author, specim
     // FROM is always the writer: their own office (substantive post first), never chosen from a list of others.
     useEffect(() => {
         if (options.from.some((office) => office.value === form.from_position_id)) return;
-        if (options.from[0]) set('from_position_id', options.from[0].value);
+        // Someone who holds no office writes as themselves, so there is no office to send.
+        const own = options.from[0]?.value ?? null;
+        if (own !== form.from_position_id) set('from_position_id', own);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [form.from_position_id]);
     const counter = subjectCounter(form.subject, limits.subject);

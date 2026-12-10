@@ -137,11 +137,11 @@ class MemoPolicyTest extends TestCase
         $this->assertFalse($this->can($pa->fresh(), 'viewAny', Memo::class), 'taking it off the built-in role revokes it');
     }
 
-    public function test_drafting_needs_a_current_office(): void
+    public function test_everyone_who_uses_ememo_may_draft_with_or_without_an_office(): void
     {
         $this->assertTrue($this->can($this->commissioner, 'create', Memo::class));
-        $this->assertFalse($this->can(User::factory()->create(), 'create', Memo::class), 'no position');
-        $this->assertFalse($this->can(User::factory()->role(Role::Sysadmin)->create(), 'create', Memo::class), 'system administrator');
+        $this->assertTrue($this->can(User::factory()->create(), 'create', Memo::class), 'no position');
+        $this->assertTrue($this->can(User::factory()->role(Role::Sysadmin)->create(), 'create', Memo::class), 'system administrator');
     }
 
     public function test_a_delegate_drafts_only_with_the_draft_scope(): void

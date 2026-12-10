@@ -396,7 +396,7 @@ export function DecisionDialog({
             description={
                 minister
                     ? 'Record the decision the Minister took on this submission. It locks once recorded and is shown on the memo history.'
-                    : 'The decision locks once recorded and is shown on the memo history. Only the office holder can record it, never a delegate or PA.'
+                    : 'Your decision is signed and dated on the memo and cannot be changed. The memo then closes and goes back to the originator, unless you defer it.'
             }
             onClose={onCancel}
             footer={

@@ -7,7 +7,9 @@ use App\Models\Role;
 use App\Models\User;
 use App\Services\ImpersonationService;
 use Closure;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class GuardImpersonation
 {
@@ -40,6 +42,9 @@ class GuardImpersonation
             } else {
                 abort_if($request->is('admin', 'admin/*', 'user/*', 'fortify/*', 'confirm-password', 'security', 'password/*', 'reset-password*', 'forgot-password', 'two-factor*', 'work-mode')
                     || (! $request->isMethodSafe() && $request->is('notification-settings*')), 403, 'Return to Super Admin before changing account or administration settings.');
+                if ($request->is('ememo', 'ememo/*') && ($response = $this->viewOnlyMemos($request)) !== null) {
+                    return $response;
+                }
             }
         }
         // The reserved supplementary role cannot be granted through browser forms.
@@ -57,5 +62,23 @@ class GuardImpersonation
         }
 
         return $next($request);
+    }
+
+    /**
+     * Support access only looks at memos: nothing is written, sent, acknowledged
+     * or set up in the officer's name. The compose pages lead to read-only ones.
+     */
+    private function viewOnlyMemos(Request $request): ?RedirectResponse
+    {
+        if (! $request->isMethodSafe()) {
+            // Keyed so that whichever form or dialog sent it shows the reason.
+            throw ValidationException::withMessages(array_fill_keys(['memo', 'signature', 'file'], ImpersonationService::MEMO_VIEW_ONLY));
+        }
+
+        return match (true) {
+            $request->routeIs('ememo.create') => redirect()->route('ememo.dashboard')->with('error', ImpersonationService::MEMO_VIEW_ONLY),
+            $request->routeIs('ememo.drafts.edit') => redirect()->route('ememo.show', $request->route('memo')),
+            default => null,
+        };
     }
 }

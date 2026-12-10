@@ -19,8 +19,11 @@ use Illuminate\Validation\ValidationException;
 /**
  * Closing and reopening (E11). A For-approval memo closes only after a
  * decision (FR-6.1), and only once its linked ATS assignments are finished.
- * Closing stops every clock and locks the thread. The closing office may
- * reopen within the reopen window; after that only Records may (BR-10).
+ * Closing stops every clock and locks the thread, and sends the memo back to
+ * its originator: it is "Closed – Returned to Originator" until they mark it
+ * as received, and only then complete. Thru officers get the outcome for
+ * information. The closing office may reopen within the reopen window; after
+ * that only Records may (BR-10).
  */
 class MemoLifecycleService
 {
@@ -32,6 +35,8 @@ class MemoLifecycleService
         private EMemoSettings $settings,
         private MemoSpecimenService $specimens,
         private MemoEndorsementService $endorsements,
+        private MemoParticipation $participation,
+        private MemoNotifier $notifier,
     ) {}
 
     /**
@@ -51,13 +56,15 @@ class MemoLifecycleService
             return $holder;
         }
         if ($memo->type === MemoType::Circular) {
-            return $memo->parties()->where('role', MemoPartyRole::From->value)->whereIn('position_id', $positions)->with('position')->first();
+            return $memo->parties()->where('role', MemoPartyRole::From->value)
+                ->where(fn ($sender) => $sender->whereIn('position_id', $positions)->orWhere('user_id', $actor->user->id))
+                ->with('position')->first();
         }
         // Nobody works the Minister's office in ATS: once the Office of the PS
         // has recorded the Minister's decision, the PS's Thru office closes the submission.
         if ($memo->type === MemoType::Submission && $memo->decisions()->where('decision_for', 'minister')->exists()) {
             return $memo->parties()->where('role', MemoPartyRole::Thru->value)->whereIn('position_id', $positions)
-                ->orderByDesc('sequence')->with('position')->first();
+                ->reorder('sequence', 'desc')->with('position')->first();
         }
 
         return null;
@@ -102,23 +109,75 @@ class MemoLifecycleService
                 $this->specimens->require($actor->realUser());
             }
 
+            if ($minutes) {
+                $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::Closed, $note,
+                    $this->goesBack($memo, $actor, $party) ? $memo->originLabel() : null);
+            }
+            $this->finish($memo, $actor, $party, $note);
+
+            return $memo;
+        });
+    }
+
+    /**
+     * End the memo and send it back to the originator. Every closing action
+     * comes through here: Comment & close, Approve and Not approved. Call it
+     * inside the action's transaction, after the closing minute is written.
+     */
+    public function finish(Memo $memo, MemoActor $actor, MemoParty $party, ?string $note): void
+    {
+        $goesBack = $this->goesBack($memo, $actor, $party);
+        $memo->forceFill([
+            'status' => $goesBack ? MemoStatus::ClosedReturned : MemoStatus::Closed,
+            'closed_at' => now(),
+            'closed_by_user_id' => $actor->realUser()->id,
+            'closed_by_position_id' => $party->position_id,
+            'closing_note' => $note,
+            'returned_to_originator_at' => $goesBack ? now() : null,
+            'received_at' => null,
+            'received_by_user_id' => null,
+            'lock_version' => $memo->lock_version + 1,
+        ])->save();
+        $memo->parties()->where('state', MemoPartyState::Current->value)->where('role', '!=', MemoPartyRole::From->value)
+            ->update(['state' => MemoPartyState::Done->value]);
+        $this->clocks->complete($memo, outcome: 'closed');
+
+        $position = $party->position;
+        $actingIn = $position !== null && $actor->isActingIn($position->id) ? $position : null;
+        $this->history->record($memo, MemoEventType::Closed, $actor->user, array_filter(['note' => $note]), $position, $actingIn);
+        if ($goesBack) {
+            $this->history->record($memo, MemoEventType::ReturnedToOriginator, $actor->user, ['to' => $memo->originLabel()], $position, $actingIn);
+            $this->notifier->closed($memo, $party);
+        }
+    }
+
+    /** Nobody to send it back to when the originating office closes its own memo or circular. */
+    public function goesBack(Memo $memo, MemoActor $actor, MemoParty $party): bool
+    {
+        return $party->role !== MemoPartyRole::From && ! $actor->holds($memo->origin_position_id)
+            && ! $this->participation->isPersonalAuthor($memo, $actor);
+    }
+
+    /** The originator marks the returned memo as received. That is signed on the memo and completes it. */
+    public function receive(Memo $memo, MemoActor $actor, ?string $note): Memo
+    {
+        return DB::transaction(function () use ($memo, $actor, $note) {
+            $memo = Memo::query()->lockForUpdate()->findOrFail($memo->id);
+            if ($memo->status !== MemoStatus::ClosedReturned || ! $this->participation->isOriginator($memo, $actor)) {
+                throw ValidationException::withMessages(['memo' => 'This memo is not waiting for you to receive it.']);
+            }
+            $this->specimens->require($actor->realUser());
+
             $memo->forceFill([
                 'status' => MemoStatus::Closed,
-                'closed_at' => now(),
-                'closed_by_user_id' => $actor->realUser()->id,
-                'closed_by_position_id' => $party->position_id,
-                'closing_note' => $note,
+                'received_at' => now(),
+                'received_by_user_id' => $actor->realUser()->id,
                 'lock_version' => $memo->lock_version + 1,
             ])->save();
-            $memo->parties()->where('state', MemoPartyState::Current->value)->where('role', '!=', MemoPartyRole::From->value)
-                ->update(['state' => MemoPartyState::Done->value]);
-            $this->clocks->complete($memo, outcome: 'closed');
-            $position = $party->position;
-            $this->history->record($memo, MemoEventType::Closed, $actor->user, array_filter(['note' => $note]), $position,
-                $position !== null && $actor->isActingIn($position->id) ? $position : null);
-            if ($minutes) {
-                $this->endorsements->record($memo, $actor, $party, MemoEndorsementAction::Closed, $note);
-            }
+            $origin = $memo->originPosition;
+            $this->endorsements->record($memo, $actor, null, MemoEndorsementAction::Received, $note, position: $origin);
+            $this->history->record($memo, MemoEventType::ReceivedByOriginator, $actor->user, array_filter(['note' => $note]), $origin,
+                $origin !== null && $actor->isActingIn($origin->id) ? $origin : null);
 
             return $memo;
         });
@@ -127,11 +186,14 @@ class MemoLifecycleService
     /** BR-10: the closing office within the window, otherwise Records. */
     public function mayReopen(Memo $memo, MemoActor $actor): bool
     {
-        if ($memo->status !== MemoStatus::Closed || $memo->closed_at === null) {
+        if (! $memo->status->isClosed() || $memo->closed_at === null) {
             return false;
         }
         $withinWindow = CarbonImmutable::instance($memo->closed_at)->addDays($this->settings->reopenWindowDays())->isFuture();
-        if ($withinWindow && $actor->holds($memo->closed_by_position_id) && $actor->hasScope('dispatch_for')) {
+        $closedIt = $memo->closed_by_position_id !== null
+            ? $actor->holds($memo->closed_by_position_id)
+            : $this->participation->isPersonalAuthor($memo, $actor) && $memo->type === MemoType::Circular;
+        if ($withinWindow && $closedIt && $actor->hasScope('dispatch_for')) {
             return true;
         }
 
@@ -154,6 +216,9 @@ class MemoLifecycleService
                 'status' => MemoStatus::WithHolder,
                 'closed_at' => null,
                 'closed_by_user_id' => null,
+                'returned_to_originator_at' => null,
+                'received_at' => null,
+                'received_by_user_id' => null,
                 'reopened_at' => now(),
                 'reopen_count' => $memo->reopen_count + 1,
                 'lock_version' => $memo->lock_version + 1,

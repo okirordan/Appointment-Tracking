@@ -15,6 +15,9 @@ class ImpersonationService
 {
     public const KEY = 'ats_impersonation_id';
 
+    /** e-Memo is for looking only while a Super Admin is logged in as an officer. */
+    public const MEMO_VIEW_ONLY = 'You are using Login As, so e-Memo is view-only. The officer must sign in themselves to write, sign or act on memos.';
+
     public function current(Request $request): ?ImpersonationSession
     {
         $id = $request->hasSession() ? $request->session()->get(self::KEY) : null;
@@ -28,6 +31,14 @@ class ImpersonationService
         $request ??= request();
 
         return $request->hasSession() && $request->session()->has(self::KEY);
+    }
+
+    /** The Super Admin behind the current support session, if there is one. */
+    public function operator(?Request $request = null): ?User
+    {
+        $support = $this->current($request ?? request());
+
+        return $support === null ? null : User::find($support->actor_user_id);
     }
 
     public function eligible(User $target): bool

@@ -2,6 +2,7 @@
 
 namespace App\Services\EMemo;
 
+use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoEventType;
 use App\Enums\EMemo\MemoTag;
 use App\Models\EMemo\Memo;
@@ -95,7 +96,8 @@ class MemoClockMonitor
             $done['recoloured']++;
         }
 
-        if ($clock->tag !== MemoTag::Red) {
+        // A clarification has its own reminders, and never goes to a supervisor who may be further along the chain.
+        if ($clock->tag !== MemoTag::Red || $clock->kind === MemoClockKind::Clarification) {
             return $done;
         }
 

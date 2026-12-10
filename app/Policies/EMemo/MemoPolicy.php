@@ -12,8 +12,8 @@ use App\Models\User;
 use App\Services\EMemo\MemoActor;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoCircularService;
+use App\Services\EMemo\MemoClarificationService;
 use App\Services\EMemo\MemoDecisionService;
-use App\Services\EMemo\MemoDraftService;
 use App\Services\EMemo\MemoGatewayService;
 use App\Services\EMemo\MemoLifecycleService;
 use App\Services\EMemo\MemoMinuteService;
@@ -21,6 +21,7 @@ use App\Services\EMemo\MemoParticipation;
 use App\Services\EMemo\MemoSigningService;
 use App\Services\EMemo\MemoThreadService;
 use App\Services\EMemo\MemoVisibility;
+use App\Services\ImpersonationService;
 
 /**
  * Server-side e-Memo rules. Hiding a button is never enough: every route
@@ -30,6 +31,9 @@ use App\Services\EMemo\MemoVisibility;
  */
 class MemoPolicy
 {
+    /** What a Super Admin may still do while logged in as an officer: look. */
+    private const VIEW_ONLY_ABILITIES = ['viewAny', 'view', 'viewHistory', 'viewCoverage', 'print', 'downloadAttachment'];
+
     public function __construct(
         private MemoActorResolver $actors,
         private MemoVisibility $visibility,
@@ -40,13 +44,18 @@ class MemoPolicy
         private MemoGatewayService $gateway,
         private MemoCircularService $circulars,
         private MemoLifecycleService $lifecycle,
-        private MemoDraftService $drafts,
+        private ImpersonationService $support,
+        private MemoClarificationService $clarifications,
     ) {}
 
-    /** The whole module is unavailable while the feature switch is off. */
-    public function before(User $user): ?bool
+    /** The whole module is unavailable while the feature switch is off, and view-only during Login As. */
+    public function before(User $user, string $ability): ?bool
     {
-        return config('ememo.enabled') ? null : false;
+        if (! config('ememo.enabled')) {
+            return false;
+        }
+
+        return $this->support->active() && ! in_array($ability, self::VIEW_ONLY_ABILITIES, true) ? false : null;
     }
 
     public function viewAny(User $user): bool
@@ -59,12 +68,12 @@ class MemoPolicy
         return $this->visibility->allows($memo, $this->actor($user));
     }
 
-    /** Drafting needs an office to send from (held, up the line, or a PA's officer) and, for delegates, the draft scope. */
+    /** Anyone who uses e-Memo writes memos: from an office they hold, or as themselves. Delegates need the draft scope. */
     public function create(User $user): bool
     {
         $actor = $this->actor($user);
 
-        return $actor->canView() && $actor->hasScope('draft') && $this->drafts->fromOfficeIds($actor) !== [];
+        return $actor->canView() && $actor->hasScope('draft');
     }
 
     /**
@@ -79,7 +88,7 @@ class MemoPolicy
         if ($actor->isDelegateSession() || ! $memo->action_required->requiresDecision()) {
             return false;
         }
-        if (! $memo->isDispatched() || ! $memo->status->isOpen() || $memo->decisions()->where('decision_for', 'addressee')->exists()) {
+        if (! $memo->isDispatched() || ! $memo->status->isOpen() || $memo->status === MemoStatus::Clarification || $memo->decisions()->where('decision_for', 'addressee')->exists()) {
             return false;
         }
         if (! $this->view($user, $memo)) {
@@ -121,7 +130,8 @@ class MemoPolicy
             return false;
         }
 
-        return $actor->holds($memo->origin_position_id) || $actor->holds($memo->signatory_position_id) || $actor->registry;
+        return $actor->holds($memo->origin_position_id) || $actor->holds($memo->signatory_position_id)
+            || $this->participation->isPersonalAuthor($memo, $actor) || $actor->registry;
     }
 
     /** E11: the holding office closes; the policy does not check blockers, the service explains them. */
@@ -130,6 +140,34 @@ class MemoPolicy
         $actor = $this->actor($user);
 
         return $this->mayMove($actor) && $this->view($user, $memo) && $this->lifecycle->closingParty($memo, $actor) !== null;
+    }
+
+    /** The originator confirms they received the closed memo, which completes it. */
+    public function receive(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $memo->status === MemoStatus::ClosedReturned && $this->mayMove($actor) && $this->isOriginator($actor, $memo);
+    }
+
+    /** The officer holding the memo asks one who has already acted on it. */
+    public function requestClarification(User $user, Memo $memo): bool
+    {
+        return $this->returnForCorrection($user, $memo) && $this->clarifications->targets($memo, $this->actor($user))->isNotEmpty();
+    }
+
+    public function replyClarification(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $memo->status === MemoStatus::Clarification && $this->mayMove($actor) && $this->view($user, $memo) && $this->clarifications->mayReply($memo, $actor);
+    }
+
+    public function withdrawClarification(User $user, Memo $memo): bool
+    {
+        $actor = $this->actor($user);
+
+        return $memo->status === MemoStatus::Clarification && $this->mayMove($actor) && $this->clarifications->mayWithdraw($memo, $actor);
     }
 
     /** BR-10. */
@@ -167,7 +205,7 @@ class MemoPolicy
     {
         $actor = $this->actor($user);
 
-        return $this->discard($user, $memo) && ! $actor->holds($memo->signatory_position_id);
+        return $memo->signatory_position_id !== null && $this->discard($user, $memo) && ! $actor->holds($memo->signatory_position_id);
     }
 
     public function returnToDrafter(User $user, Memo $memo): bool
@@ -228,7 +266,7 @@ class MemoPolicy
         }
 
         return $actor->holds($memo->origin_position_id) || $actor->holds($memo->signatory_position_id)
-            || $memo->signed_by_user_id === $actor->realUser()->id;
+            || $this->participation->isPersonalAuthor($memo, $actor) || $memo->signed_by_user_id === $actor->realUser()->id;
     }
 
     /** A recalled memo is corrected in a new draft (a returned one is revised and resubmitted instead). */
@@ -337,15 +375,12 @@ class MemoPolicy
     /** The originator: who wrote it, or a holder of the office it is from. */
     private function isOriginator(MemoActor $actor, Memo $memo): bool
     {
-        return $actor->canView() && ($this->isDrafter($actor, $memo) || $actor->holds($memo->origin_position_id));
+        return $actor->canView() && $this->participation->isOriginator($memo, $actor);
     }
 
     private function isDrafter(MemoActor $actor, Memo $memo): bool
     {
-        // The person who drafted it, or the principal it was drafted for (and
-        // that principal's delegates while acting for them).
-        return in_array($memo->created_by_user_id, [$actor->realUser()->id, $actor->user->id], true)
-            || $memo->created_on_behalf_of_user_id === $actor->user->id;
+        return $this->participation->isDrafter($memo, $actor);
     }
 
     /** Moving a memo for someone else needs the "dispatch for" scope in a delegate session. */

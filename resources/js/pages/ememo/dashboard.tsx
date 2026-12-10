@@ -5,7 +5,7 @@ import { ConfidentialPill, PriorityPill, TagPill } from '@/components/ememo/tag-
 import { Plus, Search } from '@/components/icons';
 import { daysLabel, shortReference } from '@/lib/ememo';
 import type { MemoRow } from '@/types/ememo';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 interface Props {
@@ -21,6 +21,7 @@ interface Props {
 /** e-Memo home: deadline cards, what needs your action, and what you are waiting for (FR-10.1). */
 export default function EMemoDashboard({ greeting, canCompose, query, results, cards, needsAction, waiting }: Props) {
     const [term, setTerm] = useState(query ?? '');
+    const viewOnly = Boolean(usePage().props.impersonation);
     const pending = route('ememo.folders.show', 'pending');
 
     return (
@@ -54,10 +55,16 @@ export default function EMemoDashboard({ greeting, canCompose, query, results, c
                     </h1>
                     <p className="em-sub">{greeting.today}</p>
                 </div>
-                {canCompose && (
+                {canCompose ? (
                     <Link className="em-btn em-btn-primary" href={route('ememo.create')}>
                         <Plus aria-hidden="true" /> New memo
                     </Link>
+                ) : (
+                    viewOnly && (
+                        <button type="button" className="em-btn em-btn-primary" disabled title="Not available during Login As">
+                            <Plus aria-hidden="true" /> New memo
+                        </button>
+                    )
                 )}
             </div>
 

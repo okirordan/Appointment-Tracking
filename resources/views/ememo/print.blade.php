@@ -111,7 +111,7 @@
                     <table class="minute" role="presentation"><tr>
                         <td>
                             <div class="who">{{ $entry['title'] }} – {{ $entry['name'] }}</div>
-                            <div class="act">{{ $entry['action']['label'] }}@if($entry['target']) to {{ $entry['target'] }}@endif @if($entry['version'] > 1)· Version {{ $entry['version'] }}@endif</div>
+                            <div class="act">{{ $entry['action']['text'] }} @if($entry['version'] > 1)· Version {{ $entry['version'] }}@endif</div>
                             @if($entry['comment'])<p class="text">{{ $entry['comment'] }}</p>@endif
                         </td>
                         <td class="sign">

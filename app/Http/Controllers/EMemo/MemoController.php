@@ -11,6 +11,7 @@ use App\Services\EMemo\MemoDispatchService;
 use App\Services\EMemo\MemoHistory;
 use App\Services\EMemo\MemoPresenter;
 use App\Services\EMemo\MemoSpecimenService;
+use App\Services\ImpersonationService;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Contracts\View\View;
@@ -30,10 +31,13 @@ class MemoController extends Controller
         private MemoHistory $history,
     ) {}
 
-    public function show(Request $request, Memo $memo): Response
+    public function show(Request $request, Memo $memo, ImpersonationService $support): Response
     {
         $this->authorize('view', $memo);
-        $this->dispatch->markOpened($memo, $this->actors->for($request->user(), $request));
+        // A Super Admin looking through Login As is not the officer opening their memo.
+        if (! $support->active($request)) {
+            $this->dispatch->markOpened($memo, $this->actors->for($request->user(), $request));
+        }
 
         return Inertia::render('ememo/show', ['memo' => $this->presenter->detail($memo->refresh(), $request->user())]);
     }

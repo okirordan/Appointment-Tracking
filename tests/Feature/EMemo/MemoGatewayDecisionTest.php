@@ -153,7 +153,7 @@ class MemoGatewayDecisionTest extends TestCase
         $decision = MemoDecision::query()->where('memo_id', $memo->id)->firstOrFail();
         $this->assertSame($this->ps->id, $decision->decided_by_user_id);
         $this->assertSame($this->psOffice->id, $decision->decided_by_position_id);
-        $this->assertSame(MemoStatus::WithHolder, $memo->refresh()->status);
+        $this->assertSame(MemoStatus::ClosedReturned, $memo->refresh()->status);
 
         // One decision; it cannot be recorded again or changed.
         $this->actingAs($this->ps)->post(route('ememo.actions.decision', $memo), ['outcome' => 'not_approved', 'note' => 'Changed my mind.'])->assertForbidden();
@@ -167,10 +167,11 @@ class MemoGatewayDecisionTest extends TestCase
         $this->actingAs($this->ps)->post(route('ememo.actions.close', $memo))->assertSessionHasErrors('memo');
         $this->assertSame(MemoStatus::ForDecision, $memo->refresh()->status);
 
-        $this->actingAs($this->ps)->post(route('ememo.actions.decision', $memo), ['outcome' => 'approved']);
-        $this->actingAs($this->ps)->post(route('ememo.actions.close', $memo), ['note' => 'Done.'])->assertSessionHasNoErrors();
+        // The decision itself closes the memo and sends it back to the originator.
+        $this->actingAs($this->ps)->post(route('ememo.actions.decision', $memo), ['outcome' => 'approved'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ps)->post(route('ememo.actions.close', $memo), ['note' => 'Done.'])->assertForbidden();
         $memo->refresh();
-        $this->assertSame(MemoStatus::Closed, $memo->status);
+        $this->assertSame(MemoStatus::ClosedReturned, $memo->status);
         $this->assertSame($this->psOffice->id, $memo->closed_by_position_id);
         $this->assertFalse(MemoClock::query()->where('memo_id', $memo->id)->whereNull('completed_at')->exists());
         $this->actingAs($this->ps)->post(route('ememo.actions.message', $memo), ['kind' => 'comment', 'body' => 'Late note.'])->assertForbidden();
@@ -250,14 +251,17 @@ class MemoGatewayDecisionTest extends TestCase
 
         $this->actingAs($this->ps)->post(route('ememo.actions.minister-decision', $memo), ['outcome' => 'deferred', 'decided_by' => 'x', 'note' => 'x'])->assertForbidden();
         $this->actingAs($this->ps)->post(route('ememo.actions.close', $memo))->assertSessionHasNoErrors();
-        $this->assertSame(MemoStatus::Closed, $memo->refresh()->status);
+        $this->assertSame(MemoStatus::ClosedReturned, $memo->refresh()->status);
     }
 
     public function test_a_pa_without_an_office_does_not_originate_memos_for_the_ps(): void
     {
         // FROM is always the person writing; a PA writes for the PS only in a delegate session.
-        $this->actingAs($this->pa)->get(route('ememo.create'))->assertForbidden();
-        $this->actingAs($this->pa)->postJson(route('ememo.drafts.store'), $this->payload($this->psOffice, [$this->cLeit]))->assertForbidden();
+        $this->actingAs($this->pa)->get(route('ememo.create'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('options.from', [])
+                ->where('author.name', $this->pa->full_name)->where('author.position', 'Personal Assistant to the PS')->where('author.office', $this->ops->name));
+        $this->actingAs($this->pa)->postJson(route('ememo.drafts.store'), $this->payload($this->psOffice, [$this->cLeit]))
+            ->assertJsonValidationErrors('from_position_id');
     }
 
     public function test_the_memo_page_offers_the_right_actions(): void

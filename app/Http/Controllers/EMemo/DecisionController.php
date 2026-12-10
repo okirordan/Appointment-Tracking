@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\EMemo;
 
 use App\Enums\EMemo\MemoDecisionOutcome;
+use App\Enums\EMemo\MemoStatus;
 use App\Http\Controllers\Controller;
 use App\Models\EMemo\Memo;
 use App\Services\AuditLogger;
@@ -13,6 +14,7 @@ use App\Services\EMemo\MemoDailyService;
 use App\Services\EMemo\MemoDecisionService;
 use App\Services\EMemo\MemoLifecycleService;
 use App\Services\EMemo\MemoNotifier;
+use App\Services\ImpersonationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -24,7 +26,7 @@ class DecisionController extends Controller
 {
     public function __construct(private MemoActorResolver $actors, private AuditLogger $audit) {}
 
-    public function decide(Request $request, Memo $memo, MemoDecisionService $decisions): RedirectResponse
+    public function decide(Request $request, Memo $memo, MemoDecisionService $decisions, MemoLifecycleService $lifecycle): RedirectResponse
     {
         $this->authorize('decide', $memo);
         $data = $request->validate([
@@ -34,7 +36,13 @@ class DecisionController extends Controller
 
         $decision = $decisions->decide($memo, $this->actors->for($request->user(), $request), MemoDecisionOutcome::from($data['outcome']), $this->clean($data['note'] ?? null));
 
-        return back()->with('success', 'Decision recorded: '.$decision->outcome->label().'. It cannot be changed.');
+        $memo->refresh();
+
+        return back()->with('success', 'Decision recorded: '.$decision->outcome->label().'. '.match (true) {
+            $memo->status === MemoStatus::ClosedReturned => "The memo is closed and has gone back to {$memo->originLabel()}.",
+            $memo->status->isOpen() && $lifecycle->blockers($memo) !== [] => 'The memo goes back to the originator when you close it, once its linked ATS assignment is complete.',
+            default => 'It cannot be changed.',
+        });
     }
 
     public function ministerDecision(Request $request, Memo $memo, MemoDecisionService $decisions, EMemoSettings $settings): RedirectResponse
@@ -61,7 +69,7 @@ class DecisionController extends Controller
         return back()->with('success', $count > 1 ? "Acknowledged for {$count} of your offices." : 'Acknowledged for your office.');
     }
 
-    public function coverage(Request $request, Memo $memo, MemoCircularService $circulars): Response
+    public function coverage(Request $request, Memo $memo, MemoCircularService $circulars, ImpersonationService $support): Response
     {
         $this->authorize('viewCoverage', $memo);
 
@@ -75,7 +83,7 @@ class DecisionController extends Controller
             ],
             'coverage' => $circulars->coverage($memo),
             'canAcknowledge' => $request->user()->can('acknowledge', $memo),
-            'canRemind' => $memo->dispatched_at !== null && $memo->status->isOpen(),
+            'canRemind' => $memo->dispatched_at !== null && $memo->status->isOpen() && ! $support->active($request),
         ]);
     }
 
@@ -95,9 +103,21 @@ class DecisionController extends Controller
     {
         $this->authorize('close', $memo);
         $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
-        $lifecycle->close($memo, $this->actors->for($request->user(), $request), $this->clean($data['note'] ?? null));
+        $memo = $lifecycle->close($memo, $this->actors->for($request->user(), $request), $this->clean($data['note'] ?? null));
 
-        return back()->with('success', 'Memo closed. Its thread is now read-only.');
+        return back()->with('success', $memo->status === MemoStatus::ClosedReturned
+            ? "Memo closed and returned to {$memo->originLabel()}."
+            : 'Memo closed. Its thread is now read-only.');
+    }
+
+    /** The originator marks a closed memo that came back to them as received. */
+    public function receive(Request $request, Memo $memo, MemoLifecycleService $lifecycle): RedirectResponse
+    {
+        $this->authorize('receive', $memo);
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
+        $lifecycle->receive($memo, $this->actors->for($request->user(), $request), $this->clean($data['note'] ?? null));
+
+        return back()->with('success', 'Marked as received. The memo is complete.');
     }
 
     public function reopen(Request $request, Memo $memo, MemoLifecycleService $lifecycle): RedirectResponse

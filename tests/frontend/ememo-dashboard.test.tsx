@@ -10,6 +10,7 @@ const folders = [
     { key: 'sent', label: 'Sent', primary: true, count: null, url: '/sent' },
     { key: 'copied', label: 'Copied to me', primary: false, count: null, url: '/copied' },
 ];
+const session = vi.hoisted(() => ({ canCompose: true, impersonation: null as null | { user_name: string } }));
 vi.mock('@inertiajs/react', () => ({
     Link: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
         <a href={href} {...rest}>
@@ -20,7 +21,13 @@ vi.mock('@inertiajs/react', () => ({
     router: { post: vi.fn(), get: vi.fn() },
     usePage: () => ({
         url: '/ememo/dashboard',
-        props: { mailMode: 'full', errors: {}, auth: { user: null }, ememoRail: { folders, canCompose: true } },
+        props: {
+            mailMode: 'full',
+            errors: {},
+            auth: { user: null },
+            impersonation: session.impersonation,
+            ememoRail: { folders, canCompose: session.canCompose },
+        },
     }),
 }));
 vi.mock('@/components/ats/app-shell', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -40,6 +47,37 @@ const row = (overrides: Partial<MemoRow>): MemoRow => ({
     date: null,
     due: null,
     ...overrides,
+});
+
+describe('New memo button', () => {
+    const show = (canCompose: boolean, impersonation: null | { user_name: string }) => {
+        Object.assign(session, { canCompose, impersonation });
+        const view = render(
+            <EMemoDashboard
+                greeting={{ salutation: 'Good morning', name: 'ITO', today: 'Thursday 10 December 2026' }}
+                canCompose={canCompose}
+                query={null}
+                results={null}
+                cards={{ overdue: 0, due_soon: 0, on_track: 0, bring_ups_today: 0 }}
+                needsAction={[]}
+                waiting={[]}
+            />,
+        );
+        const found = {
+            links: screen.queryAllByRole('link', { name: 'New memo' }).length,
+            off: screen.queryAllByRole('button', { name: 'New memo' }).filter((button) => (button as HTMLButtonElement).disabled).length,
+        };
+        view.unmount();
+        Object.assign(session, { canCompose: true, impersonation: null });
+        return found;
+    };
+
+    it('works for an officer, and stays visible but switched off during Login As', () => {
+        expect(show(true, null)).toEqual({ links: 2, off: 0 });
+        expect(show(false, { user_name: 'ITO' })).toEqual({ links: 0, off: 2 });
+        // No office to send from.
+        expect(show(false, null)).toEqual({ links: 0, off: 0 });
+    });
 });
 
 describe('e-Memo dashboard (prototype layout)', () => {

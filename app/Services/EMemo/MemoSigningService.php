@@ -20,6 +20,7 @@ use Illuminate\Validation\ValidationException;
  * - The signer holds that office (substantive or acting), or is a delegate
  *   acting for the holder with the "dispatch for" scope (FR-2.3). The memo
  *   then reads "Signed for <principal> by <delegate> under delegation".
+ * - A memo from someone who holds no office is signed by its writer.
  * - Signing always needs fresh re-authentication, throttled per person.
  */
 class MemoSigningService
@@ -53,7 +54,11 @@ class MemoSigningService
     {
         $position = $memo->signatoryPosition;
         // The originator signs their own memo whatever their grade; seniority shows in the Thru chain.
-        if (! $actor->canView() || $position === null || ! $position->active || ! $actor->holds($position->id)) {
+        // A memo from someone who holds no office is signed by that person only.
+        $theirs = $memo->isPersonal()
+            ? $memo->authorId() === $actor->user->id
+            : $position !== null && $position->active && $actor->holds($position->id);
+        if (! $actor->canView() || ! $theirs) {
             return null;
         }
 

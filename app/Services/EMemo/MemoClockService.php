@@ -32,6 +32,7 @@ class MemoClockService
         ?MemoParty $party = null,
         ?OrganizationalUnit $unit = null,
         ?CarbonInterface $at = null,
+        ?int $userId = null,
     ): MemoClock {
         $start = $at === null ? CarbonImmutable::now() : CarbonImmutable::instance($at);
         $days = $kind === MemoClockKind::Gateway ? $this->settings->gatewayTatDays() : $this->settings->tatDays($memo->priority);
@@ -42,7 +43,7 @@ class MemoClockService
             'party_id' => $party?->id,
             'kind' => $kind,
             'position_id' => $position?->id ?? $party?->position_id,
-            'user_id' => $party?->user_id,
+            'user_id' => $userId ?? $party?->user_id,
             'organizational_unit_id' => $unit?->id,
             'started_at' => $start,
             'budget_minutes' => $budget,

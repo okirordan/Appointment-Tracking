@@ -22,6 +22,7 @@ use App\Services\EMemo\EMemoSettings;
 use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoDraftService;
 use App\Services\EMemo\MemoOfficeDirectory;
+use App\Services\EMemo\MemoPersonalOrigin;
 use App\Services\EMemo\MemoPresenter;
 use App\Services\EMemo\MemoSpecimenService;
 use Illuminate\Http\Request;
@@ -125,7 +126,14 @@ class ComposeController extends Controller
     private function author(User $user): array
     {
         $post = UserPosition::query()->current()->where('user_id', $user->id)
+            ->whereHas('position', fn ($position) => $position->where('active', true))
             ->with('position.organizationalUnit')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position;
+
+        if ($post === null) {
+            $origin = app(MemoPersonalOrigin::class)->for($user);
+
+            return ['name' => $user->full_name, 'position' => $origin['title'], 'office' => $origin['office']];
+        }
 
         return [
             'name' => $user->full_name,

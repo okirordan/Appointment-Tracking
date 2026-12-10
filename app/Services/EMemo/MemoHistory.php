@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\UserPosition;
 use App\Services\AuditLogger;
 use App\Services\DelegatedRecordingService;
+use App\Services\ImpersonationService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +29,7 @@ class MemoHistory
         private DelegatedRecordingService $delegation,
         private AuditLogger $audit,
         private MemoOfficeDirectory $offices,
+        private ImpersonationService $support,
     ) {}
 
     /**
@@ -47,7 +49,12 @@ class MemoHistory
         $onBehalfOf = null;
         $delegate = $request?->hasSession() ? $this->delegation->delegate($request) : null;
         $auditActor = $actor;
-        if ($delegate !== null && ($actor === null || $actor->id === $request->user()?->id)) {
+        // Printing or downloading through Login As is the Super Admin's doing, not the officer's.
+        $operator = $this->support->operator($request);
+        if ($operator !== null && $actor !== null && $actor->id === $request->user()?->id) {
+            $metadata['note'] = "Through Login As, viewing as {$actor->full_name}";
+            $actor = $operator;
+        } elseif ($delegate !== null && ($actor === null || $actor->id === $request->user()?->id)) {
             $onBehalfOf = $request->user();
             $actor = $delegate;
         }
@@ -60,9 +67,7 @@ class MemoHistory
             $post = $actingIn ?? ($position !== null && UserPosition::query()->current()->where('user_id', $actor->id)->where('position_id', $position->id)->exists()
                 ? $position
                 : UserPosition::query()->current()->where('user_id', $actor->id)->with('position')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position);
-            if ($post !== null) {
-                $metadata['post'] = mb_substr((string) $post->title, 0, 255);
-            }
+            $metadata['post'] = mb_substr((string) ($post?->title ?? $actor->officialTitle()), 0, 255);
         }
         if (! array_key_exists('version', $metadata) && (int) $memo->version > 0) {
             $metadata['version'] = (int) $memo->version;

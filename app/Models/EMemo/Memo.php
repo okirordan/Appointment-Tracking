@@ -18,6 +18,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -55,6 +56,8 @@ class Memo extends Model
         'tag_changed_at' => 'datetime',
         'filed_at' => 'datetime',
         'closed_at' => 'datetime',
+        'returned_to_originator_at' => 'datetime',
+        'received_at' => 'datetime',
         'reopened_at' => 'datetime',
         'disposed_at' => 'datetime',
         'original_date' => 'date',
@@ -87,6 +90,45 @@ class Memo extends Model
     public function isDispatched(): bool
     {
         return $this->dispatched_at !== null;
+    }
+
+    /** Written by someone who holds no office: the memo is from them, not from an office. */
+    public function isPersonal(): bool
+    {
+        return $this->origin_position_id === null && $this->signatory_position_id === null;
+    }
+
+    /** Who the memo is from: its writer, or the principal a delegate wrote it for. */
+    public function authorId(): ?int
+    {
+        return $this->created_on_behalf_of_user_id ?? $this->created_by_user_id;
+    }
+
+    /** The originator, as named in minutes, alerts and the status tracker. */
+    public function originLabel(): string
+    {
+        return (string) ($this->origin_label ?: $this->originator_name ?: 'the originator');
+    }
+
+    public function clarifications(): HasMany
+    {
+        return $this->hasMany(MemoClarification::class)->orderBy('id');
+    }
+
+    /** The clarification the memo is waiting for, if it is away for one. */
+    public function openClarification(): HasOne
+    {
+        return $this->hasOne(MemoClarification::class)->whereNull('ended_at')->latest('id');
+    }
+
+    public function receivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by_user_id')->withTrashed();
+    }
+
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by_user_id')->withTrashed();
     }
 
     public function parties(): HasMany

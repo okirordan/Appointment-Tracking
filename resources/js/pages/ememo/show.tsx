@@ -16,17 +16,19 @@ import {
     Copy,
     FolderOpen,
     Forward,
+    MailCheck,
     MessageSquareText,
     Paperclip,
     Pencil,
     Printer,
+    RefreshCw,
     RotateCcw,
     Send,
     ShieldCheck,
     X,
 } from '@/components/icons';
 import { cn } from '@/lib/utils';
-import type { MemoDetail, MemoTracker, Office } from '@/types/ememo';
+import type { MemoDetail, MemoOutcome, MemoTracker, Office, Option } from '@/types/ememo';
 import type { RequestPayload } from '@inertiajs/core';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -50,6 +52,10 @@ type Dialog =
     | 'flag-urgent'
     | 'close'
     | 'reopen'
+    | 'receive'
+    | 'clarify'
+    | 'clarify-reply'
+    | 'clarify-withdraw'
     | 'link-file';
 type Tab = 'thread' | 'route' | 'history';
 
@@ -64,7 +70,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
     const [decisionOutcome, setDecisionOutcome] = useState<string | undefined>(undefined);
     const can = memo.can;
     // Every action on the chain writes a signed minute: without a specimen on file the officer uploads one first.
-    const acts = can.endorse || can.return || can.decide || can.close || can.forward;
+    const acts = can.endorse || can.return || can.decide || can.close || can.forward || can.receive || can.clarify_reply || can.clarify_withdraw;
     const blocked = Boolean(memo.specimen.blocked);
     const needsSpecimen = !blocked && acts && !memo.specimen.on_file && memo.type.value !== 'circular';
     const openDecision = (outcome?: string) => {
@@ -133,6 +139,35 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             </button>,
         );
     }
+    // Closed and back with the originator: the memo is complete once they say they received it.
+    if (can.receive)
+        primary.push(
+            button(
+                'receive',
+                <>
+                    <MailCheck aria-hidden="true" /> Mark as received
+                </>,
+            ),
+        );
+    if (can.clarify_reply)
+        primary.push(
+            button(
+                'clarify-reply',
+                <>
+                    <MessageSquareText aria-hidden="true" /> Reply &amp; send back
+                </>,
+            ),
+        );
+    if (can.clarify_withdraw)
+        primary.push(
+            button(
+                'clarify-withdraw',
+                <>
+                    <RotateCcw aria-hidden="true" /> Withdraw request
+                </>,
+                false,
+            ),
+        );
     if (can.minister_decision) primary.push(button('minister-decision', 'Record the Minister’s decision'));
     if (can.acknowledge)
         primary.push(
@@ -173,6 +208,16 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
             <button key="return" type="button" className="em-btn" onClick={() => setDialog('return')}>
                 <RotateCcw aria-hidden="true" /> Return
             </button>,
+        );
+    if (can.clarify)
+        primary.push(
+            button(
+                'clarify',
+                <>
+                    <RefreshCw aria-hidden="true" /> Request clarification
+                </>,
+                false,
+            ),
         );
     if (can.minute)
         primary.push(
@@ -295,18 +340,31 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     )}
                 </div>
             )}
-            {memo.decisions.map((decision) => (
-                <div key={decision.for} className={`em-note ${decision.outcome.value === 'not_approved' ? 'em-note-bad' : 'em-note-good'}`}>
+            {memo.clarification && (
+                <div className="em-note em-note-warn" role="status">
                     <strong>
-                        {decision.for}: {decision.outcome.label}
+                        <RefreshCw aria-hidden="true" /> {memo.clarification.asker} asked {memo.clarification.asked} for clarification
                     </strong>{' '}
-                    · {decision.decided_by}
-                    {decision.office ? `, ${decision.office}` : ''} · {decision.when}
-                    {decision.recorded_by && ` · recorded by ${decision.recorded_by}`}
-                    {decision.note && <p className="em-decision-note">{decision.note}</p>}
+                    · {memo.clarification.when}
+                    {memo.clarification.question && <p className="em-decision-note">{memo.clarification.question}</p>}
                 </div>
-            ))}
-            {memo.closing_note && <div className="em-note">Closing note: {memo.closing_note}</div>}
+            )}
+            {memo.outcome && <OutcomePanel outcome={memo.outcome} />}
+            {/* The outcome panel already carries the addressee's decision on a closed memo. */}
+            {memo.decisions
+                .filter((decision) => !memo.outcome || decision.for !== 'Decision')
+                .map((decision) => (
+                    <div key={decision.for} className={`em-note ${decision.outcome.value === 'not_approved' ? 'em-note-bad' : 'em-note-good'}`}>
+                        <strong>
+                            {decision.for}: {decision.outcome.label}
+                        </strong>{' '}
+                        · {decision.decided_by}
+                        {decision.office ? `, ${decision.office}` : ''} · {decision.when}
+                        {decision.recorded_by && ` · recorded by ${decision.recorded_by}`}
+                        {decision.note && <p className="em-decision-note">{decision.note}</p>}
+                    </div>
+                ))}
+
             {memo.personal.bring_up && (
                 <div className="em-note">
                     You set this memo aside until {memo.personal.bring_up.on} ({memo.personal.bring_up.reason.toLowerCase()})
@@ -449,6 +507,8 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                                         <strong>{stop.label}</strong>
                                         <span>
                                             {stop.role} · {stopState(stop.state)}
+                                            {stop.mark && ` · ${stop.mark}`}
+                                            {stop.rounds > 0 && ` · ${clarified(stop.rounds)}`}
                                         </span>
                                         {stop.note && <small>{stop.note}</small>}
                                     </li>
@@ -586,6 +646,61 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     errors={errors}
                     onCancel={() => setDialog(null)}
                     onSubmit={(data) => post(route('ememo.actions.return', memo.uuid), data, ['reason', 'to', 'signature'])}
+                />
+            )}
+            {dialog === 'clarify' && (
+                <ClarifyDialog
+                    targets={memo.clarify_targets}
+                    specimen={memo.specimen}
+                    processing={processing}
+                    errors={errors}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(data) => post(route('ememo.clarification.store', memo.uuid), data, ['target', 'question', 'signature'])}
+                />
+            )}
+            {dialog === 'clarify-reply' && memo.clarification && (
+                <TextDialog
+                    title="Reply & send back"
+                    description={`Your reply is written on the memo with your signature and the date, and the memo goes straight back to ${memo.clarification.asker}. It cannot be edited afterwards.`}
+                    label={`Your reply to ${memo.clarification.asker}`}
+                    submitLabel="Sign and send back"
+                    intro={memo.clarification.question}
+                    footer={<SignaturePreview specimen={memo.specimen} error={errors.signature} />}
+                    blocked={blocked || !memo.specimen.on_file}
+                    processing={processing}
+                    error={errors.reply}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(reply) => post(route('ememo.clarification.reply', memo.uuid), { reply }, ['reply', 'signature'])}
+                />
+            )}
+            {dialog === 'clarify-withdraw' && memo.clarification && (
+                <TextDialog
+                    title="Withdraw your request?"
+                    description={`The memo comes back to you without a reply from ${memo.clarification.asked}. Your question stays on the memo, and the withdrawal is added below it.`}
+                    label="Reason (optional)"
+                    submitLabel="Sign and take it back"
+                    optional
+                    footer={<SignaturePreview specimen={memo.specimen} error={errors.signature} />}
+                    blocked={blocked || !memo.specimen.on_file}
+                    processing={processing}
+                    error={errors.reason}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(reason) => post(route('ememo.clarification.withdraw', memo.uuid), { reason }, ['reason', 'signature'])}
+                />
+            )}
+            {dialog === 'receive' && (
+                <TextDialog
+                    title="Mark as received"
+                    description="This confirms that the closed memo reached you. It is signed and dated in the minutes, and the memo is then complete."
+                    label="Comment (optional)"
+                    submitLabel="Sign as received"
+                    optional
+                    footer={<SignaturePreview specimen={memo.specimen} error={errors.signature} />}
+                    blocked={blocked || !memo.specimen.on_file}
+                    processing={processing}
+                    error={errors.note}
+                    onCancel={() => setDialog(null)}
+                    onSubmit={(note) => post(route('ememo.actions.receive', memo.uuid), { note }, ['note', 'signature'])}
                 />
             )}
             {dialog === 'return-to-drafter' && (
@@ -743,7 +858,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                         description={
                             circular
                                 ? 'Every clock on the memo stops and the thread becomes read-only. The closing office can reopen it within the reopen window.'
-                                : 'Your closing minute is written on the memo with your signature and the date. Every clock stops and the thread becomes read-only. You can reopen it within the reopen window.'
+                                : 'Your closing minute is written on the memo with your signature and the date. The memo goes back to the originator, and the officers it passed through get a copy. You can reopen it within the reopen window.'
                         }
                         label={circular ? 'Closing note (optional)' : 'Your closing minute'}
                         submitLabel={circular ? 'Close memo' : 'Sign and close'}
@@ -868,7 +983,23 @@ function LinkFileDialog({
 }
 
 function stopState(state: string): string {
-    return ({ done: 'Done', current: 'Now', pending: 'Waiting', skipped: 'Removed', returned: 'Returned' } as Record<string, string>)[state] ?? state;
+    return (
+        (
+            {
+                done: 'Done',
+                current: 'Now',
+                pending: 'Waiting',
+                skipped: 'Removed',
+                returned: 'Returned',
+                clarifying: 'On hold',
+            } as Record<string, string>
+        )[state] ?? state
+    );
+}
+
+/** Rounds of clarification already answered at a stop. */
+function clarified(rounds: number): string {
+    return rounds === 1 ? 'asked for clarification once' : `asked for clarification ${rounds} times`;
 }
 
 function MoreMenu({ items }: { items: { label: string; run: () => void; danger?: boolean }[] }) {
@@ -925,6 +1056,7 @@ function TextDialog({
     optional,
     danger,
     phrases,
+    intro,
     footer,
     blocked,
     processing,
@@ -940,6 +1072,8 @@ function TextDialog({
     danger?: boolean;
     /** Standard minute phrases: a click fills the text, which can then be edited. */
     phrases?: string[];
+    /** What is being answered, shown above the text box. */
+    intro?: string | null;
     footer?: ReactNode;
     /** The action cannot be taken yet (no specimen signature on file). */
     blocked?: boolean;
@@ -981,6 +1115,7 @@ function TextDialog({
             }
         >
             <form id="em-text-dialog" className="ememo em-dialog-form" onSubmit={submit} noValidate>
+                {intro && <blockquote className="em-dialog-quote">{intro}</blockquote>}
                 <div className="em-field">
                     <label htmlFor="em-text-dialog-input">
                         {label} {!optional && <span className="em-req">*</span>}
@@ -1045,7 +1180,16 @@ function StatusTracker({ tracker }: { tracker: MemoTracker }) {
                                 {' '}
                                 ({step.role}, {trackState(step.state)})
                             </span>
-                            {step.state === 'current' && <span aria-hidden="true"> · now</span>}
+                            {step.state === 'clarifying' && <RefreshCw aria-hidden="true" />}
+                            {step.mark && <span> ({step.mark})</span>}
+                            {step.rounds > 0 && (
+                                <span className="em-track-rounds" title={clarified(step.rounds)}>
+                                    <RefreshCw aria-hidden="true" />
+                                    <span aria-hidden="true">{step.rounds}</span>
+                                    <span className="em-sr"> {clarified(step.rounds)}</span>
+                                </span>
+                            )}
+                            {step.state === 'current' && step.role !== 'Return' && <span aria-hidden="true"> · now</span>}
                             {step.state === 'returned' && <span aria-hidden="true"> · returned</span>}
                         </span>
                     </li>
@@ -1068,7 +1212,42 @@ function StatusTracker({ tracker }: { tracker: MemoTracker }) {
 }
 
 function trackState(state: string): string {
-    return ({ done: 'done', current: 'has it now', pending: 'waiting', returned: 'returned' } as Record<string, string>)[state] ?? state;
+    return (
+        ({ done: 'done', current: 'has it now', pending: 'waiting', returned: 'returned', clarifying: 'on hold' } as Record<string, string>)[state] ??
+        state
+    );
+}
+
+/**
+ * How the memo ended: the final minute with who signed it and when, the
+ * decision, and whether it has been received. The originator and the Thru
+ * officers see it first thing when they open the closed memo.
+ */
+function OutcomePanel({ outcome }: { outcome: MemoOutcome }) {
+    return (
+        <section className={cn('em-outcome', `em-outcome-${outcome.tone}`)} aria-labelledby="em-outcome-title">
+            <div>
+                <h2 id="em-outcome-title">
+                    {outcome.decision ? `Decision: ${outcome.decision}` : outcome.comment ? 'Closed with comment' : 'Closed'}
+                    {outcome.copy && <span className="em-pill">For your information</span>}
+                </h2>
+                {outcome.comment && <p className="em-minute-text">{outcome.comment}</p>}
+                <p className="em-outcome-meta">
+                    {outcome.returned_to ? `Returned to ${outcome.returned_to}. ` : ''}
+                    {outcome.received
+                        ? `Received by ${outcome.received.by ?? 'the originator'} on ${outcome.received.when}.`
+                        : outcome.returned_to
+                          ? 'Not yet marked as received.'
+                          : ''}
+                </p>
+            </div>
+            <div className="em-minute-sign">
+                {outcome.signature_url && <img src={outcome.signature_url} alt={`Signature of ${outcome.name ?? 'the officer'}`} />}
+                <strong>{[outcome.office, outcome.name].filter(Boolean).join(' – ')}</strong>
+                <time>{outcome.when}</time>
+            </div>
+        </section>
+    );
 }
 
 /**
@@ -1093,8 +1272,7 @@ function MinutesSection({ memo }: { memo: MemoDetail }) {
                                         {entry.title} – {entry.name}
                                     </strong>
                                     <span className={cn('em-tag', entry.action.tone !== 'neutral' && `em-tag-${entry.action.tone}`)}>
-                                        {entry.action.label}
-                                        {entry.target ? ` to ${entry.target}` : ''}
+                                        {entry.action.text}
                                     </span>
                                     {entry.version > 1 && <span className="em-muted">Version {entry.version}</span>}
                                 </div>
@@ -1113,6 +1291,104 @@ function MinutesSection({ memo }: { memo: MemoDetail }) {
                 </ol>
             )}
         </section>
+    );
+}
+
+/** Ask an officer who has already acted on the memo; it comes back here when they reply. */
+function ClarifyDialog({
+    targets,
+    specimen,
+    processing,
+    errors,
+    onCancel,
+    onSubmit,
+}: {
+    targets: Option[];
+    specimen: MemoDetail['specimen'];
+    processing: boolean;
+    errors: Record<string, string>;
+    onCancel: () => void;
+    onSubmit: (data: { target: string; question: string }) => void;
+}) {
+    const [target, setTarget] = useState(targets.length === 1 ? targets[0].value : '');
+    const [question, setQuestion] = useState('');
+    const [touched, setTouched] = useState(false);
+    const targetError = errors.target ?? (touched && target === '' ? 'Choose the officer to ask.' : '');
+    const questionError = errors.question ?? (touched && question.trim() === '' ? 'Write your question.' : '');
+
+    return (
+        <Modal
+            title="Request clarification"
+            description="The memo goes to the officer you choose and comes straight back to you when they reply. Officers further along see nothing until you forward it. Your question and their reply stay on the memo as signed, dated minutes."
+            onClose={onCancel}
+            footer={
+                <>
+                    <button type="button" className="em-btn" onClick={onCancel}>
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        form="em-clarify-form"
+                        className="em-btn em-btn-primary"
+                        disabled={processing || Boolean(specimen.blocked) || !specimen.on_file}
+                    >
+                        Sign and ask
+                    </button>
+                </>
+            }
+        >
+            <form
+                id="em-clarify-form"
+                className="ememo em-dialog-form"
+                noValidate
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    setTouched(true);
+                    if (target !== '' && question.trim() !== '') onSubmit({ target, question: question.trim() });
+                }}
+            >
+                <div className="em-field">
+                    <label htmlFor="em-clarify-target">
+                        Ask <span className="em-req">*</span>
+                    </label>
+                    <select
+                        id="em-clarify-target"
+                        value={target}
+                        aria-invalid={targetError ? true : undefined}
+                        aria-describedby="em-clarify-target-error"
+                        onChange={(event) => setTarget(event.target.value)}
+                    >
+                        <option value="">Choose an officer who has already acted</option>
+                        {targets.map((option) => (
+                            <option key={option.value} value={option.value}>
+                                {option.label}
+                            </option>
+                        ))}
+                    </select>
+                    <span className="em-error" id="em-clarify-target-error" role={targetError ? 'alert' : undefined}>
+                        {targetError}
+                    </span>
+                </div>
+                <div className="em-field">
+                    <label htmlFor="em-clarify-question">
+                        Your question <span className="em-req">*</span>
+                    </label>
+                    <textarea
+                        id="em-clarify-question"
+                        rows={3}
+                        maxLength={1000}
+                        value={question}
+                        aria-invalid={questionError ? true : undefined}
+                        aria-describedby="em-clarify-question-error"
+                        onChange={(event) => setQuestion(event.target.value)}
+                    />
+                    <span className="em-error" id="em-clarify-question-error" role={questionError ? 'alert' : undefined}>
+                        {questionError}
+                    </span>
+                </div>
+                <SignaturePreview specimen={specimen} error={errors.signature} />
+            </form>
+        </Modal>
     );
 }
 

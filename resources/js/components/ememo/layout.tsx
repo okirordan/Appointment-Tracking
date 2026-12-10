@@ -55,10 +55,19 @@ export default function EMemoLayout({
     const page = usePage();
     const basic = page.props.mailMode === 'basic';
     const rail = (page.props.ememoRail as Rail | null | undefined) ?? null;
+    const viewOnly = Boolean(page.props.impersonation);
     const content = (
         <div className={rail ? 'ememo em-with-rail' : 'ememo'}>
-            {rail && <FolderRail rail={rail} current={folder} />}
-            <div className="em-main">{children}</div>
+            {rail && <FolderRail rail={rail} current={folder} viewOnly={viewOnly} />}
+            <div className="em-main">
+                {viewOnly && (
+                    <div className="em-note" role="status">
+                        <strong>View only.</strong> You are using Login As, so New memo and all memo actions are switched off. They work as normal
+                        when the officer signs in themselves.
+                    </div>
+                )}
+                {children}
+            </div>
         </div>
     );
 
@@ -101,7 +110,7 @@ const PRIMARY_ORDER = ['inbox', 'pending', 'gateway', 'decision', 'thru', 'sent'
 /** Counts show on the urgent folders and on Drafts, as in the prototype. */
 const COUNT_SHOWN = ['inbox', 'pending', 'gateway', 'decision', 'drafts'];
 
-function FolderRail({ rail, current }: { rail: Rail; current?: string }) {
+function FolderRail({ rail, current, viewOnly }: { rail: Rail; current?: string; viewOnly: boolean }) {
     const order = (folder: RailFolder) => {
         const index = PRIMARY_ORDER.indexOf(folder.key);
         return index === -1 ? PRIMARY_ORDER.length : index;
@@ -135,10 +144,17 @@ function FolderRail({ rail, current }: { rail: Rail; current?: string }) {
 
     return (
         <nav className="em-rail" aria-label="e-Memo">
-            {rail.canCompose && (
+            {rail.canCompose ? (
                 <Link className="em-rail-compose" href={route('ememo.create')}>
                     <Plus aria-hidden="true" /> New memo
                 </Link>
+            ) : (
+                viewOnly && (
+                    // Still shown during Login As, so it does not look as if it was removed.
+                    <button type="button" className="em-rail-compose" disabled title="Not available during Login As">
+                        <Plus aria-hidden="true" /> New memo
+                    </button>
+                )
             )}
             <ul>
                 <li>

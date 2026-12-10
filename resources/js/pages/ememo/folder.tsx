@@ -28,6 +28,7 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
     const [saving, setSaving] = useState(false);
     const [more, setMore] = useState(['priority', 'type', 'action', 'since'].some((key) => filters[key as keyof Filters]));
     const applied = activeFilters(filters);
+    const viewOnly = Boolean(usePage().props.impersonation);
     const url = route('ememo.folders.show', folder.key);
 
     const apply = (next: Filters, event?: FormEvent) => {
@@ -127,7 +128,7 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
                 </div>
             </form>
 
-            {(savedFilters.length > 0 || Object.keys(applied).length > 0) && (
+            {(savedFilters.length > 0 || (Object.keys(applied).length > 0 && !viewOnly)) && (
                 <div className="em-saved-filters">
                     {savedFilters.length > 0 && (
                         <ul aria-label="Saved filters">
@@ -145,6 +146,7 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
                                     </button>
                                     <button
                                         type="button"
+                                        hidden={viewOnly}
                                         aria-label={`Delete saved filter ${saved.name}`}
                                         onClick={async () => {
                                             if (
@@ -165,7 +167,7 @@ export default function MemoFolder({ folder, filters, rows, pagination, savedFil
                             ))}
                         </ul>
                     )}
-                    {Object.keys(applied).length > 0 && (
+                    {Object.keys(applied).length > 0 && !viewOnly && (
                         <form
                             className="em-save-filter"
                             onSubmit={(event) => {

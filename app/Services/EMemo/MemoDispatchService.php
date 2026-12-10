@@ -49,6 +49,7 @@ class MemoDispatchService
         private MemoFilingService $filing,
         private MemoSpecimenService $specimens,
         private MemoEndorsementService $endorsements,
+        private MemoPersonalOrigin $personal,
     ) {}
 
     /**
@@ -200,12 +201,13 @@ class MemoDispatchService
      */
     public function previousStop(Memo $memo, MemoParty $party): ?MemoParty
     {
+        // reorder: the relation sorts first to last, and the last one is wanted.
         $thru = $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Done->value)
-            ->whereNotNull('reached_at')->with('position');
+            ->whereNotNull('reached_at')->with('position')->reorder('sequence', 'desc');
 
         return match ($party->role) {
-            MemoPartyRole::Thru => $thru->where('sequence', '<', $party->sequence)->orderByDesc('sequence')->first(),
-            MemoPartyRole::To => $thru->orderByDesc('sequence')->first(),
+            MemoPartyRole::Thru => $thru->where('sequence', '<', $party->sequence)->first(),
+            MemoPartyRole::To => $thru->first(),
             default => null,
         };
     }
@@ -264,7 +266,7 @@ class MemoDispatchService
 
         $returner = $memo->parties()->where('state', MemoPartyState::Returned->value)
             ->whereIn('role', [MemoPartyRole::Thru->value, MemoPartyRole::To->value, MemoPartyRole::Forwardee->value])
-            ->orderByDesc('updated_at')->orderByDesc('id')->with('position')->first();
+            ->reorder('updated_at', 'desc')->orderByDesc('id')->with('position')->first();
         $resume = $this->settings->resumeAtReturner();
         $version = (int) $memo->version + 1;
 
@@ -329,13 +331,13 @@ class MemoDispatchService
      */
     private function originator(Memo $memo): array
     {
-        $author = User::query()->find($memo->created_on_behalf_of_user_id ?? $memo->created_by_user_id);
-        $post = $memo->originPosition;
+        $author = User::query()->find($memo->authorId());
+        $line = $this->personal->line($memo, $author);
 
         return [
             'originator_name' => $author?->full_name,
-            'originator_rank' => $post?->title,
-            'originator_office' => $post?->organizationalUnit?->name,
+            'originator_rank' => $line['rank'],
+            'originator_office' => $line['office'],
         ];
     }
 
@@ -398,6 +400,7 @@ class MemoDispatchService
             $memo->parties()->whereIn('state', [MemoPartyState::Current->value, MemoPartyState::Pending->value])
                 ->where('role', '!=', MemoPartyRole::From->value)
                 ->update(['state' => MemoPartyState::Returned->value]);
+            $memo->clarifications()->whereNull('ended_at')->update(['ended_at' => now(), 'outcome' => 'recalled']);
             $this->clocks->complete($memo, outcome: 'recalled');
             $origin = $memo->originPosition;
             $this->history->record($memo, MemoEventType::Recalled, $actor->user, ['reason' => $reason], $origin, $this->actingIn($actor, $origin));
@@ -508,7 +511,7 @@ class MemoDispatchService
 
     private function originLabel(Memo $memo): string
     {
-        return (string) ($memo->origin_label ?: $memo->originator_name ?: 'the originator');
+        return $memo->originLabel();
     }
 
     private function currentThru(Memo $memo): ?MemoParty
@@ -518,7 +521,7 @@ class MemoDispatchService
     }
 
     /** The party through which the actor currently holds the memo (Thru office, addressee or forwardee). */
-    private function actionableParty(Memo $memo, MemoActor $actor): ?MemoParty
+    public function actionableParty(Memo $memo, MemoActor $actor): ?MemoParty
     {
         if ($memo->status === MemoStatus::AtThru) {
             $party = $this->currentThru($memo);

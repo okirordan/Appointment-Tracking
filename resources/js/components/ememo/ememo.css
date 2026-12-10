@@ -191,6 +191,10 @@
     background: var(--succ-soft);
     border-color: var(--succ);
 }
+.em-note-warn {
+    background: var(--warn-soft);
+    border-color: var(--warn);
+}
 .em-decision-note {
     margin: 6px 0 0;
     white-space: pre-wrap;
@@ -774,6 +778,10 @@
     border-left-color: var(--pri);
     background: var(--pri50);
 }
+.em-stop-clarifying {
+    border-left-color: var(--warn);
+    background: var(--warn-soft);
+}
 .em-stop-skipped,
 .em-stop-returned {
     border-left-color: var(--err);
@@ -993,6 +1001,17 @@
 }
 .em-rail-compose:hover {
     background: var(--button-primary-hover);
+}
+button.em-rail-compose {
+    width: 100%;
+    border: 0;
+    font: inherit;
+    font-weight: 600;
+}
+.em-rail-compose:disabled {
+    background: var(--button-primary-bg);
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 .em-rail-compose svg {
     width: 16px;
@@ -1745,6 +1764,7 @@
     margin-top: 12px;
 }
 .em-note svg {
+    display: inline-block;
     width: 15px;
     height: 15px;
     vertical-align: -2px;
@@ -1934,8 +1954,71 @@
     border-color: var(--err);
     color: var(--title);
 }
+.em-track-clarifying {
+    border-color: var(--warn);
+    background: var(--warn-soft);
+    color: var(--title);
+    white-space: normal;
+}
+.em-track-rounds {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: var(--text-xs);
+}
+.em-track-rounds svg,
+.em-track-done .em-track-rounds svg {
+    width: 11px;
+    height: 11px;
+    color: inherit;
+}
 .em-track-arrow {
     color: var(--label);
+}
+
+/* How a closed memo ended, above the memo */
+.em-outcome {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 20px;
+    margin: 0 0 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--info-soft);
+    color: var(--title);
+}
+.em-outcome-good {
+    border-color: var(--succ);
+    background: var(--succ-soft);
+}
+.em-outcome-bad {
+    border-color: var(--err);
+    background: var(--err-soft);
+}
+.em-outcome h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0;
+    font-size: var(--text-md, 1rem);
+    font-weight: 700;
+}
+.em-outcome-meta {
+    margin: 6px 0 0;
+    font-size: var(--text-sm);
+}
+.em-outcome .em-minute-sign {
+    color: var(--title);
+}
+.em-dialog-quote {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--warn);
+    background: var(--warn-soft);
+    font-size: var(--text-sm);
+    white-space: pre-wrap;
 }
 .em-tracker p {
     margin: 8px 0 0;
@@ -2174,7 +2257,8 @@
     .em-fields {
         grid-template-columns: 70px minmax(0, 1fr);
     }
-    .em-minute {
+    .em-minute,
+    .em-outcome {
         grid-template-columns: 1fr;
     }
     .em-minute-sign {

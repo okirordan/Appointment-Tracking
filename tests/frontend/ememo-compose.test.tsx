@@ -108,6 +108,14 @@ describe('Compose (simplified form)', () => {
         ).toBeTruthy();
     });
 
+    it('lets someone who holds no office write and sign as themselves', () => {
+        const author = { name: 'Amina Nakato', position: 'Systems Administrator', office: 'Information Technology' };
+        render(<Compose {...props} author={author} options={{ ...props.options, from: [] }} />);
+        expect(screen.getByLabelText('From').textContent).toBe('Amina Nakato · Systems Administrator · Information Technology');
+        fireEvent.click(screen.getByRole('button', { name: 'Submit memo' }));
+        expect(screen.getByText('I confirm this memo is from me and I am signing it.')).toBeTruthy();
+    });
+
     it('shows one Thru row by default and adds each further Thru on its own numbered line', () => {
         render(<Compose {...props} />);
         expect(screen.getByLabelText('Thru 1')).toBeTruthy();

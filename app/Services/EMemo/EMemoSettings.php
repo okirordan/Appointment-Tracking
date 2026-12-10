@@ -41,6 +41,7 @@ class EMemoSettings
             'ememo.reminders.normal_red_minutes' => ['int', '540', 'Normal: remind every (working minutes) once overdue'],
             'ememo.reminders.urgent_red_minutes' => ['int', '270', 'Urgent: remind every (working minutes) once overdue'],
             'ememo.reminders.very_urgent_red_minutes' => ['int', '120', 'Very urgent: remind every (working minutes) once overdue'],
+            'ememo.clarification.reminder_hours' => ['int', '48', 'Remind an officer asked for clarification every (hours) until they reply'],
             'ememo.escalation.second_level' => ['bool', '0', 'Second-level escalation'],
             'ememo.reopen_window_days' => ['int', '90', 'Closing office may reopen within (days)'],
             'ememo.routing.resume_at_returner' => ['bool', '1', 'A resubmitted memo resumes at the officer who returned it (off: from the start of the chain)'],
@@ -166,6 +167,11 @@ class EMemoSettings
     public function requireSpecimen(): bool
     {
         return $this->bool('ememo.signing.require_specimen');
+    }
+
+    public function clarificationReminderHours(): int
+    {
+        return max(1, $this->int('ememo.clarification.reminder_hours'));
     }
 
     public function secondLevelEscalation(): bool

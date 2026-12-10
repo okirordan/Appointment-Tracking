@@ -50,6 +50,7 @@ export default function Acting({ appointments, offices, gaps, delegations, scope
     const confirm = useConfirm();
     const [appointing, setAppointing] = useState(false);
     const [editing, setEditing] = useState<Delegation | null>(null);
+    const viewOnly = Boolean(usePage().props.impersonation);
 
     return (
         <EMemoLayout title="Acting & delegation" active="ememo-dashboard" folder="delegation">
@@ -59,12 +60,12 @@ export default function Acting({ appointments, offices, gaps, delegations, scope
                     <p className="em-sub">Who holds each office’s inbox today.</p>
                 </div>
                 <div className="em-actions">
-                    {offices.length > 0 && (
+                    {offices.length > 0 && !viewOnly && (
                         <button type="button" className="em-btn em-btn-primary" onClick={() => setAppointing(true)}>
                             <Plus aria-hidden="true" /> New acting appointment
                         </button>
                     )}
-                    {delegations.length > 0 && !isAdministrator && (
+                    {delegations.length > 0 && !isAdministrator && !viewOnly && (
                         <button type="button" className="em-btn" onClick={() => setEditing(delegations[0])}>
                             <UserCheck aria-hidden="true" /> Delegate my inbox
                         </button>
@@ -115,7 +116,7 @@ export default function Acting({ appointments, offices, gaps, delegations, scope
                                         <td>{appointment.appointed_by ?? '—'}</td>
                                         <td className="em-cell-actions">
                                             <span className={cn('em-tag', STATE[appointment.state].tone)}>{STATE[appointment.state].label}</span>
-                                            {appointment.can_end && (
+                                            {appointment.can_end && !viewOnly && (
                                                 <button
                                                     type="button"
                                                     className="em-btn em-btn-sm"
@@ -195,9 +196,11 @@ export default function Acting({ appointments, offices, gaps, delegations, scope
                                         })}
                                         <td>{delegation.since ?? 'Standing'}</td>
                                         <td>
-                                            <button type="button" className="em-btn em-btn-sm" onClick={() => setEditing(delegation)}>
-                                                Edit scopes
-                                            </button>
+                                            {!viewOnly && (
+                                                <button type="button" className="em-btn em-btn-sm" onClick={() => setEditing(delegation)}>
+                                                    Edit scopes
+                                                </button>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

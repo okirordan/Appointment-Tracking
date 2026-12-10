@@ -17,7 +17,8 @@ interface Props {
  * they write as a memo passes through them.
  */
 export default function Signature({ signature, name, blocked, back }: Props) {
-    const errors = usePage().props.errors as Record<string, string>;
+    const page = usePage();
+    const errors = page.props.errors as Record<string, string>;
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [processing, setProcessing] = useState(false);
@@ -50,7 +51,8 @@ export default function Signature({ signature, name, blocked, back }: Props) {
                 </div>
             </div>
 
-            {blocked && (
+            {/* The layout already says why during Login As. */}
+            {blocked && !page.props.impersonation && (
                 <div className="em-note em-note-bad" role="status">
                     {blocked}
                 </div>

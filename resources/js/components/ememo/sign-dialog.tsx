@@ -104,7 +104,7 @@ export default function SignDialog({
                 </div>
                 <label className="em-switch">
                     <input type="checkbox" role="switch" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-                    <span>I confirm I am authorised to sign for {office ?? 'this office'}.</span>
+                    <span>{office ? `I confirm I am authorised to sign for ${office}.` : 'I confirm this memo is from me and I am signing it.'}</span>
                 </label>
                 {(confirmError || (touched && !confirmed)) && (
                     <span className="em-error" role="alert">

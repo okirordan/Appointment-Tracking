@@ -15,6 +15,10 @@ enum MemoStatus: string
     case Acknowledging = 'acknowledging';
     case Returned = 'returned';
     case Recalled = 'recalled';
+    /** Away with an earlier officer who was asked for clarification; comes back to the one who asked. */
+    case Clarification = 'clarification';
+    /** Closed by the final recipient and sent back; complete once the originator has received it. */
+    case ClosedReturned = 'closed_returned';
     case Closed = 'closed';
 
     public function label(): string
@@ -30,6 +34,8 @@ enum MemoStatus: string
             self::Acknowledging => 'Acknowledging',
             self::Returned => 'Returned',
             self::Recalled => 'Recalled',
+            self::Clarification => 'Clarification Requested',
+            self::ClosedReturned => 'Closed – Returned to Originator',
             self::Closed => 'Closed',
         };
     }
@@ -43,12 +49,24 @@ enum MemoStatus: string
     /** Dispatched and still being worked on. */
     public function isOpen(): bool
     {
-        return in_array($this, [self::AtThru, self::AtGateway, self::WithHolder, self::Minuted, self::ForDecision, self::Acknowledging], true);
+        return in_array($this, [self::AtThru, self::AtGateway, self::WithHolder, self::Minuted, self::ForDecision, self::Acknowledging, self::Clarification], true);
+    }
+
+    /** The final recipient has closed it, whether or not the originator has received it yet. */
+    public function isClosed(): bool
+    {
+        return in_array($this, [self::ClosedReturned, self::Closed], true);
     }
 
     public function isTerminal(): bool
     {
-        return in_array($this, [self::Returned, self::Recalled, self::Closed], true);
+        return in_array($this, [self::Returned, self::Recalled, self::ClosedReturned, self::Closed], true);
+    }
+
+    /** @return list<string> */
+    public static function closedValues(): array
+    {
+        return [self::ClosedReturned->value, self::Closed->value];
     }
 
     /** @return list<string> */

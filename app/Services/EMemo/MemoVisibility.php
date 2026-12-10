@@ -4,6 +4,7 @@ namespace App\Services\EMemo;
 
 use App\Enums\EMemo\MemoClockKind;
 use App\Enums\EMemo\MemoPartyRole;
+use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoStatus;
 use App\Enums\EMemo\MemoType;
 use App\Models\EMemo\Memo;
@@ -22,6 +23,9 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  *   gateway the memo passed through (and submissions that go through that
  *   gateway's principal, FR-6.5), supervisors an overdue step was escalated
  *   to (BR-14), and Records.
+ * - While a memo is away for clarification, and until it is forwarded again,
+ *   an office still waiting further along the chain sees neither the memo
+ *   nor the exchange, whatever other rule would let it in.
  * - Confidential memos are visible only to parties (never Cc offices), the
  *   originating and signing offices, and delegates holding the confidential
  *   scope. Not the gateway, not Records, not administrators (BR-15).
@@ -63,6 +67,23 @@ class MemoVisibility
                 ->from('memo_gateways')->where('active', true)->whereIn('gateway_unit_id', $actor->gatewayUnitIds ?: [0]));
     }
 
+    /** An office still waiting for the memo, with a clarification asked since it last had it (if it ever did). */
+    private function waitingOffice(QueryBuilder $query): QueryBuilder
+    {
+        return $query->selectRaw('1')->from('memo_parties as waiting')
+            ->whereColumn('waiting.memo_id', 'memos.id')
+            ->where('waiting.state', MemoPartyState::Pending->value)
+            ->whereExists(fn (QueryBuilder $asked) => $this->askedSince($asked, 'waiting'));
+    }
+
+    private function askedSince(QueryBuilder $query, string $party): void
+    {
+        $query->selectRaw('1')->from('memo_clarifications')
+            ->whereColumn('memo_clarifications.memo_id', "{$party}.memo_id")
+            ->where(fn (QueryBuilder $since) => $since->whereNull("{$party}.current_since")
+                ->orWhereColumn('memo_clarifications.asked_at', '>=', "{$party}.current_since"));
+    }
+
     private function reach(Builder $query, MemoActor $actor, bool $confidential): void
     {
         $userId = $actor->user->id;
@@ -91,6 +112,10 @@ class MemoVisibility
                             ->whereColumn('memo_parties.memo_id', 'memos.id')
                             ->whereIn('memo_parties.role', $roles)
                             ->whereNotNull('memo_parties.reached_at')
+                            // Held it before and gave it back: the exchange since then is not theirs to see yet.
+                            ->where(fn (QueryBuilder $held) => $held
+                                ->where('memo_parties.state', '!=', MemoPartyState::Pending->value)
+                                ->orWhereNotExists(fn (QueryBuilder $asked) => $this->askedSince($asked, 'memo_parties')))
                             ->where(fn (QueryBuilder $who) => $who
                                 ->whereIn('memo_parties.position_id', $positions)
                                 ->orWhere('memo_parties.user_id', $userId)));
@@ -104,7 +129,9 @@ class MemoVisibility
                             ->selectRaw('1')
                             ->from('memo_clocks')
                             ->whereColumn('memo_clocks.memo_id', 'memos.id')
-                            ->whereIn('memo_clocks.escalated_to_position_id', $positions));
+                            ->whereIn('memo_clocks.escalated_to_position_id', $positions)
+                            ->whereNotExists(fn (QueryBuilder $waiting) => $this->waitingOffice($waiting)
+                                ->whereColumn('waiting.position_id', 'memo_clocks.escalated_to_position_id')));
                     }
                     if ($actor->gatewayUnitIds !== []) {
                         $party->orWhereExists(fn (QueryBuilder $clocks) => $clocks
@@ -116,7 +143,10 @@ class MemoVisibility
                         // FR-6.5: the Office of the PS sees submissions that go through the PS, to record the Minister's decision.
                         $party->orWhere(fn (Builder $submission) => $submission
                             ->where('memos.type', MemoType::Submission->value)
-                            ->whereExists(fn (QueryBuilder $thru) => $this->throughGatewayPrincipal($thru, $actor)));
+                            ->whereExists(fn (QueryBuilder $thru) => $this->throughGatewayPrincipal($thru, $actor))
+                            ->whereNotExists(fn (QueryBuilder $waiting) => $this->waitingOffice($waiting)
+                                ->whereIn('waiting.position_id', fn (QueryBuilder $principals) => $principals->select('principal_position_id')
+                                    ->from('memo_gateways')->where('active', true)->whereIn('gateway_unit_id', $actor->gatewayUnitIds))));
                     }
                     if ($actor->registry) {
                         $party->orWhereRaw('1 = 1');

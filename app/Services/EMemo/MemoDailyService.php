@@ -77,7 +77,7 @@ class MemoDailyService
         $sent = 0;
         $memos = Memo::query()
             ->whereNotNull('dispatched_at')
-            ->whereNotIn('status', [MemoStatus::Closed->value, MemoStatus::Recalled->value])
+            ->whereNotIn('status', [...MemoStatus::closedValues(), MemoStatus::Recalled->value])
             ->where(fn (Builder $kind) => $kind->where('type', MemoType::Circular->value)->orWhere('require_acknowledgement', true))
             ->where('dispatched_at', '>=', $now->subDays(60))
             ->get();

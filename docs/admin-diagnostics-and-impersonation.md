@@ -46,11 +46,16 @@ Staff who have not yet set their own password are eligible. The forced password
 change is skipped for the support session only, and still applies when they sign
 in themselves.
 
-Memos can be read but not signed during support access, whoever the target is.
-Submitting, endorsing, returning, forwarding, minuting, deciding, recording the
-Minister's decision, closing with a minute and uploading a specimen signature are
-refused, and the dialogs say so. `MemoSpecimenService::assertMaySign` enforces it;
-call it from any new action that puts an officer's name to a memo.
+e-Memo is view-only during support access, whoever the target is. Nothing can be
+drafted, signed, sent, commented on, acknowledged, recalled, reopened or set up
+(acting appointments included), and every e-Memo page says so. `GuardImpersonation`
+refuses every `ememo/*` request that is not a read, so new routes are covered, and
+`MemoPolicy::before` refuses every ability outside `VIEW_ONLY_ABILITIES`, so the
+buttons are not offered either. `MemoSpecimenService` still refuses to sign.
+
+Reading leaves no trace in the officer's name: the memo is not marked opened or
+read. Printing and downloading are recorded in the memo history as the Super
+Admin's, with the name of the officer they were viewing as.
 
 Session locking uses the shared database cache store by default, independently
 of the application's read/write cache failover. Redis lock acquisition can fail

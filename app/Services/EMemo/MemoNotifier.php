@@ -10,8 +10,10 @@ use App\Enums\EMemo\MemoPriority;
 use App\Enums\EMemo\MemoStatus;
 use App\Enums\Role;
 use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoClarification;
 use App\Models\EMemo\MemoClock;
 use App\Models\EMemo\MemoGateway;
+use App\Models\EMemo\MemoParty;
 use App\Models\Notification;
 use App\Models\NotificationPreference;
 use App\Models\SecretaryOfficeAttachment;
@@ -58,6 +60,10 @@ class MemoNotifier
     /** Someone now has to act on the memo: tell the office (or the named officer) that holds the new clock. */
     public function clockStarted(Memo $memo, MemoClock $clock): void
     {
+        // Says who asked, so it has its own alert (clarificationRequested).
+        if ($clock->kind === MemoClockKind::Clarification) {
+            return;
+        }
         $users = match (true) {
             $clock->user_id !== null => User::query()->whereKey($clock->user_id)->get(),
             $clock->kind === MemoClockKind::Gateway => $this->gatewayStaff((int) $clock->organizational_unit_id),
@@ -77,10 +83,69 @@ class MemoNotifier
                 ? $this->send($memo, $this->originPeople($memo), 'returned', 'Memo returned to you', null)
                 : null,
             MemoEventType::ReturnedToDrafter => $this->send($memo, $this->drafter($memo), 'returned', 'Draft returned to you', null),
-            MemoEventType::DecisionRecorded => $this->send($memo, $this->originPeople($memo), 'decision', 'Decision recorded on your memo', null),
             MemoEventType::ThruSkipped => $this->send($memo, $this->holdersOf([(int) $positionId]), 'skipped', 'Your office was removed from a memo’s route', null),
             default => null,
         };
+    }
+
+    /** A decision that does not end the memo (deferred, or the Minister's, which the Office of the PS then closes). */
+    public function decisionRecorded(Memo $memo): void
+    {
+        $this->send($memo, $this->originPeople($memo), 'decision', 'Decision recorded on your memo', null);
+    }
+
+    /**
+     * The final recipient closed the memo: it is back with the originator,
+     * and every Thru officer it passed through gets the outcome to read.
+     */
+    public function closed(Memo $memo, MemoParty $closer): void
+    {
+        $decision = $memo->decisions()->latest('id')->first()?->outcome->label();
+        $outcome = $decision === null || $memo->confidential ? '' : " Decision: {$decision}.";
+        $originators = $this->originPeople($memo);
+        $this->send($memo, $originators, 'closed', 'Your memo', null,
+            message: $this->sentence($memo, 'Your memo ', " has been closed by {$closer->label_snapshot}.{$outcome}"));
+
+        $thru = $memo->parties()->where('role', MemoPartyRole::Thru->value)->whereNotNull('reached_at')
+            ->where('state', '!=', MemoPartyState::Skipped->value)->pluck('position_id')->diff([$closer->position_id])->all();
+        $this->send($memo, $this->holdersOf($thru)->whereNotIn('id', $originators->pluck('id')), 'outcome', 'For information', null,
+            message: $this->sentence($memo, 'For information: memo ', " has been closed by {$closer->label_snapshot}.{$outcome}"));
+    }
+
+    public function clarificationRequested(Memo $memo, MemoClarification $clarification): void
+    {
+        $this->send($memo, $this->clarifiers($memo, $clarification), 'clarification', 'Clarification requested', "clarification:{$clarification->id}",
+            message: $this->sentence($memo, "{$clarification->asker_label} asks you for clarification on memo ", '.'));
+    }
+
+    public function clarificationGiven(Memo $memo, MemoClarification $clarification): void
+    {
+        $askers = $this->holdersOf([(int) $clarification->asker_position_id]);
+        $this->send($memo, $askers, 'response', 'Clarification given', "clarification:{$clarification->id}:given",
+            message: $this->sentence($memo, "{$clarification->asked_label} replied to your request for clarification. Memo ", ' is back with you.'));
+    }
+
+    public function clarificationReminder(Memo $memo, MemoClarification $clarification): void
+    {
+        $this->send($memo, $this->clarifiers($memo, $clarification), 'reminder', 'Reminder', "clarification:{$clarification->id}:remind:{$clarification->reminders}", urgent: true,
+            message: $this->sentence($memo, "Reminder: {$clarification->asker_label} is waiting for your clarification on memo ", '.'));
+    }
+
+    /** @return Collection<int, User> */
+    private function clarifiers(Memo $memo, MemoClarification $clarification): Collection
+    {
+        return $clarification->asked_originator ? $this->originPeople($memo) : $this->holdersOf([(int) $clarification->asked_position_id]);
+    }
+
+    /** "… MoES/LEIT/MEMO/2026/0004 – Subject …": a long subject is shortened, never the rest. Confidential subjects are left out. */
+    private function sentence(Memo $memo, string $before, string $after): string
+    {
+        $head = $before.($memo->confidential ? "{$memo->reference} (confidential)" : "{$memo->reference} – ");
+        if ($memo->confidential) {
+            return mb_substr($head.$after, 0, 250);
+        }
+
+        return $head.mb_strimwidth((string) $memo->subject, 0, max(20, 250 - mb_strlen($head.$after)), '…').$after;
     }
 
     /** The asker learns their query was answered; their paused clock has resumed. */
@@ -178,7 +243,8 @@ class MemoNotifier
     /** @return Collection<int, User> */
     private function drafter(Memo $memo): Collection
     {
-        return $memo->created_by_user_id === null ? collect() : User::query()->whereKey($memo->created_by_user_id)->get();
+        // The writer and, when a delegate wrote it, the principal it is from.
+        return User::query()->whereKey(array_filter([$memo->created_by_user_id, $memo->created_on_behalf_of_user_id]))->get();
     }
 
     /** @return Collection<int, User> */
@@ -195,7 +261,7 @@ class MemoNotifier
      * @param  Collection<int, User>  $users
      * @return int how many were queued (sending happens after commit)
      */
-    private function send(Memo $memo, Collection $users, string $type, string $headline, ?string $key, bool $urgent = false): int
+    private function send(Memo $memo, Collection $users, string $type, string $headline, ?string $key, bool $urgent = false, ?string $message = null): int
     {
         $request = request();
         $actorIds = array_filter([
@@ -214,7 +280,7 @@ class MemoNotifier
 
         $urgent = $urgent || in_array($memo->priority, [MemoPriority::Urgent, MemoPriority::VeryUrgent], true);
         $subject = $memo->confidential ? 'a confidential memo' : $memo->subject;
-        $message = mb_substr("{$headline}: {$subject}", 0, 250);
+        $message = mb_substr($message ?? "{$headline}: {$subject}", 0, 250);
         $detail = implode(' · ', array_filter([
             $memo->reference,
             $memo->origin_label ? "From {$memo->origin_label}" : null,

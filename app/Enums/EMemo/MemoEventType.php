@@ -43,6 +43,11 @@ enum MemoEventType: string
     case Filed = 'filed';
     case Printed = 'printed';
     case Closed = 'closed';
+    case ReturnedToOriginator = 'returned_to_originator';
+    case ReceivedByOriginator = 'received_by_originator';
+    case ClarificationRequested = 'clarification_requested';
+    case ClarificationGiven = 'clarification_given';
+    case ClarificationWithdrawn = 'clarification_withdrawn';
     case Reopened = 'reopened';
     case ScannedIn = 'scanned_in';
     case MarkedForDisposal = 'marked_for_disposal';

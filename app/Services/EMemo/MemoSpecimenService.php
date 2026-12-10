@@ -86,7 +86,7 @@ class MemoSpecimenService
     public function blockedReason(User $user): ?string
     {
         return match (true) {
-            $this->support->active() => 'You are using Login As, so you cannot sign, minute or decide memos for this officer. They must sign in and do it themselves.',
+            $this->support->active() => ImpersonationService::MEMO_VIEW_ONLY,
             (bool) $user->force_password_change => 'Memos cannot be signed from this account yet. The officer must first sign in and set their own password.',
             default => null,
         };

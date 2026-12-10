@@ -9,13 +9,20 @@ use App\Enums\EMemo\MemoStatus;
 use App\Enums\Role;
 use App\Exceptions\ImmutableRecordException;
 use App\Models\EMemo\Memo;
+use App\Models\EMemo\MemoAttachment;
 use App\Models\EMemo\MemoEndorsement;
+use App\Models\EMemo\MemoSavedFilter;
 use App\Models\EMemo\MemoSignature;
 use App\Models\Position;
+use App\Models\PrincipalDelegate;
 use App\Models\User;
+use App\Models\UserPosition;
 use App\Services\EMemo\MemoOfficeDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\EMemo\Concerns\UsesEMemoOffices;
 use Tests\TestCase;
@@ -207,13 +214,12 @@ class MemoMinutesTest extends TestCase
 
         $this->actingAs($this->commissioner)->post(route('ememo.actions.decision', $memo), ['outcome' => 'approved', 'note' => 'Approved. Proceed.'])
             ->assertSessionHasNoErrors();
-        $this->actingAs($this->commissioner)->post(route('ememo.actions.close', $memo), ['note' => 'Procurement to action.'])->assertSessionHasNoErrors();
 
         $trail = $memo->endorsements()->get();
-        $this->assertSame(['forwarded', 'approved', 'closed'], $trail->map(fn ($entry) => $entry->action->value)->all());
+        $this->assertSame(['forwarded', 'approved'], $trail->map(fn ($entry) => $entry->action->value)->all());
         $this->assertSame($this->label($this->cLeit), $trail[1]->officer_title);
         $this->assertSame('Approved. Proceed.', $trail[1]->comment);
-        $this->assertSame(MemoStatus::Closed, $memo->refresh()->status);
+        $this->assertSame(MemoStatus::ClosedReturned, $memo->refresh()->status);
     }
 
     public function test_an_officer_without_a_specimen_signature_is_asked_to_upload_one_before_acting(): void
@@ -292,6 +298,48 @@ class MemoMinutesTest extends TestCase
         $this->assertDatabaseCount('memo_endorsements', 0);
         $this->assertDatabaseCount('memo_decisions', 0);
         $this->assertTrue($memo->refresh()->status->isOpen());
+    }
+
+    public function test_login_as_is_view_only_across_e_memo(): void
+    {
+        $memo = $this->send([$this->sito]);
+        $this->forward($this->sitoUser, $memo);
+        $draft = $this->draftAs($this->commissioner, $this->cLeit, [$this->psOffice]);
+        $before = fn () => [
+            Memo::query()->count(), $memo->refresh()->history_count, $memo->status, $draft->refresh()->subject,
+            DB::table('memo_messages')->count(), DB::table('memo_reads')->count(), DB::table('memo_bring_ups')->count(),
+            DB::table('memo_saved_filters')->count(), DB::table('user_positions')->count(), DB::table('memo_endorsements')->count(),
+        ];
+        $was = $before();
+
+        $admin = $this->loginAs($this->commissioner);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        // Every route that changes something, without listing them: a new one is covered too.
+        $writes = collect(app('router')->getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_starts_with($route->uri(), 'ememo/') && array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS']) !== []);
+        $this->assertGreaterThan(35, $writes->count());
+        // Records other than the memo need not exist: the request must be refused before they matter.
+        foreach (['appointment' => UserPosition::class, 'delegation' => PrincipalDelegate::class, 'attachment' => MemoAttachment::class, 'filter' => MemoSavedFilter::class] as $parameter => $model) {
+            Route::bind($parameter, fn () => new $model);
+        }
+        foreach ($writes as $route) {
+            $uri = preg_replace('/\{\w+\}/', '1', str_replace('{memo}', $memo->uuid, $route->uri()));
+            $this->call($route->methods()[0], $uri)->assertRedirect()->assertSessionHasErrors('memo');
+            $this->json($route->methods()[0], $uri)->assertUnprocessable()->assertJsonValidationErrors('memo');
+        }
+
+        // Looking leaves no trace in the officer's name: not opened, not read, nothing offered.
+        $page = $this->get(route('ememo.show', $memo))->assertOk()->viewData('page')['props']['memo'];
+        $this->assertSame(['print'], array_keys(array_filter($page['can'])));
+        $this->get(route('ememo.create'))->assertRedirect(route('ememo.dashboard'));
+        $this->get(route('ememo.drafts.edit', $draft))->assertRedirect(route('ememo.show', $draft));
+        $this->get(route('ememo.dashboard'))->assertOk();
+        $this->assertSame($was, $before());
+
+        // Printing is recorded as the Super Admin's, not the officer's.
+        $this->get(route('ememo.print', $memo))->assertOk();
+        $entry = $memo->history()->get()->last();
+        $this->assertSame([$admin->full_name, "Through Login As, viewing as {$this->commissioner->full_name}"], [$entry->actor_name_snapshot, $entry->metadata['note']]);
     }
 
     public function test_login_as_cannot_submit_a_memo_or_use_up_the_officers_password_attempts(): void

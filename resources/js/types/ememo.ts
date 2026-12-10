@@ -52,6 +52,8 @@ export interface RouteStop {
     role: string;
     state: string;
     note: string | null;
+    mark: string | null;
+    rounds: number;
 }
 
 export interface MemoDetail {
@@ -96,6 +98,12 @@ export interface MemoDetail {
     endorsements: MemoEndorsementItem[];
     specimen: Specimen;
     return_targets: { previous: string | null; originator: string } | null;
+    /** How a closed memo ended, with the final signed minute. */
+    outcome: MemoOutcome | null;
+    /** The clarification the memo is away for. */
+    clarification: { asker: string; asked: string; question: string | null; when: string | null } | null;
+    /** Officers who have already acted on the memo, whom the holder may ask. */
+    clarify_targets: Option[];
     phrases: string[];
     clocks: { office: string; kind: string; due: string | null; state: string; tag: Labelled<TagValue> }[];
     history: {
@@ -137,6 +145,10 @@ export interface MemoDetail {
         | 'coverage'
         | 'close'
         | 'reopen'
+        | 'receive'
+        | 'clarify'
+        | 'clarify_reply'
+        | 'clarify_withdraw'
         | 'link_file',
         boolean
     >;
@@ -148,11 +160,24 @@ export interface MemoDetail {
     gateway: { unit: string | null; due: string | null; advisers: { office: string; state: string }[] } | null;
     flagged_urgent: boolean;
     close_blockers: string[];
-    closing_note: string | null;
+}
+
+export interface MemoOutcome {
+    decision: string | null;
+    tone: 'good' | 'bad' | 'neutral';
+    office: string | null;
+    name: string | null;
+    comment: string | null;
+    when: string | null;
+    signature_url: string | null;
+    returned_to: string | null;
+    received: { by: string | null; when: string | null } | null;
+    /** The viewer is a Thru officer and gets the outcome for information. */
+    copy: boolean;
 }
 
 export interface MemoTracker {
-    steps: { label: string; role: string; state: string }[];
+    steps: { label: string; role: string; state: string; mark: string | null; rounds: number }[];
     holder: { label: string; since: string | null; for: string | null } | null;
 }
 
@@ -163,7 +188,7 @@ export interface MemoEndorsementItem {
     title: string;
     name: string;
     role: string;
-    action: { value: string; label: string; tone: 'good' | 'bad' | 'warn' | 'neutral' };
+    action: { value: string; label: string; tone: 'good' | 'bad' | 'warn' | 'neutral'; text: string };
     target: string | null;
     comment: string | null;
     when: string | null;
@@ -240,7 +265,7 @@ export interface MemoRow {
 
 /** When a memo in a list was received, sent, saved or closed, in the ministry's time zone. */
 export interface MemoWhen {
-    label: 'Received' | 'Sent' | 'Saved' | 'Closed';
+    label: 'Received' | 'Returned' | 'Sent' | 'Saved' | 'Closed';
     /** Today, Yesterday, or the full date. */
     day: string;
     date: string;
