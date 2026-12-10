@@ -673,6 +673,20 @@ The memo now follows the Ministry's real flow, replacing the review-and-sign-by-
 - **History shows key actions only.** The panel lists creating, submitting, forwarding, returning, minuting, comments, questions, clarifications, decisions, closing, receiving and reopening (`MemoEventType::keyValues`). Opening, editing, printing, downloads, clocks and filing are still recorded in `memo_events`, and printing and downloads in the system audit log, but are not listed.
 - **Position audit.** `php artisan ats:audit-positions` writes a spreadsheet of duplicate, vacant and wrongly linked posts, with a recommended fix for each, to `storage/app/private/reports`. It changes no data. The report names staff, so it is never committed. The To and Thru lists will show each post once, with its officer and department, after the fixes are approved and made.
 
+### 10.11 Registry, Phase 7 (as built)
+
+Records (`ememo.registry`, the clerk role by default) has four pages under `/ememo/registry`, linked from Work in the rail: the registry desk, the memo register, subject files and retention, and disposal lists. `MemoPolicy::registry`, `MemoPolicy::fileInRegistry` and `MemoDisposalListPolicy` guard them. They are closed to system administrators and to delegate sessions.
+
+- **Filing (FR-8.2, FR-8.3).** Records files from the unfiled queue, oldest first. The suggested file is the one the unit last filed on, or else an open file it owns. `MemoFilingService` is the only place a folio is given. Records can move a filed memo with a reason; the folio it leaves is never used again. The office holding a memo can still file it once from the memo page.
+- **Confidential memos (BR-15).** Shown to Records as counts only: unfiled, in the register, and past retention. The register's count ignores the filters, so a search cannot reveal what a confidential memo says. The office holding one files it. Confidential memos cannot yet go on a disposal list.
+- **Scan-in (FR-8.5).** PDF only. The memo is from the office that wrote it, not from Records, and goes to the addressee, through the gateway if there is one. It is numbered in its own series, `MoES/PAPER/{YYYY}/{NNNN}` (a setting), so it never takes an office's number. The same original reference from the same office is refused. Thru officers are not entered: the paper has already been through them.
+- **Closing an unfiled memo (BR-17).** Warns by default. With `ememo.filing.block_close_unfiled` on, it is blocked. A decision is still recorded then, but the memo stays open until it is filed.
+- **Retention (FR-8.6).** A memo is due once it is Closed (received by its originator), filed, and the years of its file's retention class have passed since closing. Permanent classes and files without a class are never due. Changing a class applies to every memo on its files.
+- **Disposal (BR-18).** One Records officer prepares a list, a different one approves it with the reference of the approval, then it is recorded as carried out. Eligibility is checked again at each step. Disposal marks the memo and stops it being reopened. No memo, attachment, history, file or list is deleted, so any "destroy" of the stored record itself remains to be decided.
+- **EDRMS (FR-8.7).** `EdrmsExporter` is the connection point and `NullEdrmsExporter` the default. Nothing calls `export()` yet, and no PDF/A is produced.
+
+To decide with the Ministry: the file plan and retention periods (entered by hand until supplied), the paper series pattern, who approves disposal (any second Records officer today), and how confidential memos are disposed of.
+
 ## 11. Risks
 
 1. **Reporting lines are empty in the seeded data.** The fallback in section 5.4 makes the Thru suggestion and escalation work, but they are only as good as the unit tree. Records and HRM should set `supervisor_position_id` for senior positions before go-live (readiness item 1).
