@@ -6,6 +6,7 @@ import { ArrowLeft, Check, History, RotateCcw, Trash2, UserRound } from '@/compo
 import type { SelectOption } from '@/types';
 import { Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import AssignModal from '../positions/assign-modal';
 import OrganizationEntitySelect, { type StaffOrganizationOption } from './organization-entity-select';
 import RecordingDelegates, { type DelegateRow } from './recording-delegates';
 
@@ -23,6 +24,7 @@ interface UserRecord {
     position_id: number | null;
     organizational_unit_id: number | null;
     position_name: string | null;
+    further_positions: { id: number; title: string; acting: boolean }[];
     organization_path: string | null;
     supported_office_name: string | null;
     supported_supervisor_name: string | null;
@@ -69,6 +71,10 @@ interface Props {
     delegateFor?: DelegateRow[];
 }
 
+/** A second post taken or given up, or a post left: the title on the account stays the same. */
+const movedWithoutRetitling = (item: Props['positionChanges'][number]) =>
+    item.previous_title === item.new_title && item.previous_position !== item.new_position && (!item.previous_position || !item.new_position);
+
 export default function UserProfile({
     userRecord,
     changes,
@@ -86,6 +92,7 @@ export default function UserProfile({
     delegateFor = [],
 }: Props) {
     const [lifecycleAction, setLifecycleAction] = useState<'delete' | 'restore' | null>(null);
+    const [assigning, setAssigning] = useState(false);
     const form = useForm({
         username: userRecord.username,
         full_name: userRecord.full_name,
@@ -343,6 +350,14 @@ export default function UserProfile({
                                 ) : (
                                     (userRecord.title ?? '—')
                                 )}
+                                {userRecord.further_positions.map((held) => (
+                                    <small key={held.id} className="block">
+                                        {held.acting ? 'Acting: ' : 'Also: '}
+                                        <Link href={route('admin.positions.show', held.id)} className="text-[var(--pri)] underline">
+                                            {held.title}
+                                        </Link>
+                                    </small>
+                                ))}
                             </div>
                             <div>
                                 <span>Organizational entity</span>
@@ -372,6 +387,11 @@ export default function UserProfile({
                                 {userRecord.deletion_reason}
                             </div>
                         )}
+                        {!userRecord.deleted && userRecord.active && (
+                            <button type="button" className="btn btn-ghost mt-4" onClick={() => setAssigning(true)}>
+                                {userRecord.position_id ? 'Assign another position' : 'Assign a position'}
+                            </button>
+                        )}
                         <div style={{ marginTop: 18 }}>
                             {userRecord.deleted ? (
                                 <button type="button" className="btn btn-primary" onClick={() => setLifecycleAction('restore')}>
@@ -391,6 +411,15 @@ export default function UserProfile({
                     </aside>
                 </div>
 
+                {assigning && (
+                    <AssignModal
+                        position={null}
+                        officer={{ id: userRecord.id, label: userRecord.full_name, holds: userRecord.position_name }}
+                        today={today}
+                        onClose={() => setAssigning(false)}
+                    />
+                )}
+
                 <RecordingDelegates
                     principalId={userRecord.id}
                     principalName={userRecord.full_name}
@@ -406,7 +435,11 @@ export default function UserProfile({
                         title="Position and role history"
                         items={positionChanges.map((item) => ({
                             id: item.id,
-                            title: `${item.previous_title ?? 'Unassigned'} → ${item.new_title ?? 'Unassigned'}`,
+                            title: movedWithoutRetitling(item)
+                                ? item.new_position
+                                    ? `Given ${item.new_position}`
+                                    : `Left ${item.previous_position}`
+                                : `${item.previous_title ?? 'Unassigned'} → ${item.new_title ?? 'Unassigned'}`,
                             detail: `${item.previous_role ?? 'No system role'} → ${item.new_role ?? 'No system role'} · Effective ${item.effective_date_label}`,
                             meta: `${item.changed_by} · Changed ${item.changed_at_label}`,
                             reason: item.reason,

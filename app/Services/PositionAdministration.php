@@ -70,7 +70,7 @@ class PositionAdministration
     }
 
     /** @param array<string, mixed> $data */
-    public function update(Position $position, array $data, User $actor, bool $confirmed = false): void
+    public function update(Position $position, array $data, ?User $actor, bool $confirmed = false): void
     {
         $this->refuseMerged($position);
         $before = $this->recorded($position);
@@ -131,17 +131,33 @@ class PositionAdministration
             $this->placement->assertAssignable($position->role, $position->organizationalUnit);
         }
 
-        $warnings = $this->accessChanges($officer, $position);
-        $others = $this->directory->holders($position, $on->isFuture() ? $on : now())->where('user_id', '!=', $officer->id);
-        if ($position->capacity !== null && $others->count() >= $position->capacity) {
-            $warnings[] = "This post is meant for {$position->capacity} and is held by {$others->pluck('user.full_name')->implode(', ')}. A memo to the post will go to all of them.";
-        }
+        $warnings = [...$this->accessChanges($officer, $position), ...$this->fullPost($position, $officer, $on)];
         foreach ($this->appointments->plannedFor($officer) as $planned) {
             $warnings[] = "This replaces their planned move to {$planned->position?->title} on {$planned->starts_at?->format('d/m/Y')}.";
         }
         $this->confirm($warnings, $confirmed);
 
         return $this->appointments->change($officer, $position, $actor, ['effective_date' => $on, 'reason' => $reason]);
+    }
+
+    /** Give an officer this post as well as the one they hold. Their title, office and system access stay as they are. */
+    public function assignFurther(Position $position, User $officer, User $actor, CarbonInterface|string $on, ?string $reason, bool $confirmed = false): UserPosition
+    {
+        $position->loadMissing('organizationalUnit.department');
+        if ($officer->trashed() || ! $officer->active) {
+            throw ValidationException::withMessages(['user_id' => 'That account is not active.']);
+        }
+        $on = Carbon::parse($on)->startOfDay();
+        $warnings = $this->fullPost($position, $officer, $on);
+        $department = $position->organizationalUnit?->department;
+        // DepartmentAccessService gives these accounts the departments of every post they hold.
+        $byPost = $officer->organizational_unit_id === null || $officer->role === SystemRole::Secretary;
+        if ($department !== null && $byPost && ! in_array($department->id, app(DepartmentAccessService::class)->currentDepartmentIds($officer), true)) {
+            $warnings[] = "{$officer->full_name} will also have access to the records of {$department->name}.";
+        }
+        $this->confirm($warnings, $confirmed);
+
+        return $this->appointments->add($officer, $position, $actor, $on, $reason);
     }
 
     /** The user forms cannot ask for confirmation, so they never add a holder to a post that is full. */
@@ -177,6 +193,7 @@ class PositionAdministration
             }
         }
         $acting = $open->where('is_acting', true)->where('is_primary', false);
+        $further = $open->where('is_acting', false)->where('is_primary', false);
         if ($acting->isNotEmpty() && $this->openAppointments($into)->where('is_acting', true)->exists()) {
             throw ValidationException::withMessages(['into_position_id' => 'Both posts have an acting officer. End one of the acting appointments first.']);
         }
@@ -188,7 +205,7 @@ class PositionAdministration
         }
         $this->confirm($warnings, $confirmed);
 
-        DB::transaction(function () use ($from, $into, $actor, $reason, $open, $moving, $acting) {
+        DB::transaction(function () use ($from, $into, $actor, $reason, $open, $moving, $acting, $further) {
             $this->moveReportingLines($from, $into);
             foreach ($moving as $row) {
                 $this->appointments->change($row->user, $into, $actor, [
@@ -199,6 +216,13 @@ class PositionAdministration
             }
             // Appointments that have not started, and acting ones, simply point at the post that stays.
             $open->where('awaiting_start', true)->merge($acting)->each(fn (UserPosition $row) => $row->update(['position_id' => $into->id]));
+
+            // Someone who already holds the post that stays does not hold it a second time.
+            foreach ($further as $row) {
+                $this->openAppointments($into)->where('user_id', $row->user_id)->where('is_acting', false)->exists()
+                    ? $this->appointments->end($row, $actor, null, "Merged with {$into->title}. {$reason}")
+                    : $row->update(['position_id' => $into->id]);
+            }
 
             $abbreviation = $from->abbreviation;
             $this->moveSearchWords($from, $into, $actor);
@@ -328,6 +352,16 @@ class PositionAdministration
         return $changes;
     }
 
+    /** @return list<string> */
+    private function fullPost(Position $position, User $officer, CarbonInterface $on): array
+    {
+        $others = $this->directory->holders($position, $on->isFuture() ? $on : now())->where('user_id', '!=', $officer->id);
+
+        return $position->capacity !== null && $others->count() >= $position->capacity
+            ? ["This post is meant for {$position->capacity} and is held by {$others->pluck('user.full_name')->implode(', ')}. A memo to the post will go to all of them."]
+            : [];
+    }
+
     /** @param list<string> $warnings */
     private function confirm(array $warnings, bool $confirmed): void
     {
@@ -400,26 +434,26 @@ class PositionAdministration
      * Mail finds and labels a post through its shorthand and shared title, so
      * both follow the post when its title or abbreviation changes.
      */
-    private function syncMailWords(Position $position, ?string $oldTitle, ?string $oldAbbreviation, User $actor): void
+    private function syncMailWords(Position $position, ?string $oldTitle, ?string $oldAbbreviation, ?User $actor): void
     {
         $words = fn () => RecipientAlias::withTrashed()->where('target_type', Position::class)->where('target_id', $position->id);
         $own = $oldAbbreviation === null ? null : $words()->where('normalized_alias', RecipientAlias::normalize($oldAbbreviation))->first();
 
         if ($position->abbreviation !== $oldAbbreviation) {
             if ($position->abbreviation === null) {
-                $own?->update(['active' => false, 'updated_by_user_id' => $actor->id]);
+                $own?->update(['active' => false, 'updated_by_user_id' => $actor?->id]);
                 if ($own?->annotation_title_id !== null) {
-                    $this->titles->refreshAvailability($own->annotation_title_id, $actor->id);
+                    $this->titles->refreshAvailability($own->annotation_title_id, $actor?->id);
                 }
 
                 return;
             }
             $alias = $words()->where('normalized_alias', RecipientAlias::normalize($position->abbreviation))->first();
             if ($alias !== null && $own !== null && ! $alias->is($own)) {
-                $own->update(['active' => false, 'updated_by_user_id' => $actor->id]);
+                $own->update(['active' => false, 'updated_by_user_id' => $actor?->id]);
             }
-            $alias ??= $own ?? new RecipientAlias(['target_type' => Position::class, 'target_id' => $position->id, 'created_by_user_id' => $actor->id]);
-            $alias->fill(['alias' => $position->abbreviation, 'active' => true, 'updated_by_user_id' => $actor->id]);
+            $alias ??= $own ?? new RecipientAlias(['target_type' => Position::class, 'target_id' => $position->id, 'created_by_user_id' => $actor?->id]);
+            $alias->fill(['alias' => $position->abbreviation, 'active' => true, 'updated_by_user_id' => $actor?->id]);
             $alias->deleted_at = null;
             // A title used only by this post is renamed below; a shared one is left to the others.
             $title = $this->ownTitle($own?->annotationTitle, $position, $oldAbbreviation);
@@ -445,7 +479,7 @@ class PositionAdministration
         return $shared || ($title->position_id !== null && $title->position_id !== $position->id) ? null : $title;
     }
 
-    private function renameTitle(?AnnotationTitle $title, Position $position, ?string $oldTitle, User $actor): void
+    private function renameTitle(?AnnotationTitle $title, Position $position, ?string $oldTitle, ?User $actor): void
     {
         if ($title === null) {
             return;
@@ -459,7 +493,7 @@ class PositionAdministration
             $changes['full_title'] = $position->title;
         }
         if ($changes !== []) {
-            $title->update([...$changes, 'updated_by_user_id' => $actor->id]);
+            $title->update([...$changes, 'updated_by_user_id' => $actor?->id]);
         }
     }
 

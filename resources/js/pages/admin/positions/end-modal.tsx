@@ -10,11 +10,18 @@ export interface OpenAppointment {
     from: string | null;
     to: string | null;
     state: 'holder' | 'acting' | 'planned';
+    /** False for a post held beside the officer's main one. */
+    main: boolean;
+    editable: boolean;
+    starts_on: string | null;
+    ends_on: string | null;
+    holds: string | null;
 }
 
 const EXPLAIN = {
     planned: 'They stay in the post they hold now.',
     holder: 'The post becomes vacant. The officer keeps their title, office and system access until they take another post or their account is changed.',
+    further: 'They keep their main post, title, office and system access.',
     acting: 'They stop acting now. Their own post does not change.',
 };
 
@@ -25,7 +32,7 @@ export default function EndModal({ appointment, today, onClose }: { appointment:
     return (
         <Modal
             title={planned ? `Cancel the appointment of ${appointment.name}?` : `End the appointment of ${appointment.name}?`}
-            description={EXPLAIN[appointment.state]}
+            description={EXPLAIN[appointment.state === 'holder' && !appointment.main ? 'further' : appointment.state]}
             className="government-flat admin-flat-modal"
             onClose={onClose}
             footer={

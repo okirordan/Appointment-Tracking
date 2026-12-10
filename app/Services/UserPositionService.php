@@ -22,6 +22,9 @@ use Illuminate\Validation\ValidationException;
  * `users.title`, role, department, division and unit are copies of the post.
  * A change with a later date leaves them alone until that day, when
  * `ats:apply-appointments` brings it into effect.
+ *
+ * An officer may also hold further posts (`is_primary` false, not acting).
+ * Those give them the post's memos but never touch the account's copies.
  */
 class UserPositionService
 {
@@ -87,7 +90,8 @@ class UserPositionService
                 }
                 $this->plannedFor($lockedUser)->each(fn (UserPosition $earlier) => $this->withdraw($earlier));
                 $starts = $this->freeStart($lockedUser, $position, Carbon::parse($options['starts_at'] ?? $effectiveAt));
-                foreach ($this->open($lockedUser) as $ending) {
+                // A further post that now becomes the main one is not held twice.
+                foreach ($this->open($lockedUser)->merge($this->further($lockedUser, $position)) as $ending) {
                     $this->close($ending, $planned ? $starts->copy()->subSecond() : $effectiveAt, $planned);
                 }
 
@@ -141,6 +145,82 @@ class UserPositionService
         return $appointment;
     }
 
+    /** Give an officer a further post, now or later, beside the main one they keep. */
+    public function add(User $user, Position $position, ?User $actor, CarbonInterface|string $on, ?string $reason = null): UserPosition
+    {
+        $this->assertAssignable($position);
+        $on = Carbon::parse($on)->startOfDay();
+        $appointment = DB::transaction(function () use ($user, $position, $actor, $on, $reason) {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            $main = $this->open($locked);
+            if ($main->isEmpty()) {
+                throw ValidationException::withMessages(['user_id' => "{$locked->full_name} holds no post yet, so this must be their main one."]);
+            }
+            if ($main->merge($this->further($locked, $position))->merge($this->plannedFor($locked))->contains('position_id', $position->id)) {
+                throw ValidationException::withMessages(['user_id' => "{$locked->full_name} already holds this post or is due to take it."]);
+            }
+            $appointment = UserPosition::create([
+                'user_id' => $locked->id,
+                'position_id' => $position->id,
+                'is_primary' => false,
+                'is_acting' => false,
+                'starts_at' => $this->freeStart($locked, $position, $on),
+                'active' => true,
+            ]);
+            $role = $locked->permissionRole();
+            $this->record($locked, $actor, $on, $reason, null, $position->id, $role, $role, $locked->title, $locked->title);
+
+            return $appointment;
+        });
+        $this->forgetActors();
+        $this->audit->log('user', "Gave {$user->username} a further position", $actor, 'User', $user->id, [
+            'position_id' => $position->id, 'effective_date' => $on->toDateString(), 'reason' => $reason,
+        ]);
+
+        return $appointment;
+    }
+
+    /** Correct when an appointment began, or set or remove its last day. */
+    public function amend(UserPosition $appointment, ?User $actor, CarbonInterface|string $start, CarbonInterface|string|null $end, string $reason): void
+    {
+        abort_if($appointment->is_acting || $appointment->awaiting_start, 404);
+        $before = [$appointment->starts_at?->toDateString(), $appointment->ends_at?->toDateString()];
+        $start = Carbon::parse($start)->startOfDay();
+        $end = $end === null ? null : Carbon::parse($end)->endOfDay();
+        if ($before === [$start->toDateString(), $end?->toDateString()]) {
+            return;
+        }
+        if ($start->isFuture() && ! $appointment->starts_at?->isFuture()) {
+            throw ValidationException::withMessages(['starts_on' => 'This officer already holds the post. Choose today or an earlier day.']);
+        }
+        if ($end !== null && ($end->isPast() || $end->lessThan($start))) {
+            throw ValidationException::withMessages(['ends_on' => 'Choose today or a later day, after the start.']);
+        }
+
+        DB::transaction(function () use ($appointment, $start, $end, $before) {
+            $user = User::withTrashed()->lockForUpdate()->findOrFail($appointment->user_id);
+            if ($appointment->is_primary) {
+                $planned = $this->plannedFor($user)->first();
+                if ($planned !== null && $before[1] !== $end?->toDateString()) {
+                    throw ValidationException::withMessages(['ends_on' => 'This officer moves to another post on '.$planned->starts_at?->format('d/m/Y').'. Cancel that move first.']);
+                }
+                $earlier = UserPosition::query()->where('user_id', $user->id)->where('is_primary', true)->whereKeyNot($appointment->id)
+                    ->where('starts_at', '<=', $appointment->starts_at ?? now())->where('ends_at', '>=', $start->copy()->addDay())->with('position')->orderByDesc('ends_at')->first();
+                if ($earlier !== null && $before[0] !== $start->toDateString()) {
+                    throw ValidationException::withMessages(['starts_on' => "They held {$earlier->position?->title} until {$earlier->ends_at->format('d/m/Y')}. Choose that day or later."]);
+                }
+            }
+            $appointment->update([
+                ...($before[0] === $start->toDateString() ? [] : ['starts_at' => $this->freeStart($user, $appointment->position, $start)]),
+                ...($before[1] === $end?->toDateString() ? [] : ['ends_at' => $end]),
+            ]);
+        });
+        $this->forgetActors();
+        $this->audit->log('user', "Changed the dates of {$appointment->user?->full_name}", $actor, 'Position', $appointment->position_id, [
+            'user_position_id' => $appointment->id, 'before' => $before, 'after' => [$start->toDateString(), $end?->toDateString()], 'reason' => $reason,
+        ]);
+    }
+
     /**
      * End a substantive appointment. With a later date the officer holds the
      * post until the end of that day. Their system role and office stay as
@@ -159,11 +239,12 @@ class UserPositionService
 
         DB::transaction(function () use ($appointment, $actor, $reason, $ends, $later) {
             $user = User::withTrashed()->lockForUpdate()->findOrFail($appointment->user_id);
-            $planned = $this->plannedFor($user)->first();
+            $planned = $appointment->is_primary ? $this->plannedFor($user)->first() : null;
             if ($planned?->starts_at !== null && $ends->greaterThanOrEqualTo($planned->starts_at)) {
                 throw ValidationException::withMessages(['effective_date' => 'This officer moves to another post on '.$planned->starts_at->format('d/m/Y').'. Choose an earlier date or cancel that move.']);
             }
-            $this->close($appointment, $ends, $later);
+            // A further post that has not started is simply taken back.
+            $this->close($appointment, $ends, $later && ! $appointment->starts_at?->isFuture());
             $role = $user->permissionRole();
             $this->record($user, $actor, $ends, $reason, $appointment->position_id, null, $role, $role, $user->title, $user->title);
         });
@@ -237,7 +318,8 @@ class UserPositionService
                 if ($user === null || $planned->position?->role === null) {
                     return null;
                 }
-                foreach ($this->open($user) as $earlier) {
+                $further = $this->further($user, $planned->position);
+                foreach ($this->open($user)->merge($further) as $earlier) {
                     $this->close($earlier, $planned->starts_at->copy()->subSecond(), false);
                 }
                 $planned->update(['awaiting_start' => false]);
@@ -318,6 +400,13 @@ class UserPositionService
             ->with('position')->orderBy('id')->get();
     }
 
+    /** @return Collection<int, UserPosition> this post, where the user holds it or is due to hold it beside their main one */
+    private function further(User $user, Position $position): Collection
+    {
+        return UserPosition::query()->where('user_id', $user->id)->where('position_id', $position->id)->where('is_primary', false)->where('is_acting', false)->where('active', true)
+            ->where(fn ($end) => $end->whereNull('ends_at')->orWhere('ends_at', '>=', now()))->with('position')->get();
+    }
+
     /** Set the end date, never before the start. A post still held until then stays active. */
     private function close(UserPosition $appointment, CarbonInterface $at, bool $stillHeld): void
     {
@@ -330,10 +419,12 @@ class UserPositionService
     /** Take back a planned change, and the end date it put on the present post. */
     private function withdraw(UserPosition $planned): void
     {
-        UserPosition::query()->where('user_id', $planned->user_id)->where('is_primary', true)->where('active', true)->where('awaiting_start', false)
+        UserPosition::query()->where('user_id', $planned->user_id)->where('is_acting', false)->where('active', true)->where('awaiting_start', false)
+            ->where(fn ($held) => $held->where('is_primary', true)->orWhere('position_id', $planned->position_id))
             ->where('ends_at', $planned->starts_at?->copy()->subSecond())->get()
             ->each(fn (UserPosition $present) => $present->update(['ends_at' => null]));
-        $planned->update(['active' => false, 'awaiting_start' => false]);
+        // Ending when it was to begin marks an appointment that was never held.
+        $planned->update(['active' => false, 'awaiting_start' => false, 'ends_at' => $planned->starts_at]);
     }
 
     /** A person may return to a post on a date they already have a record for; both records are kept. */

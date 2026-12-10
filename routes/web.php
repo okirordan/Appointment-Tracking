@@ -287,6 +287,7 @@ Route::middleware('auth')->group(function () {
         Route::post('positions/{position}/toggle', [PositionController::class, 'toggle'])->name('positions.toggle');
         Route::post('positions/{position}/merge', [PositionController::class, 'merge'])->name('positions.merge');
         Route::post('positions/{position}/appointments', [PositionController::class, 'assign'])->name('positions.assign');
+        Route::put('appointments/{appointment}', [PositionController::class, 'amendAppointment'])->name('appointments.update');
         Route::post('appointments/{appointment}/end', [PositionController::class, 'endAppointment'])->name('appointments.end');
         Route::redirect('recipient-aliases', '/admin/positions?tab=words')->name('recipient-aliases.index');
         Route::post('annotation-titles', [SharedTitleController::class, 'store'])->name('annotation-titles.store');

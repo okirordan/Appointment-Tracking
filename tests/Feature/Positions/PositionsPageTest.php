@@ -15,6 +15,7 @@ use App\Services\EMemo\MemoActorResolver;
 use App\Services\EMemo\MemoNotifier;
 use App\Services\Mail\RecipientSearchService;
 use App\Services\Mail\SharedTitleDirectory;
+use App\Services\PositionDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -162,6 +163,91 @@ class PositionsPageTest extends TestCase
         $this->assertSame(0, UserPosition::query()->current()->where('position_id', $this->ito->id)->count());
         $this->actingAs($this->admin)->get(route('admin.positions.index', ['tab' => 'staff']))
             ->assertInertia(fn (Assert $page) => $page->where('rows.data', fn ($rows) => collect($rows)->firstWhere('id', $this->itoUser->id)['suggestions'][0]['id'] === $this->ito->id));
+    }
+
+    public function test_an_officer_can_hold_a_second_post_beside_the_main_one(): void
+    {
+        $before = $this->itoUser->refresh()->only(['title', 'organizational_unit_id', 'department_id']);
+        $this->assign($this->cHrm, $this->itoUser, ['keep_current' => true])->assertSessionHasNoErrors();
+
+        $this->itoUser->refresh();
+        $this->assertSame([$before, Role::Officer], [$this->itoUser->only(array_keys($before)), $this->itoUser->role]);
+        $this->assertSame($this->ito->id, $this->itoUser->currentPositionAssignment()->first()->position_id);
+        $actor = app(MemoActorResolver::class)->for($this->itoUser->fresh());
+        $this->assertTrue($actor->holds($this->cHrm->id) && $actor->holds($this->ito->id));
+        $this->assertFalse($actor->isActingIn($this->cHrm->id));
+        $this->assertSame([$this->cHrm->title, false], [app(PositionDirectory::class)->officer($this->itoUser, $this->cHrm)['title'], app(PositionDirectory::class)->officer($this->itoUser, $this->cHrm)['acting']]);
+
+        $this->assign($this->cHrm, $this->itoUser, ['keep_current' => true])->assertSessionHasErrors('user_id');
+        $this->actingAs($this->admin)->get(route('admin.users.show', $this->itoUser))
+            ->assertInertia(fn (Assert $page) => $page->where('userRecord.position_id', $this->ito->id)->where('userRecord.further_positions.0.id', $this->cHrm->id));
+
+        // A move leaves the second post alone; making the second post the main one does not hold it twice.
+        $this->assign($this->pito, $this->itoUser, ['confirmed' => true])->assertSessionHasNoErrors();
+        $held = fn () => UserPosition::query()->current()->where('user_id', $this->itoUser->id)->orderBy('position_id')->pluck('position_id')->all();
+        $this->assertEqualsCanonicalizing([$this->pito->id, $this->cHrm->id], $held());
+        $this->assign($this->cHrm, $this->itoUser, ['confirmed' => true])->assertSessionHasNoErrors();
+        $this->assertSame([$this->cHrm->id], $held());
+        $this->assertSame(Role::Commissioner, $this->itoUser->refresh()->role);
+    }
+
+    public function test_a_second_post_can_wait_be_cancelled_ended_and_merged(): void
+    {
+        $later = ['keep_current' => true, 'effective_date' => now()->addWeek()->toDateString()];
+        $this->assign($this->pito, $this->itoUser, $later)->assertSessionHasNoErrors();
+        $second = UserPosition::query()->where('user_id', $this->itoUser->id)->where('is_primary', false)->sole();
+        $this->assertFalse(app(MemoActorResolver::class)->for($this->itoUser->fresh())->holds($this->pito->id));
+        $this->actingAs($this->admin)->post(route('admin.appointments.end', $second), ['reason' => 'Deferred'])->assertSessionHasNoErrors();
+        $this->assertFalse($second->refresh()->active);
+
+        $this->travel(2)->weeks();
+        $this->actingAs($this->admin)->get(route('admin.positions.show', $this->pito))
+            ->assertInertia(fn (Assert $page) => $page->where('past', [])->has('appointments', 1));
+
+        $this->assign($this->pito, $this->itoUser, ['keep_current' => true])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->post(route('admin.positions.merge', $this->pito), ['into_position_id' => $this->acIct->id, 'reason' => 'Same post', 'confirmed' => true])->assertSessionHasNoErrors();
+        $second = UserPosition::query()->current()->where('user_id', $this->itoUser->id)->where('is_primary', false)->sole();
+        $this->assertSame($this->acIct->id, $second->position_id);
+
+        $this->actingAs($this->admin)->post(route('admin.appointments.end', $second), ['reason' => 'Done'])->assertSessionHasNoErrors();
+        $this->assertSame([$this->ito->id], UserPosition::query()->current()->where('user_id', $this->itoUser->id)->pluck('position_id')->all());
+    }
+
+    public function test_a_second_post_that_opens_another_department_is_shown_before_saving(): void
+    {
+        $this->itoUser->forceFill(['organizational_unit_id' => null])->save();
+        $this->assign($this->cHrm, $this->itoUser, ['keep_current' => true])->assertSessionHasErrors('confirm');
+        $this->assertStringContainsString($this->cHrm->organizationalUnit->department->name, session('errors')->first('confirm'));
+        $this->assign($this->pito, $this->itoUser, ['keep_current' => true])->assertSessionHasNoErrors();
+    }
+
+    public function test_the_dates_of_an_appointment_can_be_corrected(): void
+    {
+        $held = $this->itoUser->currentPositionAssignment()->firstOrFail();
+        $save = fn (array $dates) => $this->actingAs($this->admin)->put(route('admin.appointments.update', $held), [...$dates, 'reason' => 'Letter of appointment']);
+
+        $start = now()->subYear()->toDateString();
+        $save(['starts_on' => $start, 'ends_on' => now()->addMonth()->toDateString()])->assertSessionHasNoErrors();
+        $this->assertSame([$start, now()->addMonth()->toDateString()], [$held->refresh()->starts_at->toDateString(), $held->ends_at->toDateString()]);
+        $save(['starts_on' => $start, 'ends_on' => null])->assertSessionHasNoErrors();
+        $this->assertNull($held->refresh()->ends_at);
+
+        $save(['starts_on' => now()->addDay()->toDateString()])->assertSessionHasErrors('starts_on');
+        $save(['starts_on' => $start, 'ends_on' => now()->subDay()->toDateString()])->assertSessionHasErrors('ends_on');
+        $this->actingAs($this->admin)->get(route('admin.positions.show', $this->ito))
+            ->assertInertia(fn (Assert $page) => $page->where('history', fn ($rows) => collect($rows)->contains('reason', 'Letter of appointment')));
+        $this->actingAs($this->commissioner)->put(route('admin.appointments.update', $held), ['starts_on' => $start, 'reason' => 'x'])->assertForbidden();
+    }
+
+    public function test_a_post_is_found_however_its_title_is_written(): void
+    {
+        $senior = $this->position($this->leit, 'Senior IT Officer', 50);
+        foreach (['Senior Information Technology Officer', 'senior ict officer', 'Snr. I.T Officer', 'Officer, Senior Info Tech'] as $term) {
+            $this->actingAs($this->admin)->get(route('admin.positions.index', ['q' => $term]))
+                ->assertInertia(fn (Assert $page) => $page->where('rows.data', fn ($rows) => collect($rows)->pluck('id')->all() === [$senior->id]));
+        }
+        $this->actingAs($this->itoUser)->getJson(route('ememo.offices.search', ['q' => 'Senior Information Technology Officer']))->assertJsonPath('data.0.id', $senior->id);
+        $this->actingAs($this->admin)->get(route('admin.positions.index', ['q' => 'Senior Librarian']))->assertInertia(fn (Assert $page) => $page->has('rows.data', 0));
     }
 
     public function test_a_post_in_use_cannot_be_deactivated(): void

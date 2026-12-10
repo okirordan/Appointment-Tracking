@@ -5,15 +5,16 @@ import { useConfirm } from '@/hooks/use-confirm';
 import { Link, router } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import AssignModal from './assign-modal';
+import DatesModal from './dates-modal';
 import EndModal, { type OpenAppointment } from './end-modal';
 import MergeModal from './merge-modal';
 import PositionFormModal from './position-form-modal';
 import type { PositionFormOptions, PositionRecord } from './types';
 
 interface Props {
-    position: PositionRecord;
+    position: PositionRecord & { merged_into: { id: number; title: string } | null };
     appointments: OpenAppointment[];
-    past: Omit<OpenAppointment, 'state'>[];
+    past: Pick<OpenAppointment, 'id' | 'name' | 'acting' | 'from' | 'to'>[];
     reports: { id: number; title: string; abbreviation: string | null }[];
     mergedFrom: { id: number; title: string }[];
     openMemos: number;
@@ -27,7 +28,8 @@ const STATES = { holder: 'Holder', acting: 'Acting', planned: 'Starts later' };
 
 export default function PositionShow({ position, appointments, past, reports, mergedFrom, openMemos, blockers, history, form, today }: Props) {
     const [dialog, setDialog] = useState<'edit' | 'assign' | 'merge' | null>(null);
-    const [ending, setEnding] = useState<OpenAppointment | null>(null);
+    const [staff, setStaff] = useState<{ action: 'dates' | 'another' | 'main' | 'end'; row: OpenAppointment } | null>(null);
+    const closeStaff = () => setStaff(null);
     const confirm = useConfirm();
     const vacant = !appointments.some((row) => row.state === 'holder');
     const merged = position.merged_into !== null;
@@ -149,18 +151,55 @@ export default function PositionShow({ position, appointments, past, reports, me
                                                     {row.name}
                                                 </Link>
                                             </td>
-                                            <td>{STATES[row.state]}</td>
+                                            <td>
+                                                {STATES[row.state]}
+                                                {!row.main && !row.acting && (
+                                                    <small className="block text-[var(--label)]">Main post: {row.holds ?? 'none'}</small>
+                                                )}
+                                            </td>
                                             <td>{row.from ?? 'Not recorded'}</td>
                                             <td>{row.to ?? 'No end date'}</td>
                                             <td>
-                                                <button
-                                                    type="button"
-                                                    className="btn btn-ghost"
-                                                    aria-label={`${row.state === 'planned' ? 'Cancel' : 'End'} appointment of ${row.name}`}
-                                                    onClick={() => setEnding(row)}
-                                                >
-                                                    {row.state === 'planned' ? 'Cancel' : 'End'}
-                                                </button>
+                                                <div className="admin-user-actions">
+                                                    {row.editable && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost"
+                                                            aria-label={`Edit dates of ${row.name}`}
+                                                            onClick={() => setStaff({ action: 'dates', row })}
+                                                        >
+                                                            Edit dates
+                                                        </button>
+                                                    )}
+                                                    {row.state === 'holder' && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost"
+                                                            aria-label={`Assign ${row.name} another position`}
+                                                            onClick={() => setStaff({ action: 'another', row })}
+                                                        >
+                                                            Another position
+                                                        </button>
+                                                    )}
+                                                    {row.state === 'holder' && !row.main && position.active && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-ghost"
+                                                            aria-label={`Make this the main post of ${row.name}`}
+                                                            onClick={() => setStaff({ action: 'main', row })}
+                                                        >
+                                                            Make main
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        className="btn btn-ghost"
+                                                        aria-label={`${row.state === 'planned' ? 'Cancel' : 'End'} appointment of ${row.name}`}
+                                                        onClick={() => setStaff({ action: 'end', row })}
+                                                    >
+                                                        {row.state === 'planned' ? 'Cancel' : 'End'}
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -225,7 +264,16 @@ export default function PositionShow({ position, appointments, past, reports, me
                     <AssignModal position={{ id: position.id, label: position.title }} officer={null} today={today} onClose={() => setDialog(null)} />
                 )}
                 {dialog === 'merge' && <MergeModal position={position} onClose={() => setDialog(null)} />}
-                {ending && <EndModal appointment={ending} today={today} onClose={() => setEnding(null)} />}
+                {staff?.action === 'dates' && <DatesModal appointment={staff.row} onClose={closeStaff} />}
+                {staff?.action === 'end' && <EndModal appointment={staff.row} today={today} onClose={closeStaff} />}
+                {(staff?.action === 'another' || staff?.action === 'main') && (
+                    <AssignModal
+                        position={staff.action === 'main' ? { id: position.id, label: position.title } : null}
+                        officer={{ id: staff.row.user_id, label: staff.row.name, holds: staff.row.holds }}
+                        today={today}
+                        onClose={closeStaff}
+                    />
+                )}
             </div>
         </AppShell>
     );

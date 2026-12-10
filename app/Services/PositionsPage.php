@@ -24,7 +24,7 @@ class PositionsPage
     /** @var Collection<int, Position>|null */
     private ?Collection $posts = null;
 
-    public function __construct(private PositionAdministration $positions) {}
+    public function __construct(private PositionAdministration $positions, private PositionDirectory $directory) {}
 
     public static function like(string $term): string
     {
@@ -38,7 +38,7 @@ class PositionsPage
 
         return Position::query()->whereNull('merged_into_position_id')->with('organizationalUnit.department')
             ->when($term !== '', fn (Builder $query) => $query->where(fn (Builder $match) => $match
-                ->where('title', 'like', $like)->orWhere('official_title', 'like', $like)->orWhere('abbreviation', 'like', $like)
+                ->where('title', 'like', $like)->orWhere('official_title', 'like', $like)->orWhere('abbreviation', 'like', $like)->orWhereIn('id', $this->directory->matching($term))
                 ->orWhereHas('appointments', fn (Builder $held) => $this->held($held)->whereHas('user', fn (Builder $user) => $user->where('full_name', 'like', $like)))))
             ->orderBy('hierarchy_level')->orderBy('title')->orderBy('id');
     }
@@ -69,20 +69,39 @@ class PositionsPage
             ->when($filter === 'conflict', fn (Builder $query) => $query->whereIn('id', $over))
             ->when($filter === 'missing', fn (Builder $query) => $query->whereNull('abbreviation'))
             ->when($department !== null, fn (Builder $query) => $query->whereHas('organizationalUnit', fn (Builder $unit) => $unit->where('department_id', $department)))
-            ->with(['appointments' => fn ($held) => $this->held($held->getQuery())->with('user:id,full_name')->orderBy('is_acting')->orderBy('id')])
+            ->with(['role', 'supervisorPosition:id,title', 'appointments' => fn ($held) => $this->held($held->getQuery())->with('user:id,full_name')->orderBy('is_acting')->orderBy('id')])
             ->paginate(self::PER_PAGE)->withQueryString();
 
         return $this->paged($page, fn (Position $post) => [
-            'id' => $post->id,
-            'title' => $post->title,
-            'abbreviation' => $post->abbreviation,
-            'office' => $post->organizationalUnit?->name,
-            'department' => $post->organizationalUnit?->department?->name,
-            'active' => $post->active,
+            ...$this->record($post),
             'conflict' => $over->contains($post->id),
             'holders' => $post->appointments->where('is_acting', false)->pluck('user.full_name')->unique()->values(),
             'acting' => $post->appointments->where('is_acting', true)->pluck('user.full_name')->unique()->values(),
         ]);
+    }
+
+    /** @return array<string, mixed> what the edit form needs, on the list and on the post's own page */
+    public function record(Position $position): array
+    {
+        return [
+            'id' => $position->id,
+            'title' => $position->title,
+            'official_title' => $position->official_title,
+            'abbreviation' => $position->abbreviation,
+            'suggested_abbreviation' => $position->abbreviation === null ? $this->directory->suggestedAbbreviation($position) : null,
+            'organizational_unit_id' => $position->organizational_unit_id,
+            'office' => $position->organizationalUnit?->name,
+            'department' => $position->organizationalUnit?->department?->name,
+            'role_id' => $position->role_id,
+            'role' => $position->role?->label(),
+            'supervisor_position_id' => $position->supervisor_position_id,
+            'supervisor' => $position->supervisorPosition?->title,
+            'hierarchy_level' => $position->hierarchy_level,
+            'level' => PositionAdministration::LEVELS[$position->hierarchy_level] ?? "Level {$position->hierarchy_level}",
+            'is_head' => $position->is_head,
+            'capacity' => $position->capacity,
+            'active' => $position->active,
+        ];
     }
 
     /** @return array{data: list<array<string, mixed>>, meta: array<string, int>} */

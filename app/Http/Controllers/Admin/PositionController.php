@@ -65,34 +65,25 @@ class PositionController extends Controller
     {
         $position->load(['organizationalUnit.department', 'role', 'supervisorPosition', 'mergedInto']);
         $ids = $this->directory->withMerged([$position->id]);
-        $open = $this->positions->openAppointments($position)->with(['user', 'position'])->get();
+        $open = $this->positions->openAppointments($position)->with(['user.currentPositionAssignment.position:id,title', 'position'])->get();
         $past = UserPosition::query()->whereIn('position_id', $ids)->whereNotIn('id', $open->pluck('id'))
-            // A planned move that was cancelled never started, so it is not a past holder.
+            // A planned appointment that was cancelled never started, so it is not a past holder.
+            ->where(fn ($held) => $held->whereNull('starts_at')->orWhereNull('ends_at')->orWhereColumn('ends_at', '!=', 'starts_at'))
             ->where(fn ($started) => $started->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->with(['user' => fn ($user) => $user->withTrashed()])->orderByDesc('ends_at')->orderByDesc('id')->limit(50)->get();
 
         return Inertia::render('admin/positions/show', [
             'position' => [
-                'id' => $position->id,
-                'title' => $position->title,
-                'official_title' => $position->official_title,
-                'abbreviation' => $position->abbreviation,
-                'suggested_abbreviation' => $position->abbreviation === null ? $this->directory->suggestedAbbreviation($position) : null,
-                'organizational_unit_id' => $position->organizational_unit_id,
-                'office' => $position->organizationalUnit?->name,
-                'department' => $position->organizationalUnit?->department?->name,
-                'role_id' => $position->role_id,
-                'role' => $position->role?->label(),
-                'supervisor_position_id' => $position->supervisor_position_id,
-                'supervisor' => $position->supervisorPosition?->title,
-                'hierarchy_level' => $position->hierarchy_level,
-                'level' => PositionAdministration::LEVELS[$position->hierarchy_level] ?? "Level {$position->hierarchy_level}",
-                'is_head' => $position->is_head,
-                'capacity' => $position->capacity,
-                'active' => $position->active,
+                ...$this->page->record($position),
                 'merged_into' => $position->mergedInto === null ? null : ['id' => $position->mergedInto->id, 'title' => $position->mergedInto->title],
             ],
             'appointments' => $open->map(fn (UserPosition $row) => $this->appointment($row) + [
+                'main' => $row->is_primary,
+                'starts_on' => $row->starts_at?->toDateString(),
+                'ends_on' => $row->ends_at?->toDateString(),
+                // A move that waits for its day is cancelled and made again rather than edited.
+                'editable' => ! $row->is_acting && ! $row->awaiting_start,
+                'holds' => $row->user?->currentPositionAssignment?->position?->title,
                 'state' => $row->starts_at?->isFuture() ? 'planned' : ($row->is_acting ? 'acting' : 'holder'),
             ])->values(),
             'past' => $past->map(fn (UserPosition $row) => $this->appointment($row)),
@@ -143,15 +134,32 @@ class PositionController extends Controller
     {
         $data = $request->validate([
             'user_id' => ['required', 'integer', Rule::exists('users', 'id')->whereNull('deleted_at')],
+            'keep_current' => ['boolean'],
             'effective_date' => ['required', 'date'],
             'reason' => ['required', 'string', 'max:500'],
         ], ['user_id.required' => 'Choose the officer.']);
         $officer = User::query()->findOrFail($data['user_id']);
-        $row = $this->positions->assign($position, $officer, $request->user(), $data['effective_date'], $data['reason'], $request->boolean('confirmed'));
+        $further = $request->boolean('keep_current');
+        $row = $further
+            ? $this->positions->assignFurther($position, $officer, $request->user(), $data['effective_date'], $data['reason'], $request->boolean('confirmed'))
+            : $this->positions->assign($position, $officer, $request->user(), $data['effective_date'], $data['reason'], $request->boolean('confirmed'));
 
-        return back()->with('success', $row->awaiting_start
+        return back()->with('success', $row->starts_at->isFuture()
             ? "{$officer->full_name} takes up {$position->title} on {$row->starts_at->format('d/m/Y')}."
-            : "{$officer->full_name} now holds {$position->title}.");
+            : "{$officer->full_name} now ".($further ? 'also ' : '')."holds {$position->title}.");
+    }
+
+    public function amendAppointment(Request $request, UserPosition $appointment, UserPositionService $service): RedirectResponse
+    {
+        $data = $request->validate([
+            'starts_on' => ['required', 'date'],
+            'ends_on' => ['nullable', 'date'],
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+        abort_unless($appointment->active && ($appointment->ends_at === null || $appointment->ends_at->isFuture()), 404);
+        $service->amend($appointment, $request->user(), $data['starts_on'], $data['ends_on'] ?? null, $data['reason']);
+
+        return back()->with('success', 'Dates saved.');
     }
 
     public function endAppointment(Request $request, UserPosition $appointment, UserPositionService $service, ActingAppointmentService $acting): RedirectResponse
@@ -191,6 +199,7 @@ class PositionController extends Controller
             ->map(fn (User $user) => [
                 'id' => $user->id,
                 'label' => $user->full_name,
+                'holds' => $user->currentPositionAssignment?->position?->title,
                 'detail' => $user->currentPositionAssignment?->position?->title ?? collect(['No post', $user->title, $user->organizationalUnit?->name])->filter()->join(' · '),
             ])->all();
 

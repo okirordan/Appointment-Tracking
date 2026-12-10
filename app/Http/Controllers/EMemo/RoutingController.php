@@ -15,6 +15,7 @@ use App\Services\EMemo\MemoDraftService;
 use App\Services\EMemo\MemoOfficeDirectory;
 use App\Services\EMemo\MemoRoutingService;
 use App\Services\EMemo\WorkingCalendar;
+use App\Services\PositionDirectory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -45,7 +46,7 @@ class RoutingController extends Controller
             ->where('alias', 'like', $like)->limit(15)->pluck('target_id');
 
         $positions = Position::query()->with('organizationalUnit')->where('active', true)
-            ->where(fn ($query) => $query->where('title', 'like', $like)->orWhere('abbreviation', 'like', $like)->orWhereIn('id', $aliased))
+            ->where(fn ($query) => $query->where('title', 'like', $like)->orWhere('abbreviation', 'like', $like)->orWhereIn('id', [...$aliased, ...app(PositionDirectory::class)->matching($term)]))
             ->orderBy('hierarchy_level')->orderBy('title')->limit(15)->get();
         $labels = $this->offices->labelsFor($positions);
 

@@ -91,6 +91,16 @@ describe('Positions & Titles', () => {
         expect(screen.getByText('2 position(s) report to it.')).toBeInTheDocument();
     });
 
+    it('lets an officer who holds a post move or hold both', () => {
+        const officer = { id: 74, label: 'Azena', holds: 'Senior IT Officer' };
+        render(<AssignModal position={null} officer={officer} suggestions={[{ id: 9, label: 'Trainer' }]} today="2026-12-10" onClose={vi.fn()} />);
+        fireEvent.click(screen.getByRole('button', { name: /Trainer/ }));
+        expect(screen.getByRole('radio', { name: /Move/ })).toBeChecked();
+        fireEvent.click(screen.getByRole('radio', { name: /Hold both/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Assign' }));
+        expect(post).toHaveBeenLastCalledWith('/admin.positions.assign/9', expect.objectContaining({ user_id: 74, keep_current: true }));
+    });
+
     it('sends a confirmation only after the warning has been shown', () => {
         const modal = (
             <AssignModal

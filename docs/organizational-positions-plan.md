@@ -149,7 +149,7 @@ Existing structures:
 | Titles to match | Mail titles not linked to a post: link, keep as a mail label, or retire |
 | Search words | Extra shorthand that finds a post, department or unit |
 
-Opening a post shows its title, abbreviation, office, reporting line, current holder, acting officer and past holders. From there an administrator can assign, transfer or end an appointment, with a date and a reason.
+Opening a post shows its title, abbreviation, office, reporting line, current holder, acting officer and past holders. From there an administrator can assign, transfer or end an appointment, with a date and a reason. They can also correct its dates, or give an officer a second position beside the main one. A second position brings its memos but does not change the officer’s title, office or system role.
 
 Safeguards:
 

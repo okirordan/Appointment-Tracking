@@ -35,6 +35,7 @@ const props = (roleId: number, canManageAdministrators: boolean) =>
             position_id: null,
             organizational_unit_id: 17,
             position_name: null,
+            further_positions: [],
             organization_path: 'LEIT',
             supported_office_name: null,
             supported_supervisor_name: null,

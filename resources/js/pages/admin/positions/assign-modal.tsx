@@ -7,7 +7,7 @@ import SaveNotice, { messageOf } from './save-notice';
 import type { Option } from './types';
 
 interface Props {
-    /** The side that is already known is fixed; the other is searched for. */
+    /** A side that is already known is fixed; the other is searched for. */
     position: Option | null;
     officer: Option | null;
     suggestions?: (Option & { vacant?: boolean })[];
@@ -19,9 +19,11 @@ interface Props {
 export default function AssignModal({ position: fixedPosition, officer: fixedOfficer, suggestions = [], today, onClose }: Props) {
     const [position, setPosition] = useState<Option | null>(fixedPosition);
     const [officer, setOfficer] = useState<Option | null>(fixedOfficer);
-    const form = useForm({ user_id: fixedOfficer?.id ?? null, effective_date: today, reason: '' });
+    const form = useForm({ user_id: fixedOfficer?.id ?? null, keep_current: false as boolean, effective_date: today, reason: '' });
     const needsConfirming = messageOf(form.errors, 'confirm') !== undefined;
     const [missing, setMissing] = useState(false);
+    // With both sides fixed, a post they already hold is being made their main one.
+    const choosing = Boolean(officer?.holds) && !(fixedPosition && fixedOfficer);
 
     const choosePosition = (option: Option | null) => {
         setPosition(option);
@@ -33,14 +35,27 @@ export default function AssignModal({ position: fixedPosition, officer: fixedOff
             setMissing(true);
             return;
         }
-        form.transform((data) => ({ ...data, confirmed: needsConfirming }));
-        form.post(route('admin.positions.assign', position.id), { preserveScroll: true, onSuccess: onClose });
+        form.transform((data) => ({ ...data, keep_current: choosing && data.keep_current, confirmed: needsConfirming }));
+        form.post(route('admin.positions.assign', position.id), {
+            preserveScroll: true,
+            // Once saved, the page starts afresh: a profile form behind this must not keep the old post.
+            preserveState: 'errors',
+            onSuccess: onClose,
+        });
     };
 
     return (
         <Modal
-            title={fixedPosition ? `Assign ${fixedPosition.label}` : `Assign ${fixedOfficer?.label ?? 'officer'}`}
-            description="If the officer holds another post, they leave it on the same date. Their title, office and system access follow the new post."
+            title={
+                fixedPosition && fixedOfficer
+                    ? `Make ${fixedPosition.label} the main post of ${fixedOfficer.label}`
+                    : `Assign ${fixedPosition?.label ?? fixedOfficer?.label ?? 'officer'}`
+            }
+            description={
+                fixedPosition && fixedOfficer && officer?.holds
+                    ? `They leave ${officer.holds} on the same date. Their title, office and system access follow the new main post.`
+                    : undefined
+            }
             className="government-flat admin-flat-modal"
             onClose={onClose}
             footer={
@@ -95,6 +110,33 @@ export default function AssignModal({ position: fixedPosition, officer: fixedOff
                         error={missing ? 'Choose the position.' : undefined}
                     />
                 </>
+            )}
+            {choosing && (
+                <fieldset className="field m-0 border-0 p-0">
+                    <legend className="text-xs font-semibold text-[var(--label)]">Their present post: {officer?.holds}</legend>
+                    {[
+                        { keep: false, label: 'Move', help: 'They leave it. Title, office and system access follow the new post.' },
+                        { keep: true, label: 'Hold both', help: 'They keep it as their main post and also receive memos sent to the new one.' },
+                    ].map((choice) => (
+                        <label key={choice.label} className="mt-2 flex cursor-pointer items-start gap-2">
+                            <input
+                                type="radio"
+                                name="keep-current"
+                                className="mt-1"
+                                style={{ width: 'auto' }}
+                                checked={form.data.keep_current === choice.keep}
+                                onChange={() => {
+                                    form.setData('keep_current', choice.keep);
+                                    form.clearErrors();
+                                }}
+                            />
+                            <span className="text-sm">
+                                {choice.label}
+                                <small className="block text-[var(--label)]">{choice.help}</small>
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
             )}
             <div className="field">
                 <label htmlFor="assign-date">Starts on *</label>

@@ -23,11 +23,13 @@ class PositionDirectory
     public function officer(User $user, ?Position $in = null): array
     {
         $own = $user->currentPositionAssignment()->with('position.organizationalUnit.department')->first()?->position;
-        $acting = $in !== null && $in->id !== $own?->id;
-        $post = $acting ? $in->loadMissing('organizationalUnit.department') : $own;
-        $title = $acting ? 'Ag. '.$post->officialTitle() : $user->officialTitle();
+        $other = $in !== null && $in->id !== $own?->id;
+        // Someone may hold a second post in their own right, and then they are not acting in it.
+        $acting = $other && $this->holders($in)->doesntContain('user_id', $user->id);
+        $post = $other ? $in->loadMissing('organizationalUnit.department') : $own;
+        $title = $other ? ($acting ? 'Ag. ' : '').$post->officialTitle() : $user->officialTitle();
         // A secretary's title can differ from their post's, and then the post's abbreviation is not theirs.
-        $abbreviation = $post !== null && ($acting || $title === $post->officialTitle()) ? $post->abbreviation : null;
+        $abbreviation = $post !== null && ($other || $title === $post->officialTitle()) ? $post->abbreviation : null;
 
         return [
             'user_id' => $user->id,
@@ -35,8 +37,8 @@ class PositionDirectory
             'name' => $user->full_name,
             'title' => $title,
             'abbreviation' => $acting && $abbreviation !== null ? "Ag. {$abbreviation}" : $abbreviation,
-            'office' => $acting ? $post->organizationalUnit?->name : $user->officialOfficeName(),
-            'department' => $post?->organizationalUnit?->department?->name ?? ($acting ? null : $user->department?->name),
+            'office' => $other ? $post->organizationalUnit?->name : $user->officialOfficeName(),
+            'department' => $post?->organizationalUnit?->department?->name ?? ($other ? null : $user->department?->name),
             'acting' => $acting,
         ];
     }
@@ -85,6 +87,37 @@ class PositionDirectory
             ->where(fn ($end) => $end->whereNull('ends_at')->orWhere('ends_at', '>=', $on))
             ->whereHas('user', fn ($user) => $user->where('active', true))
             ->with('user')->orderBy('id')->get()->unique('user_id')->values();
+    }
+
+    /**
+     * Posts whose title has every word typed, in any order and however IT is
+     * written: “Senior Information Technology Officer” finds “Senior IT Officer”.
+     *
+     * @return list<int>
+     */
+    public function matching(string $term): array
+    {
+        $short = ['snr' => 'senior', 'sr' => 'senior', 'asst' => 'assistant', 'ass' => 'assistant'];
+        $typed = collect($this->words($term))->reject(fn (string $word) => in_array($word, ['and', 'of', 'the', 'for'], true))->map(fn (string $word) => $short[$word] ?? $word)->unique();
+        if ($typed->isEmpty()) {
+            return [];
+        }
+
+        return Position::query()->get(['id', 'title', 'official_title'])->filter(function (Position $post) use ($typed) {
+            $title = $post->title.' '.$post->official_title;
+            $words = [...$this->words($title), ...explode(' ', PositionAudit::normalize($title))];
+            if (in_array('it', $words, true)) {
+                array_push($words, 'ict', 'information', 'communications', 'technology');
+            }
+
+            return $typed->every(fn (string $word) => collect($words)->contains(fn (string $other) => str_starts_with($other, $word)));
+        })->pluck('id')->all();
+    }
+
+    /** @return list<string> */
+    private function words(string $text): array
+    {
+        return preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 
     /**

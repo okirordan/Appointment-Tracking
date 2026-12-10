@@ -9,18 +9,12 @@ import { useState } from 'react';
 import AssignModal from './assign-modal';
 import PositionFormModal from './position-form-modal';
 import TitlesTab, { type TitleRow } from './titles-tab';
-import type { Option, PositionFormOptions } from './types';
+import type { Option, PositionFormOptions, PositionRecord } from './types';
 import WordsTab, { type WordRow } from './words-tab';
 
 type Tab = 'positions' | 'staff' | 'titles' | 'words';
 
-interface PositionRow {
-    id: number;
-    title: string;
-    abbreviation: string | null;
-    office: string | null;
-    department: string | null;
-    active: boolean;
+interface PositionRow extends PositionRecord {
     conflict: boolean;
     holders: string[];
     acting: string[];
@@ -59,6 +53,8 @@ export default function PositionsIndex(props: Props) {
     const { tab, search, filter, department, counts, departments, today } = props;
     const [q, setQ] = useState(search);
     const [creating, setCreating] = useState(false);
+    const [editing, setEditing] = useState<PositionRow | null>(null);
+    const [filling, setFilling] = useState<PositionRow | null>(null);
     const [assigning, setAssigning] = useState<StaffRow | null>(null);
     const searchLabel = TABS.find((item) => item.key === tab)?.search ?? 'Search';
 
@@ -160,13 +156,17 @@ export default function PositionsIndex(props: Props) {
                     </span>
                 </div>
 
-                {tab === 'positions' && <PositionsTable rows={props.rows.data as PositionRow[]} />}
+                {tab === 'positions' && <PositionsTable rows={props.rows.data as PositionRow[]} onEdit={setEditing} onAssign={setFilling} />}
                 {tab === 'staff' && <StaffTable rows={props.rows.data as StaffRow[]} onAssign={setAssigning} />}
                 {tab === 'titles' && <TitlesTab rows={props.rows.data as TitleRow[]} />}
                 {tab === 'words' && <WordsTab rows={props.rows.data as WordRow[]} targets={props.wordTargets ?? {}} />}
                 <Pagination meta={props.rows.meta} />
 
                 {creating && props.form && <PositionFormModal position={null} options={props.form} onClose={() => setCreating(false)} />}
+                {editing && props.form && <PositionFormModal position={editing} options={props.form} onClose={() => setEditing(null)} />}
+                {filling && (
+                    <AssignModal position={{ id: filling.id, label: filling.title }} officer={null} today={today} onClose={() => setFilling(null)} />
+                )}
                 {assigning && (
                     <AssignModal
                         position={null}
@@ -181,7 +181,15 @@ export default function PositionsIndex(props: Props) {
     );
 }
 
-function PositionsTable({ rows }: { rows: PositionRow[] }) {
+function PositionsTable({
+    rows,
+    onEdit,
+    onAssign,
+}: {
+    rows: PositionRow[];
+    onEdit: (row: PositionRow) => void;
+    onAssign: (row: PositionRow) => void;
+}) {
     if (rows.length === 0) return <EmptyState>No matching positions</EmptyState>;
 
     return (
@@ -193,6 +201,7 @@ function PositionsTable({ rows }: { rows: PositionRow[] }) {
                         <th>Abbreviation</th>
                         <th>Office</th>
                         <th>Held by</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -219,6 +228,23 @@ function PositionsTable({ rows }: { rows: PositionRow[] }) {
                                 )}
                                 {row.conflict && <span className="badge pr-urgent ml-2">Too many holders</span>}
                                 {row.acting.length > 0 && <small className="block text-[var(--label)]">Acting: {row.acting.join(', ')}</small>}
+                            </td>
+                            <td>
+                                <div className="flex justify-end gap-2">
+                                    <button type="button" className="btn btn-ghost" onClick={() => onEdit(row)} aria-label={`Edit ${row.title}`}>
+                                        Edit
+                                    </button>
+                                    {row.active && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-ghost"
+                                            onClick={() => onAssign(row)}
+                                            aria-label={`Assign an officer to ${row.title}`}
+                                        >
+                                            Assign
+                                        </button>
+                                    )}
+                                </div>
                             </td>
                         </tr>
                     ))}

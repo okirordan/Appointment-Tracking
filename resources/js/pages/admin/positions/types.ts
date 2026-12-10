@@ -2,6 +2,8 @@ export interface Option {
     id: number;
     label: string;
     detail?: string;
+    /** For an officer: the post they hold now, if any. */
+    holds?: string | null;
 }
 
 export interface PositionFormOptions {
@@ -28,5 +30,4 @@ export interface PositionRecord {
     is_head: boolean;
     capacity: number | null;
     active: boolean;
-    merged_into: { id: number; title: string } | null;
 }

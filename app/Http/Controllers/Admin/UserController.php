@@ -12,6 +12,7 @@ use App\Models\Role as PermissionRole;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\UserLifecycleEvent;
+use App\Models\UserPosition;
 use App\Models\UserPositionChange;
 use App\Models\UserProfileChange;
 use App\Services\AdministratorAccessService;
@@ -259,6 +260,8 @@ class UserController extends Controller
                 'role_label' => $this->roleLabel($model), 'supervisor_user_id' => $model->supervisor_user_id,
                 'supervisor_name' => $model->supervisor?->full_name, 'position_name' => $model->currentPositionAssignment?->position?->title,
                 'position_id' => $model->currentPositionAssignment?->position_id,
+                'further_positions' => $model->positionAssignments()->current()->where('is_primary', false)->with('position:id,title')->get()
+                    ->map(fn (UserPosition $held) => ['id' => $held->position_id, 'title' => $held->position?->title, 'acting' => $held->is_acting]),
                 'organizational_unit_id' => $effectiveUnitId,
                 'organization_path' => $organizationPath ?? $model->currentPositionAssignment?->position?->organizationalUnit?->name ?? $model->organizationalUnit?->name,
                 'active' => $model->active,
