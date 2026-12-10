@@ -368,7 +368,8 @@ function NewUserModal({
     const { data, setData, post, processing, errors } = useForm({
         full_name: '',
         title: '',
-        role_id: roleOptions[0]?.value ?? '',
+        // Never start on System Administrator: that is always a deliberate choice.
+        role_id: (roleOptions.find((option) => option.name === 'officer') ?? roleOptions.find((option) => option.name !== 'sysadmin'))?.value ?? '',
         organizational_unit_id: '' as string | number,
         position_id: '' as string | number,
         employee_number: '',
@@ -402,7 +403,8 @@ function NewUserModal({
             ...current,
             position_id: value,
             title: position?.title ?? current.title,
-            role_id: position ? String(position.role_id) : current.role_id,
+            // Administrator access is the person's own, so a position does not replace it.
+            role_id: position && !allowsUnassigned ? String(position.role_id) : current.role_id,
         }));
     };
 

@@ -62,6 +62,8 @@ interface Props {
     positionOptions: Array<{ id: number; title: string; organizational_unit_id: number | null; role_id: number }>;
     userOptions: Array<{ id: number; full_name: string; title: string | null }>;
     today: string;
+    canManageAdministrators?: boolean;
+    administratorDepartment?: string;
     canHaveDelegates?: boolean;
     delegates?: DelegateRow[];
     delegateFor?: DelegateRow[];
@@ -77,6 +79,8 @@ export default function UserProfile({
     positionOptions,
     userOptions,
     today,
+    canManageAdministrators = false,
+    administratorDepartment = 'LEIT',
     canHaveDelegates = false,
     delegates = [],
     delegateFor = [],
@@ -96,7 +100,17 @@ export default function UserProfile({
         reason: '',
     });
     const usesApprovedPosition = form.data.position_id !== '';
-    const allowsUnassigned = roleOptions.find((option) => option.value === form.data.role_id)?.name === 'sysadmin';
+    const administratorRole = roleOptions.find((option) => option.name === 'sysadmin')?.value;
+    const isAdministrator = administratorRole !== undefined && form.data.role_id === administratorRole;
+    const allowsUnassigned = isAdministrator;
+    const positionRole = positionOptions.find((item) => String(item.id) === form.data.position_id)?.role_id;
+    // With a position, the role is the position's own; a Super Admin can make the person an administrator as well.
+    const roleChoices = roleOptions.filter((option) => {
+        if (option.value === form.data.role_id) return true;
+        if (option.value === administratorRole) return canManageAdministrators;
+        return !usesApprovedPosition || option.value === String(positionRole);
+    });
+    const roleLocked = (usesApprovedPosition || isAdministrator) && !canManageAdministrators;
 
     return (
         <AppShell title={`${userRecord.full_name} — User Profile`} appearance="flat">
@@ -186,15 +200,26 @@ export default function UserProfile({
                                 <select
                                     id="profile-role"
                                     value={form.data.role_id}
-                                    disabled={userRecord.deleted || usesApprovedPosition}
+                                    disabled={userRecord.deleted || roleLocked}
+                                    aria-describedby="profile-role-help"
                                     onChange={(e) => form.setData('role_id', e.target.value)}
                                 >
-                                    {roleOptions.map((item) => (
+                                    {roleChoices.map((item) => (
                                         <option key={item.value} value={item.value}>
                                             {item.label}
                                         </option>
                                     ))}
                                 </select>
+                                {form.errors.role_id && <div className="field-error">{form.errors.role_id}</div>}
+                                <div className="field-help" id="profile-role-help">
+                                    {isAdministrator
+                                        ? 'System Administrator access stays when the position changes.'
+                                        : canManageAdministrators
+                                          ? `Choose System Administrator to give this person access to administration. For ${administratorDepartment} staff only.`
+                                          : usesApprovedPosition
+                                            ? 'Set automatically from the approved position.'
+                                            : 'Only a Super Admin can give System Administrator access.'}
+                                </div>
                             </div>
                         </div>
                         <OrganizationEntitySelect
@@ -225,7 +250,7 @@ export default function UserProfile({
                                             ...current,
                                             position_id: e.target.value,
                                             title: position?.title ?? current.title,
-                                            role_id: position ? String(position.role_id) : current.role_id,
+                                            role_id: position && !isAdministrator ? String(position.role_id) : current.role_id,
                                         }));
                                     }}
                                 >
@@ -238,7 +263,10 @@ export default function UserProfile({
                                             </option>
                                         ))}
                                 </select>
-                                <div className="field-help">Selecting a position updates the exact title, dashboard and permissions together.</div>
+                                <div className="field-help">
+                                    Selecting a position updates the exact title, dashboard and permissions together. Administrators keep their
+                                    access.
+                                </div>
                             </div>
                             <div className="field">
                                 <label htmlFor="profile-supervisor">Direct supervisor</label>

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Models\OrganizationalUnit;
 use App\Models\Position;
+use App\Models\PrincipalDelegate;
 use App\Models\Role as PermissionRole;
 use App\Models\Task;
 use App\Models\User;
@@ -14,12 +15,14 @@ use App\Models\UserLifecycleEvent;
 use App\Models\UserPosition;
 use App\Models\UserPositionChange;
 use App\Models\UserProfileChange;
+use App\Services\AdministratorAccessService;
 use App\Services\AuditLogger;
 use App\Services\ImpersonationService;
 use App\Services\StaffOrganizationalPlacementService;
 use App\Services\Tasks\AssignmentWorkflowService;
 use App\Services\UserPositionService;
 use App\Support\TemporaryPassword;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +38,7 @@ class UserController extends Controller
         private AssignmentWorkflowService $workflow,
         private UserPositionService $positions,
         private StaffOrganizationalPlacementService $placement,
+        private AdministratorAccessService $administrators,
     ) {}
 
     public function index(Request $request): Response
@@ -85,7 +89,7 @@ class UserController extends Controller
                     'username' => $user->username,
                     'role_id' => $user->permissionRole()?->id,
                     'role_name' => $user->roleName(),
-                    'role_label' => $user->roleLabel(),
+                    'role_label' => $this->roleLabel($user),
                     'organization_path' => $organizationPaths->get($user->organizational_unit_id)['path'] ?? $user->organizationalUnit?->name ?? '—',
                     'active' => $user->active,
                     'deleted' => $user->trashed(),
@@ -104,11 +108,25 @@ class UserController extends Controller
                     'total' => $users->total(),
                 ],
             ],
-            'roleOptions' => PermissionRole::where('is_active', true)->where('name', '!=', 'super_admin')->orderBy('hierarchy_level')->orderBy('display_name')->get()
-                ->map(fn (PermissionRole $role) => ['value' => (string) $role->id, 'label' => $role->label(), 'name' => $role->name]),
+            'roleOptions' => $this->roleOptions($viewerIsSuperAdmin),
             'organizationOptions' => $organizationOptions,
             'positionOptions' => Position::where('active', true)->orderBy('hierarchy_level')->orderBy('title')->get(['id', 'title', 'organizational_unit_id', 'role_id']),
         ]);
+    }
+
+    /** @return list<array{value: string, label: string, name: string}> */
+    private function roleOptions(bool $withAdministrator): array
+    {
+        return PermissionRole::where('is_active', true)->where('name', '!=', 'super_admin')
+            ->when(! $withAdministrator, fn ($query) => $query->where('name', '!=', Role::Sysadmin->value))
+            ->orderBy('hierarchy_level')->orderBy('display_name')->get()
+            ->map(fn (PermissionRole $role) => ['value' => (string) $role->id, 'label' => $role->label(), 'name' => $role->name])
+            ->values()->all();
+    }
+
+    private function roleLabel(User $user): string
+    {
+        return $user->role === Role::Sysadmin && $user->roles->contains('name', 'super_admin') ? 'Super Admin' : $user->roleLabel();
     }
 
     public function store(StoreUserRequest $request): RedirectResponse
@@ -130,8 +148,13 @@ class UserController extends Controller
         $data['department_id'] = $organizationalUnit?->department_id;
         $data['division_id'] = $organizationalUnit?->division_id;
         $data['organizational_unit_id'] = $organizationalUnit?->id;
-        $permissionRole = $position?->role ?? (isset($data['role_id']) ? PermissionRole::findOrFail($data['role_id']) : null);
+        $chosenRole = isset($data['role_id'])
+            ? PermissionRole::findOrFail($data['role_id'])
+            : PermissionRole::where('name', $data['role'])->first();
+        // Administrator access is the person's, so it stands alongside the position's own role.
+        $permissionRole = $chosenRole?->name === Role::Sysadmin->value ? $chosenRole : ($position?->role ?? $chosenRole);
         $legacyRole = $permissionRole === null ? Role::from($data['role']) : (Role::tryFrom($permissionRole->name) ?? Role::Officer);
+        $this->administrators->assertMayChange($request->user(), null, $legacyRole === Role::Sysadmin, $organizationalUnit);
         $this->placement->assertAssignable($permissionRole ?? $legacyRole->value, $organizationalUnit);
         unset($data['role_id']);
         $data['role'] = $legacyRole->value;
@@ -200,7 +223,7 @@ class UserController extends Controller
         return back()->with('success', "{$action} {$user->full_name}.");
     }
 
-    public function show(int $user): Response
+    public function show(Request $request, int $user): Response
     {
         $model = User::withTrashed()->with([
             'organizationalUnit:id,name', 'roles:id,name,display_name,is_active',
@@ -222,7 +245,7 @@ class UserController extends Controller
             'userRecord' => [
                 'id' => $model->id, 'full_name' => $model->full_name, 'title' => $model->title, 'username' => $model->username,
                 'email' => $model->email, 'employee_number' => $model->employee_number, 'role_id' => $model->permissionRole()?->id,
-                'role_label' => $model->roleLabel(), 'supervisor_user_id' => $model->supervisor_user_id,
+                'role_label' => $this->roleLabel($model), 'supervisor_user_id' => $model->supervisor_user_id,
                 'supervisor_name' => $model->supervisor?->full_name, 'position_name' => $model->currentPositionAssignment?->position?->title,
                 'position_id' => $model->currentPositionAssignment?->position_id,
                 'organizational_unit_id' => $effectiveUnitId,
@@ -254,19 +277,22 @@ class UserController extends Controller
                 'id' => $event->id, 'event' => str($event->event_type)->replace('_', ' ')->title(), 'performed_by' => $event->performedBy?->full_name ?? 'System',
                 'reason' => $event->reason, 'when_label' => $event->created_at->format('d/m/Y H:i'),
             ]),
-            'roleOptions' => PermissionRole::where('is_active', true)->orderBy('hierarchy_level')->get()->map(fn (PermissionRole $role) => ['value' => (string) $role->id, 'label' => $role->label(), 'name' => $role->name]),
+            'roleOptions' => $this->roleOptions($request->user()->isSuperAdmin() || $model->role === Role::Sysadmin),
+            // Super Admins give and remove administrator access, for staff of one department.
+            'canManageAdministrators' => $request->user()->isSuperAdmin() && ! $model->roles->contains('name', 'super_admin'),
+            'administratorDepartment' => $this->administrators->departmentCode(),
             'organizationOptions' => $organizationOptions,
             'positionOptions' => Position::where('active', true)->orderBy('hierarchy_level')->orderBy('title')->get(['id', 'title', 'organizational_unit_id', 'role_id']),
             'userOptions' => User::where('active', true)->whereKeyNot($model->id)->orderBy('full_name')->get(['id', 'full_name', 'title']),
             'today' => now()->toDateString(),
             'canHaveDelegates' => $model->role !== Role::Sysadmin && ! $model->isSuperAdmin() && ! $model->trashed(),
-            'delegates' => $this->delegateRows(\App\Models\PrincipalDelegate::where('principal_user_id', $model->id), 'delegate'),
-            'delegateFor' => $this->delegateRows(\App\Models\PrincipalDelegate::where('delegate_user_id', $model->id), 'principal'),
+            'delegates' => $this->delegateRows(PrincipalDelegate::where('principal_user_id', $model->id), 'delegate'),
+            'delegateFor' => $this->delegateRows(PrincipalDelegate::where('delegate_user_id', $model->id), 'principal'),
         ]);
     }
 
     /**
-     * @param  \Illuminate\Database\Eloquent\Builder<\App\Models\PrincipalDelegate>  $query
+     * @param  Builder<PrincipalDelegate>  $query
      * @return list<array<string, mixed>>
      */
     private function delegateRows($query, string $counterpart): array
@@ -274,7 +300,7 @@ class UserController extends Controller
         return $query->with([$counterpart, 'assignedBy', 'deactivatedBy'])
             ->orderByDesc('active')->orderByDesc('starts_on')->orderByDesc('id')
             ->get()
-            ->map(fn (\App\Models\PrincipalDelegate $row) => [
+            ->map(fn (PrincipalDelegate $row) => [
                 'id' => $row->id,
                 'user_id' => $row->{$counterpart}?->id,
                 'name' => $row->{$counterpart}?->full_name ?? 'Former user',
@@ -329,11 +355,14 @@ class UserController extends Controller
         if ($position !== null && (int) $position->organizational_unit_id !== (int) ($data['organizational_unit_id'] ?? 0)) {
             throw ValidationException::withMessages(['position_id' => 'Select a position belonging to the selected organizational unit.']);
         }
-        if ($position !== null && $position->role_id !== $role->id) {
+        if ($position !== null && $position->role_id !== $role->id && $role->name !== Role::Sysadmin->value) {
             throw ValidationException::withMessages(['role_id' => 'The system role must match the selected position’s configured role.']);
         }
         $organizationalUnit = $position?->organizationalUnit
             ?? (filled($data['organizational_unit_id'] ?? null) ? OrganizationalUnit::findOrFail($data['organizational_unit_id']) : null);
+        // A custom role with no position leaves the account's built-in role as it is.
+        $staysAdministrator = $position === null && Role::tryFrom($role->name) === null && $user->role === Role::Sysadmin;
+        $this->administrators->assertMayChange($request->user(), $user, $staysAdministrator || $role->name === Role::Sysadmin->value, $organizationalUnit);
         $this->placement->assertAssignable($role, $organizationalUnit);
         if ($position === null) {
             $data['organizational_unit_id'] = $organizationalUnit?->id;
@@ -392,6 +421,7 @@ class UserController extends Controller
                     'supervisor_user_id' => $data['supervisor_user_id'] ?? null,
                     'effective_date' => $effectiveDate,
                     'reason' => $reason,
+                    'role' => $role,
                 ]);
             } elseif ($endedApprovedPosition || $oldTitle !== $user->fresh()->title || $oldRole !== $role->name) {
                 UserPositionChange::create([

@@ -42,6 +42,12 @@ class SecretaryAttachmentService
                 'delegated_permissions' => 'One or more delegated permissions are not permitted for secretary attachments.',
             ]);
         }
+        // An attachment makes the account a Secretary, which would silently end administrator access.
+        if ($secretary->role === SystemRole::Sysadmin) {
+            throw ValidationException::withMessages([
+                'secretary_user_id' => "{$secretary->full_name} is a System Administrator. A Super Admin must remove that access before they can be attached as a secretary.",
+            ]);
+        }
         if (! $delegatedActionsPermitted) {
             $permissions = [];
         }

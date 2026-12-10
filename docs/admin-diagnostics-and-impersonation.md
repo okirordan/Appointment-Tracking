@@ -28,11 +28,30 @@ unstructured log files. New events are collected automatically.
 
 ## Super Admin support access
 
-`super_admin` is a reserved supplementary role for an active System
-Administrator. Provision it from the server console using
-`php artisan ats:super-admin <username>`; use `--revoke` to remove it.
-Browser forms cannot grant this role. Ordinary administrators cannot modify
-reserved accounts, including locked, inactive or deleted accounts.
+`super_admin` is a reserved supplementary role for a System Administrator.
+Grant it to an active account from the server console with
+`php artisan ats:super-admin <username>`. This also makes the account a System
+Administrator if it is not one, and keeps any position it holds, so it restores
+an administrator who lost their role. `--revoke` removes Super Admin and leaves
+System Administrator. Browser forms cannot grant this role. Ordinary
+administrators cannot modify reserved accounts, including locked, inactive or
+deleted accounts.
+
+`php artisan ats:super-admin superadmin --create` creates a general Super Admin
+account. Its password is random and never shown: another Super Admin issues the
+first one with **Reset password** in User Management, and it must be changed at
+first sign-in.
+
+## System Administrators
+
+System Administrator access belongs to the person, not to a position. Assigning
+or changing an approved position never removes it, and an administrator cannot
+be attached to an office as a secretary until it is removed.
+
+Only Super Admins give or remove it, under **Role** on the person's profile or
+when adding a user, and only for staff placed in the LEIT department
+(`ATS_ADMINISTRATOR_DEPARTMENT` sets another department code). A Super Admin's
+own role cannot be changed in the browser.
 
 In User Management, find an eligible user and choose **Login As**. A confirmation
 explains that the target's permissions and visibility will apply. ATS rotates

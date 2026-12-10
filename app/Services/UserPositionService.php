@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\Role as SystemRole;
 use App\Models\Position;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserPosition;
 use App\Models\UserPositionChange;
@@ -21,6 +22,8 @@ class UserPositionService
      *
      * The position's configured role is the source of truth for dashboard and
      * permissions, while the exact position title remains the official title.
+     * System Administrator access belongs to the person, so an administrator
+     * keeps it whatever position they take, unless the caller passes the role.
      *
      * @param  array{
      *     supervisor_user_id?: int|null,
@@ -29,7 +32,8 @@ class UserPositionService
      *     starts_at?: CarbonInterface|string|null,
      *     ends_at?: CarbonInterface|string|null,
      *     effective_date?: CarbonInterface|string|null,
-     *     reason?: string|null
+     *     reason?: string|null,
+     *     role?: Role|null
      * }  $options
      */
     public function change(User $user, Position $position, ?User $actor, array $options = []): UserPosition
@@ -58,6 +62,11 @@ class UserPositionService
                 ->first();
             $oldRole = $lockedUser->permissionRole();
             $oldTitle = $lockedUser->title;
+            $chosen = $options['role'] ?? null;
+            $administrator = $chosen === null
+                ? $lockedUser->role === SystemRole::Sysadmin
+                : $chosen->name === SystemRole::Sysadmin->value;
+            $role = $administrator ? ($chosen ?? $oldRole ?? $position->role) : $position->role;
 
             if ($oldAssignment?->position_id === $position->id) {
                 $appointment = $oldAssignment;
@@ -92,19 +101,19 @@ class UserPositionService
             $unit = $position->organizationalUnit;
             $lockedUser->forceFill([
                 'title' => $position->title,
-                'role' => $systemRole->value,
+                'role' => $administrator ? SystemRole::Sysadmin->value : $systemRole->value,
                 'department_id' => $unit?->department_id,
                 'division_id' => $unit?->division_id,
                 'organizational_unit_id' => $unit?->id,
                 'supervisor_user_id' => $options['supervisor_user_id'] ?? null,
             ])->save();
-            $lockedUser->syncRoles([$position->role]);
+            $lockedUser->syncRoles([$role]);
             $lockedUser->unsetRelation('roles');
             $lockedUser->unsetRelation('currentPositionAssignment');
 
             if (
                 $oldAssignment?->position_id !== $position->id
-                || $oldRole?->id !== $position->role->id
+                || $oldRole?->id !== $role->id
                 || $oldTitle !== $position->title
             ) {
                 UserPositionChange::create([
@@ -112,7 +121,7 @@ class UserPositionService
                     'previous_position_id' => $oldAssignment?->position_id,
                     'new_position_id' => $position->id,
                     'previous_role_id' => $oldRole?->id,
-                    'new_role_id' => $position->role->id,
+                    'new_role_id' => $role->id,
                     'previous_title' => $oldTitle,
                     'new_title' => $position->title,
                     'effective_date' => $effectiveAt->toDateString(),
@@ -122,10 +131,10 @@ class UserPositionService
                 ]);
             }
 
-            return [$appointment, $lockedUser, $oldAssignment, $oldRole, $oldTitle];
+            return [$appointment, $lockedUser, $oldAssignment, $oldRole, $oldTitle, $role];
         });
 
-        [$appointment, $changedUser, $oldAssignment, $oldRole, $oldTitle] = $result;
+        [$appointment, $changedUser, $oldAssignment, $oldRole, $oldTitle, $newRole] = $result;
         $this->audit->log(
             'user',
             "Changed organizational position for {$changedUser->username}",
@@ -136,7 +145,7 @@ class UserPositionService
                 'previous_position_id' => $oldAssignment?->position_id,
                 'new_position_id' => $position->id,
                 'previous_role' => $oldRole?->name,
-                'new_role' => $position->role->name,
+                'new_role' => $newRole->name,
                 'previous_title' => $oldTitle,
                 'new_title' => $position->title,
                 'effective_date' => $effectiveAt->toDateString(),

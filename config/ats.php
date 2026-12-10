@@ -12,6 +12,9 @@ return [
     'ministry_short_name' => 'MoES',
     'system_title' => 'Assignment Tracking System',
 
+    // Code of the department whose staff a Super Admin may make System Administrators.
+    'administrator_department' => env('ATS_ADMINISTRATOR_DEPARTMENT', 'LEIT'),
+
     // Footer help links. TODO: set ATS_USER_GUIDE_URL and ATS_HELPDESK_URL
     // once the ministry publishes them; an unset link is not shown.
     'support' => [
