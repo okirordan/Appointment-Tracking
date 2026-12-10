@@ -8,6 +8,8 @@ enum MemoType: string
     case LooseMinute = 'loose_minute';
     case Circular = 'circular';
     case Submission = 'submission';
+    /** The writer names the type themselves (memos.custom_type). Handled like an internal memo. */
+    case Custom = 'custom';
 
     public function label(): string
     {
@@ -16,6 +18,7 @@ enum MemoType: string
             self::LooseMinute => 'Loose Minute',
             self::Circular => 'Circular',
             self::Submission => 'Submission to the Minister',
+            self::Custom => 'Custom',
         };
     }
 
@@ -27,6 +30,7 @@ enum MemoType: string
             self::LooseMinute => 'LOOSE MINUTE',
             self::Circular => 'CIRCULAR',
             self::Submission => 'SUBMISSION',
+            self::Custom => 'MEMO',
         };
     }
 
@@ -38,6 +42,7 @@ enum MemoType: string
             self::LooseMinute => 'MoES/{OFFICE}/LM/{YYYY}/{NNNN}',
             self::Circular => 'MoES/PS/CIRC/{YYYY}/{NNNN}',
             self::Submission => 'MoES/SUB/{YYYY}/{NNNN}',
+            self::Custom => 'MoES/{OFFICE}/GEN/{YYYY}/{NNNN}',
         };
     }
 

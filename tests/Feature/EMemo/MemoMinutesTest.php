@@ -18,6 +18,7 @@ use App\Models\PrincipalDelegate;
 use App\Models\User;
 use App\Models\UserPosition;
 use App\Services\EMemo\MemoOfficeDirectory;
+use App\Services\EMemo\MemoShortTitle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -395,13 +396,84 @@ class MemoMinutesTest extends TestCase
         $html = $this->actingAs($this->commissioner)->get(route('ememo.print', $memo))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/<table class="masthead"[^>]*><tr>\s*<td><img class="crest"[^>]*><\/td>\s*<td class="ministry">Ministry of Education and Sports<\/td>/', $html);
         $this->assertStringContainsString('<hr class="headrule">', $html);
-        foreach (['TO:', 'THRU:', 'FROM:', 'DATE:', 'REF:', 'SUBJECT:', 'Minutes / Endorsements', 'Supported for approval.', 'Recommended.'] as $text) {
+        foreach (['TO:', 'THRU:', 'FROM:', 'DATE:', 'REF:', 'SUBJECT:', 'Minutes and comments', 'Supported for approval.', 'Recommended.'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
-        $this->assertStringContainsString($this->label($this->sito).' – '.$this->sitoUser->full_name, $html);
+        // The minutes are below the memo body, oldest first.
+        $this->assertStringContainsString(e($this->sitoUser->full_name).' – '.MemoShortTitle::for($this->label($this->sito)), $html);
+        $order = array_map(fn (string $text) => strpos($html, $text), ['<hr class="headrule">', '<p class="mtype">', 'TO:</th>', '<div class="body">', 'Minutes and comments</h2>', 'Supported for approval.', 'Recommended.']);
+        $this->assertNotContains(false, $order);
+        $this->assertSame(collect($order)->sort()->values()->all(), $order);
         $this->assertStringContainsString($memo->reference, $html);
 
         $pdf = $this->actingAs($this->commissioner)->get(route('ememo.print', $memo).'?format=pdf');
         $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_minutes_and_thru_comments_follow_the_body_and_mark_the_flow(): void
+    {
+        $draft = $this->draftAs($this->itoUser, $this->ito, [$this->cLeit], ['thru' => [$this->sito->id, $this->pito->id]]);
+        $this->assertStringNotContainsString('Minutes and comments</h2>', $this->actingAs($this->itoUser)->get(route('ememo.print', $draft))->getContent());
+
+        $memo = $this->sendAs($this->itoUser, $this->ito, [$this->cLeit], ['thru' => [$this->sito->id, $this->pito->id]]);
+        $this->travel(1)->minutes();
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.message', $memo), ['kind' => 'comment', 'body' => 'Prices were checked.'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->post(route('ememo.actions.message', $memo), ['kind' => 'comment', 'body' => 'Only for the originator.', 'audience' => 'direct', 'direct_position_id' => $this->ito->id])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->travel(1)->minutes();
+        $this->post(route('ememo.actions.endorse', $memo), ['note' => 'Supported.'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->travel(1)->minutes();
+        $this->actingAs($this->pitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Forwarded for approval.'])->assertSessionHasNoErrors()->assertRedirect();
+
+        // Even the two people in the private message do not see it printed on the memo.
+        foreach ([$this->commissioner, $this->itoUser, $this->sitoUser] as $viewer) {
+            $page = $this->page($viewer, $memo);
+            $this->assertSame([
+                ['Thru 1', 'Prices were checked.', 'Comment'],
+                ['Thru 1', 'Supported.', 'Forwarded to '.$this->label($this->pito)],
+                ['Thru 2', 'Forwarded for approval.', 'Forwarded to '.$this->label($this->cLeit)],
+            ], array_map(fn (array $entry) => [$entry['role'], $entry['comment'], $entry['action']['text']], $page['endorsements']));
+        }
+        $this->assertSame($this->label($this->sito), $page['submitted']['target']);
+        $this->assertCount(4, $page['flow']);
+
+        $html = $this->actingAs($this->commissioner)->get(route('ememo.print', $memo))->assertOk()->getContent();
+        $order = array_map(fn (string $text) => strpos($html, $text), ['<p class="mtype">', '<div class="body">', 'Minutes and comments</h2>', e(implode(' → ', $page['flow'])), 'Prices were checked.', 'Supported.', 'Forwarded for approval.', '<div class="footer">']);
+        $this->assertNotContains(false, $order);
+        $this->assertSame(collect($order)->sort()->values()->all(), $order);
+        $this->assertStringNotContainsString('Only for the originator.', $html);
+    }
+
+    public function test_a_thru_comment_from_before_minutes_were_signed_is_still_shown(): void
+    {
+        $memo = $this->sendAs($this->itoUser, $this->ito, [$this->cLeit], ['thru' => [$this->sito->id, $this->pito->id]]);
+        $this->actingAs($this->sitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Written before.'])->assertSessionHasNoErrors()->assertRedirect();
+        // As on a memo endorsed before signed minutes existed: only the history holds it.
+        DB::table('memo_endorsements')->where('memo_id', $memo->id)->delete();
+        $this->actingAs($this->pitoUser)->post(route('ememo.actions.endorse', $memo), ['note' => 'Written after.'])->assertSessionHasNoErrors()->assertRedirect();
+
+        $entries = $this->page($this->commissioner, $memo)['endorsements'];
+        $this->assertSame([
+            ['history', 'Thru 1', $this->sitoUser->full_name, 'Written before.', 'Forwarded to '.$this->label($this->pito)],
+            ['minute', 'Thru 2', $this->pitoUser->full_name, 'Written after.', 'Forwarded to '.$this->label($this->cLeit)],
+        ], array_map(fn (array $entry) => [$entry['source'], $entry['role'], $entry['name'], $entry['comment'], $entry['action']['text']], $entries));
+        $this->assertNull($entries[0]['signature_url']);
+        $this->assertSame('Signature not recorded', $entries[0]['signature_note']);
+    }
+
+    public function test_history_lists_only_the_key_actions(): void
+    {
+        $memo = $this->send([$this->sito]);
+        $this->page($this->sitoUser, $memo);
+        $this->get(route('ememo.print', $memo))->assertOk();
+        $this->post(route('ememo.actions.message', $memo), ['kind' => 'comment', 'body' => 'Prices were checked.'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->forward($this->sitoUser, $memo);
+
+        $this->assertSame(['Created', 'Submitted', 'Comment', 'Forwarded'], array_column($this->page($this->commissioner, $memo)['history'], 'event'));
+        // The full record is kept for audit.
+        $recorded = $memo->history()->pluck('event')->map(fn ($event) => $event->value);
+        foreach (['signed', 'opened', 'printed'] as $event) {
+            $this->assertContains($event, $recorded);
+        }
     }
 }

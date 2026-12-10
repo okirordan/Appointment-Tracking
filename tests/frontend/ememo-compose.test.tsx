@@ -26,7 +26,10 @@ const props = {
     draft: null,
     detail: null,
     options: {
-        types: [{ value: 'internal_memo', label: 'Internal Memo' }],
+        types: [
+            { value: 'internal_memo', label: 'Internal Memo' },
+            { value: 'custom', label: 'Custom' },
+        ],
         priorities: [{ value: 'normal', label: 'Normal', days: 5 }],
         actions: [{ value: 'for_action', label: 'For action' }],
         categories: [],
@@ -36,10 +39,20 @@ const props = {
         subject_files: [],
     },
     limits: { subject: 250, attachment_kb: 20480, attachment_types: ['pdf'] },
-    author: { name: 'Daniel Okello', position: 'IT Officer', office: 'Information Technology' },
+    author: { name: 'Daniel Okello', role: 'ITO' },
 };
 
 describe('Compose (simplified form)', () => {
+    it('asks for the memo type in words only when Custom is chosen', () => {
+        render(<Compose {...props} />);
+        expect(screen.queryByLabelText(/Your memo type/)).toBeNull();
+        fireEvent.change(screen.getByLabelText(/^Memo type/), { target: { value: 'custom' } });
+        fireEvent.change(screen.getByLabelText(/Your memo type/), { target: { value: 'Travel request' } });
+        expect((screen.getByLabelText(/Your memo type/) as HTMLInputElement).value).toBe('Travel request');
+        fireEvent.change(screen.getByLabelText(/^Memo type/), { target: { value: 'internal_memo' } });
+        expect(screen.queryByLabelText(/Your memo type/)).toBeNull();
+    });
+
     it('asks only for what a memo needs', () => {
         render(<Compose {...props} />);
 
@@ -47,8 +60,8 @@ describe('Compose (simplified form)', () => {
             expect(screen.queryByLabelText(gone)).toBeNull();
         }
         expect(screen.getByLabelText(/Memo type/)).toBeTruthy();
-        // From is the person writing: name, rank and office, read-only. Nobody reviews and signs on their behalf.
-        expect(screen.getByLabelText('From').textContent).toBe('Daniel Okello · IT Officer · Information Technology');
+        // From is the person writing: name and short role title, read-only. Nobody reviews and signs on their behalf.
+        expect(screen.getByLabelText('From').textContent).toBe('Daniel Okello – ITO');
         expect(screen.queryByLabelText(/Signed by/)).toBeNull();
         expect(screen.queryByText(/signs it/)).toBeNull();
         expect(screen.queryByText(/Grace Achieng|C\/LEIT reviews/)).toBeNull();
@@ -109,9 +122,9 @@ describe('Compose (simplified form)', () => {
     });
 
     it('lets someone who holds no office write and sign as themselves', () => {
-        const author = { name: 'Amina Nakato', position: 'Systems Administrator', office: 'Information Technology' };
+        const author = { name: 'Amina Nakato', role: 'Systems Administrator' };
         render(<Compose {...props} author={author} options={{ ...props.options, from: [] }} />);
-        expect(screen.getByLabelText('From').textContent).toBe('Amina Nakato · Systems Administrator · Information Technology');
+        expect(screen.getByLabelText('From').textContent).toBe('Amina Nakato – Systems Administrator');
         fireEvent.click(screen.getByRole('button', { name: 'Submit memo' }));
         expect(screen.getByText('I confirm this memo is from me and I am signing it.')).toBeTruthy();
     });

@@ -92,6 +92,18 @@ class Memo extends Model
         return $this->dispatched_at !== null;
     }
 
+    /** The memo type in words: the writer's own when it is a custom one. */
+    public function typeLabel(): string
+    {
+        return $this->type === MemoType::Custom && filled($this->custom_type) ? (string) $this->custom_type : $this->type->label();
+    }
+
+    /** The type as printed above the address block. */
+    public function typeHeading(): string
+    {
+        return $this->type === MemoType::Custom && filled($this->custom_type) ? mb_strtoupper((string) $this->custom_type) : $this->type->printedHeading();
+    }
+
     /** Written by someone who holds no office: the memo is from them, not from an office. */
     public function isPersonal(): bool
     {

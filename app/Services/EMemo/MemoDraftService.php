@@ -111,6 +111,7 @@ class MemoDraftService
 
             $attributes = [
                 'type' => $type,
+                'custom_type' => $type === MemoType::Custom ? (mb_substr(trim((string) preg_replace('/\s+/u', ' ', (string) ($data['custom_type'] ?? ''))), 0, 60) ?: null) : null,
                 'category_id' => $data['category_id'] ?? null,
                 'letterhead_id' => $data['letterhead_id'] ?? null,
                 'template_id' => $data['template_id'] ?? null,
@@ -200,6 +201,9 @@ class MemoDraftService
         if ($memo->origin_position_id === null && $memo->origin_label === null) {
             $errors['from_position_id'] = 'Choose the office this memo is from.';
         }
+        if ($memo->type === MemoType::Custom && blank($memo->custom_type)) {
+            $errors['custom_type'] = 'Enter the memo type.';
+        }
         if (trim($memo->subject) === '') {
             $errors['subject'] = 'Enter a subject.';
         }
@@ -276,7 +280,7 @@ class MemoDraftService
             $from = Position::query()->find(in_array($source->origin_position_id, $offices, true) ? $source->origin_position_id : ($offices[0] ?? null));
             $memo = new Memo([
                 ...$source->only([
-                    'type', 'category_id', 'letterhead_id', 'template_id', 'priority', 'action_required', 'confidential',
+                    'type', 'custom_type', 'category_id', 'letterhead_id', 'template_id', 'priority', 'action_required', 'confidential',
                     'allow_cc_comment', 'require_acknowledgement', 'subject', 'body_html', 'body_text', 'subject_file_id',
                 ]),
                 ...($from === null ? $this->personal->attributes($actor->user) : $this->officeAttributes($from)),

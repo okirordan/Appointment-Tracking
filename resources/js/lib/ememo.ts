@@ -21,6 +21,8 @@ export function typeNote(type: string): string | null {
             return 'Submission to the Minister: PS/ES is added as a Thru stop that cannot be removed, and the Office of the PS records the Minister’s decision.';
         case 'loose_minute':
             return 'Loose minute: a short note between offices, numbered in its own series.';
+        case 'custom':
+            return 'Custom: the type you enter is printed as the memo’s heading. It is routed like an internal memo and numbered in its own series.';
         default:
             return null;
     }

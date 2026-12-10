@@ -58,6 +58,26 @@ enum MemoEventType: string
         return ucfirst(str_replace('_', ' ', $this->value));
     }
 
+    /**
+     * The actions shown in a memo's History: where it came from, who it went
+     * to, what was said and how it ended. Everything else (opening, printing,
+     * edits, downloads, clocks, filing) is still recorded but not listed.
+     *
+     * @return list<string>
+     */
+    public static function keyValues(): array
+    {
+        return array_map(fn (self $event) => $event->value, [
+            self::Created, self::ScannedIn, self::SentForReview, self::ReturnedToDrafter,
+            self::Dispatched, self::Resubmitted, self::Recalled,
+            self::Endorsed, self::Forwarded, self::Returned, self::ThruSkipped, self::PlacedBeforePrincipal,
+            self::Minuted, self::MessagePosted, self::QueryPosted, self::QueryAnswered, self::AdviceSought, self::AdviceReturned,
+            self::ClarificationRequested, self::ClarificationGiven, self::ClarificationWithdrawn,
+            self::TaskCreated, self::TaskFeedback,
+            self::DecisionRecorded, self::Closed, self::ReceivedByOriginator, self::Reopened, self::Disposed,
+        ]);
+    }
+
     /** Events that are also written to the system audit log. */
     public function isSecurityRelevant(): bool
     {

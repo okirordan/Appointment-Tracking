@@ -13,6 +13,7 @@ use App\Models\PrincipalDelegate;
 use App\Models\User;
 use App\Models\UserPosition;
 use App\Services\EMemo\MemoActorResolver;
+use App\Services\EMemo\MemoShortTitle;
 use App\Services\EMemo\Signing\MemoSigningCodes;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -113,7 +114,7 @@ class MemoPersonalOriginTest extends TestCase
         $this->actingAs($person)->get(route('ememo.dashboard'))
             ->assertInertia(fn (AssertableInertia $page) => $page->where('canCompose', true)->where('ememoRail.canCompose', true));
         $this->actingAs($person)->get(route('ememo.create'))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('options.from', [])->where('author.name', $person->full_name)->where('author.position', $title)->where('author.office', $this->leit->name));
+            ->where('options.from', [])->where('author.name', $person->full_name)->where('author.role', MemoShortTitle::for($title)));
 
         $memo = $this->draft($person, [$this->cHrm], ['thru' => [$this->pito->id]]);
         $this->assertSame([$memo->uuid], $this->folder($person, 'drafts'));
@@ -127,7 +128,7 @@ class MemoPersonalOriginTest extends TestCase
         $this->assertSame(MemoStatus::AtThru, $memo->status);
         $this->assertNull($memo->origin_position_id);
         $this->assertStringContainsString('LEIT', $memo->reference);
-        $this->assertSame("{$person->full_name}, {$title}, {$this->leit->name}", $this->page($this->pitoUser, $memo)['address']['from']);
+        $this->assertSame("{$person->full_name} – ".MemoShortTitle::for($title), $this->page($this->pitoUser, $memo)['address']['from']);
         $this->assertSame([], $this->folder($person, 'drafts'));
         $this->assertSame([$memo->uuid], $this->folder($person, 'sent'));
 

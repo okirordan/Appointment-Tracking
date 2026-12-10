@@ -11,12 +11,12 @@ use App\Enums\EMemo\MemoMessageKind;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoStatus;
+use App\Enums\EMemo\MemoType;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
 use App\Models\EMemo\MemoClarification;
 use App\Models\EMemo\MemoClock;
 use App\Models\EMemo\MemoDecision;
-use App\Models\EMemo\MemoEndorsement;
 use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\EMemo\MemoMessage;
 use App\Models\EMemo\MemoMinutePhrase;
@@ -50,6 +50,7 @@ class MemoPresenter
         private MemoSpecimenService $specimens,
         private MemoDispatchService $dispatch,
         private MemoClarificationService $clarifications,
+        private MemoMinuteTrail $trail,
     ) {}
 
     /** The workflow's own words for the audit trail. */
@@ -62,23 +63,24 @@ class MemoPresenter
         'returned_to_originator' => 'Returned to originator',
         'received_by_originator' => 'Received by originator',
         'minuted' => 'Minuted',
-        'draft_edited' => 'Edited',
+        'query_posted' => 'Question asked',
+        'query_answered' => 'Question answered',
     ];
 
     /**
-     * FROM: the originator's name, rank and office, never a Thru officer or
-     * the addressee. Taken at first submission; worked out live for a draft.
+     * FROM: the originator's name and short role title, never a Thru officer
+     * or the addressee. Taken at first submission; worked out live for a draft.
      *
-     * @return array{name: ?string, rank: ?string, office: ?string}
+     * @return array{name: ?string, role: ?string}
      */
     private function originator(Memo $memo): array
     {
         if ($memo->originator_name !== null) {
-            return ['name' => $memo->originator_name, 'rank' => $memo->originator_rank, 'office' => $memo->originator_office];
+            return ['name' => $memo->originator_name, 'role' => MemoShortTitle::for($memo->originator_rank, $memo->origin_label)];
         }
         $author = User::withTrashed()->find($memo->authorId());
 
-        return ['name' => $author?->full_name, ...app(MemoPersonalOrigin::class)->line($memo, $author)];
+        return ['name' => $author?->full_name, 'role' => MemoShortTitle::for(app(MemoPersonalOrigin::class)->line($memo, $author)['rank'], $memo->origin_label)];
     }
 
     /** @return array<string, mixed> */
@@ -95,11 +97,13 @@ class MemoPresenter
         $gate = Gate::forUser($viewer);
         $actor = $this->actors->for($viewer);
         $away = $this->clarifications->open($memo);
+        $originator = $this->originator($memo);
+        $minutes = $this->trail->entries($memo);
 
         return [
             'uuid' => $memo->uuid,
             'reference' => $memo->reference,
-            'type' => ['value' => $memo->type->value, 'label' => $memo->type->label(), 'heading' => $memo->type->printedHeading()],
+            'type' => ['value' => $memo->type->value, 'label' => $memo->typeLabel(), 'heading' => $memo->typeHeading()],
             'category' => $memo->category?->name,
             'status' => ['value' => $memo->status->value, 'label' => $memo->status->label().($away !== null ? " by {$away->asker_label}" : '')],
             'tag' => ['value' => $memo->current_tag->value, 'label' => $memo->current_tag->label()],
@@ -112,9 +116,9 @@ class MemoPresenter
             'due' => $this->date($memo->due_at),
             'closed_at' => $this->date($memo->closed_at),
             'awaiting' => $this->awaiting($memo, $parties, $away),
+            // Under the crest and the ministry's name: the postal address, then the officer's department on internal memos only.
             'letterhead' => [
-                'line_1' => $memo->letterhead?->line_1 ?? config('ats.ministry_full_name'),
-                'line_2' => $memo->letterhead?->line_2 ?? $memo->originDepartment?->name ?? $memo->originUnit?->name,
+                'department' => $memo->type === MemoType::InternalMemo ? ($memo->originDepartment?->name ?? $memo->originUnit?->department?->name) : null,
                 'address' => $memo->letterhead?->address ?? config('ememo.letterhead_address'),
             ],
             'address' => [
@@ -122,7 +126,8 @@ class MemoPresenter
                 // In the order the originator chose; only officers the memo passes through.
                 'thru' => $byRole(MemoPartyRole::Thru)->pluck('label_snapshot')->all(),
                 'cc' => $byRole(MemoPartyRole::Cc)->pluck('label_snapshot')->all(),
-                'from' => implode(', ', array_filter($originator = $this->originator($memo))),
+                // Name and short role title only: "Aneru – ITO".
+                'from' => implode(' – ', array_filter([$originator['name'], $originator['role']])) ?: null,
                 'from_parts' => $originator,
             ],
             'version' => (int) $memo->version,
@@ -164,7 +169,15 @@ class MemoPresenter
                 'value' => $target['key'],
                 'label' => $target['label'].($target['name'] ? " – {$target['name']}" : '').($target['key'] === MemoClarificationService::ORIGINATOR ? ' (originator)' : ''),
             ])->all() : [],
-            'endorsements' => $this->endorsements($memo),
+            'endorsements' => array_map(fn (array $entry) => [...array_diff_key($entry, ['at' => true]), 'when' => $this->dateTime($entry['at'])], $minutes),
+            // How the memo moved, office by office, and how it set out.
+            'flow' => $this->trail->flow($memo, $minutes),
+            'submitted' => ($start = $this->trail->start($memo)) === null ? null : [
+                'name' => $originator['name'],
+                'role' => $originator['role'],
+                'target' => $start['target'],
+                'when' => $this->dateTime($memo->dispatched_at),
+            ],
             'specimen' => $this->specimens->summary($actor->realUser(), parse_url(route('ememo.show', $memo), PHP_URL_PATH) ?: null),
             'return_targets' => $gate->allows('returnForCorrection', $memo) ? $this->dispatch->returnTargets($memo, $actor) : null,
             'phrases' => MemoMinutePhrase::query()->where('active', true)->orderBy('sort_order')->orderBy('text')->limit(12)->pluck('text')->all(),
@@ -175,9 +188,11 @@ class MemoPresenter
                 'state' => $clock->completed_at !== null ? 'Completed' : ($clock->paused_at !== null ? 'Paused' : 'Open'),
                 'tag' => ['value' => $clock->tag->value, 'label' => $clock->tag->label()],
             ])->all(),
-            'history' => $gate->allows('viewHistory', $memo) ? $memo->history()->orderBy('sequence')->get()->map(fn (MemoHistoryEntry $entry) => [
+            'history' => $gate->allows('viewHistory', $memo) ? $memo->history()->whereIn('event', MemoEventType::keyValues())->orderBy('sequence')->get()->map(fn (MemoHistoryEntry $entry) => [
                 'sequence' => $entry->sequence,
-                'event' => self::EVENT_LABELS[$entry->event->value] ?? $entry->event->label(),
+                // A message is listed as what it was: Comment, Reply, Feedback.
+                'event' => ($entry->event === MemoEventType::MessagePosted ? ((array) $entry->metadata)['kind'] ?? 'Comment' : null)
+                    ?? self::EVENT_LABELS[$entry->event->value] ?? $entry->event->label(),
                 'actor' => $entry->acting_label
                     ?? ($entry->on_behalf_of_name_snapshot ? "{$entry->actor_name_snapshot} on behalf of {$entry->on_behalf_of_name_snapshot}" : $entry->actor_name_snapshot),
                 'post' => ((array) $entry->metadata)['post'] ?? null,
@@ -452,35 +467,6 @@ class MemoPresenter
         }
 
         return $stops;
-    }
-
-    /**
-     * The minutes officers wrote on the memo, oldest first, as on a paper memo.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function endorsements(Memo $memo): array
-    {
-        if (! $memo->isDispatched()) {
-            return [];
-        }
-        $principals = User::withTrashed()->whereIn('id', $memo->endorsements()->whereNotNull('on_behalf_of_user_id')->pluck('on_behalf_of_user_id'))
-            ->get()->keyBy('id');
-
-        return $memo->endorsements()->get()->map(fn (MemoEndorsement $entry) => [
-            'id' => $entry->id,
-            'sequence' => $entry->sequence,
-            'title' => $entry->officer_title,
-            'name' => $entry->officer_name.($entry->on_behalf_of_user_id ? ' for '.$principals->get($entry->on_behalf_of_user_id)?->full_name : ''),
-            'role' => $entry->role === MemoPartyRole::From ? 'From' : $entry->role->label(),
-            'action' => ['value' => $entry->action->value, 'label' => $entry->action->label(), 'tone' => $entry->action->tone(), 'text' => $entry->action->describe($entry->target_label)],
-            'target' => $entry->target_label,
-            'comment' => $entry->comment,
-            'when' => $this->dateTime($entry->created_at),
-            'version' => $entry->memo_version,
-            'signature_id' => $entry->signature_id,
-            'signature_url' => $entry->signature_id ? route('ememo.endorsements.signature', [$memo, $entry]) : null,
-        ])->all();
     }
 
     /**

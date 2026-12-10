@@ -259,7 +259,7 @@ class MemoGatewayDecisionTest extends TestCase
         // FROM is always the person writing; a PA writes for the PS only in a delegate session.
         $this->actingAs($this->pa)->get(route('ememo.create'))->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->where('options.from', [])
-                ->where('author.name', $this->pa->full_name)->where('author.position', 'Personal Assistant to the PS')->where('author.office', $this->ops->name));
+                ->where('author.name', $this->pa->full_name)->where('author.role', 'Personal Assistant to the PS'));
         $this->actingAs($this->pa)->postJson(route('ememo.drafts.store'), $this->payload($this->psOffice, [$this->cLeit]))
             ->assertJsonValidationErrors('from_position_id');
     }

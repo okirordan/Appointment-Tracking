@@ -399,20 +399,26 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                             CONFIDENTIAL
                         </div>
                     )}
-                    {memo.closed_at && (
-                        <div className="em-stamp" aria-hidden="true">
-                            CLOSED
-                            <br />
-                            {memo.closed_at}
-                        </div>
-                    )}
-                    {/* One standard header on screen, in print and in the PDF: crest and ministry on one line. */}
+                    {/* One standard header on screen, in print and in the PDF: crest and ministry on one line, address beneath. */}
                     <header className="em-memohead">
                         <img src="/images/moes-crest.jpg" alt="Ministry of Education and Sports logo" />
                         <span>Ministry of Education and Sports</span>
                     </header>
+                    <div className="em-headlines">
+                        {memo.letterhead.address && <p>{memo.letterhead.address}</p>}
+                        {memo.letterhead.department && <p className="em-headdept">{memo.letterhead.department}</p>}
+                    </div>
                     <hr className="em-memorule" />
-                    <p className="em-mtype">{memo.type.heading}</p>
+                    <div className="em-mtype-row">
+                        <p className="em-mtype">{memo.type.heading}</p>
+                        {memo.closed_at && (
+                            <div className="em-stamp" aria-hidden="true">
+                                CLOSED
+                                <br />
+                                {memo.closed_at}
+                            </div>
+                        )}
+                    </div>
                     <dl className="em-fields">
                         <dt>TO:</dt>
                         <dd>{memo.address.to.join('; ') || '—'}</dd>
@@ -561,7 +567,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                         </div>
                     ) : (
                         <div role="tabpanel" id="em-panel-history" aria-labelledby="em-tab-history" className="em-panel">
-                            <p className="em-hint">This history can only be added to. Nobody can change or delete it, administrators included.</p>
+                            <p className="em-hint">The main actions on this memo. Nobody can change or delete them, administrators included.</p>
                             <ol className="em-history">
                                 {memo.history.map((entry) => (
                                     <li key={entry.sequence}>
@@ -1257,40 +1263,58 @@ function OutcomePanel({ outcome }: { outcome: MemoOutcome }) {
  * minutes run down a paper memo. Entries are never edited.
  */
 function MinutesSection({ memo }: { memo: MemoDetail }) {
+    const { submitted, flow } = memo;
+
     return (
         <section className="em-minutes" aria-labelledby="em-minutes-title">
-            <h3 id="em-minutes-title">Minutes / Endorsements</h3>
-            <p>Each officer’s minute is signed and dated when they act. Minutes cannot be edited or deleted.</p>
-            {memo.endorsements.length === 0 ? (
-                <p className="em-muted">No minutes yet. The first officer in the chain adds theirs when they act.</p>
-            ) : (
-                <ol>
-                    {memo.endorsements.map((entry) => (
-                        <li key={entry.id} className={cn('em-minute', `em-minute-${entry.action.tone}`)}>
-                            <div>
-                                <div className="em-minute-head">
-                                    <strong>
-                                        {entry.title} – {entry.name}
-                                    </strong>
-                                    <span className={cn('em-tag', entry.action.tone !== 'neutral' && `em-tag-${entry.action.tone}`)}>
-                                        {entry.action.text}
-                                    </span>
-                                    {entry.version > 1 && <span className="em-muted">Version {entry.version}</span>}
-                                </div>
-                                {entry.comment && <p className="em-minute-text">{entry.comment}</p>}
-                            </div>
-                            <div className="em-minute-sign">
-                                {entry.signature_url ? (
-                                    <img src={entry.signature_url} alt={`Signature of ${entry.name}`} />
-                                ) : (
-                                    <span className="em-minute-nosig">No signature on file</span>
-                                )}
-                                <time>{entry.when}</time>
-                            </div>
-                        </li>
-                    ))}
-                </ol>
+            <h3 id="em-minutes-title">Minutes and comments</h3>
+            {flow.length > 1 && (
+                <p className="em-minutes-flow">
+                    <strong>Flow:</strong> {flow.join(' → ')}
+                </p>
             )}
+            <ol>
+                {submitted && (
+                    <li className="em-minute">
+                        <div>
+                            <div className="em-minute-head">
+                                <span className="em-minute-stage">From</span>
+                                <strong>{[submitted.name, submitted.role].filter(Boolean).join(' – ')}</strong>
+                                <span className="em-tag">Submitted to {submitted.target}</span>
+                            </div>
+                        </div>
+                        <div className="em-minute-sign">
+                            <time>{submitted.when}</time>
+                        </div>
+                    </li>
+                )}
+                {memo.endorsements.map((entry) => (
+                    <li key={`${entry.source}-${entry.id}`} className="em-minute">
+                        <div>
+                            <div className="em-minute-head">
+                                <span className="em-minute-stage">{entry.role}</span>
+                                <strong>
+                                    {entry.name} – {entry.short_title ?? entry.title}
+                                </strong>
+                                <span className={cn('em-tag', entry.action.tone !== 'neutral' && `em-tag-${entry.action.tone}`)}>
+                                    {entry.action.text}
+                                </span>
+                                {entry.version > 1 && <span className="em-muted">Version {entry.version}</span>}
+                            </div>
+                            {entry.comment && <p className="em-minute-text">{entry.comment}</p>}
+                        </div>
+                        <div className="em-minute-sign">
+                            {entry.signature_url ? (
+                                <img src={entry.signature_url} alt={`Signature of ${entry.name}`} />
+                            ) : (
+                                <span className="em-minute-nosig">{entry.signature_note ?? 'No signature on file'}</span>
+                            )}
+                            <time>{entry.when}</time>
+                        </div>
+                    </li>
+                ))}
+            </ol>
+            {memo.endorsements.length === 0 && <p className="em-muted">No comments yet. Each officer’s comment appears here when they act.</p>}
         </section>
     );
 }

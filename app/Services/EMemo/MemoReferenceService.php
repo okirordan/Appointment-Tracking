@@ -25,6 +25,7 @@ class MemoReferenceService
         'loose_minute' => 'LM',
         'circular' => 'CIRC',
         'submission' => 'SUB',
+        'custom' => 'GEN',
     ];
 
     public function __construct(private EMemoSettings $settings) {}

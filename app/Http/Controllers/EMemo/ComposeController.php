@@ -24,6 +24,7 @@ use App\Services\EMemo\MemoDraftService;
 use App\Services\EMemo\MemoOfficeDirectory;
 use App\Services\EMemo\MemoPersonalOrigin;
 use App\Services\EMemo\MemoPresenter;
+use App\Services\EMemo\MemoShortTitle;
 use App\Services\EMemo\MemoSpecimenService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -119,27 +120,21 @@ class ComposeController extends Controller
     }
 
     /**
-     * The person writing the memo, their rank (post) and office, for the From line.
+     * The person writing the memo and their short role title, for the From line.
      *
-     * @return array{name: string, position: ?string, office: ?string}
+     * @return array{name: string, role: ?string}
      */
     private function author(User $user): array
     {
         $post = UserPosition::query()->current()->where('user_id', $user->id)
             ->whereHas('position', fn ($position) => $position->where('active', true))
-            ->with('position.organizationalUnit')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position;
+            ->with('position')->orderByDesc('is_primary')->orderBy('is_acting')->first()?->position;
 
         if ($post === null) {
-            $origin = app(MemoPersonalOrigin::class)->for($user);
-
-            return ['name' => $user->full_name, 'position' => $origin['title'], 'office' => $origin['office']];
+            return ['name' => $user->full_name, 'role' => MemoShortTitle::for(app(MemoPersonalOrigin::class)->for($user)['title'])];
         }
 
-        return [
-            'name' => $user->full_name,
-            'position' => $post?->title,
-            'office' => $post?->organizationalUnit?->name,
-        ];
+        return ['name' => $user->full_name, 'role' => MemoShortTitle::for($post->title, $this->offices->label($post))];
     }
 
     /** @return array<string, mixed> */
@@ -155,6 +150,7 @@ class ComposeController extends Controller
             'status' => $memo->status->value,
             'lock_version' => $memo->lock_version,
             'type' => $memo->type->value,
+            'custom_type' => $memo->custom_type,
             'category_id' => $memo->category_id,
             'letterhead_id' => $memo->letterhead_id,
             'template_id' => $memo->template_id,

@@ -338,7 +338,7 @@ class MemoFolders
             'subject' => $memo->subject !== '' && $memo->subject !== null ? $memo->subject : '(No subject yet)',
             'from' => $memo->origin_label,
             'with' => $with->isEmpty() ? null : $with->implode(', '),
-            'type' => $memo->type->label(),
+            'type' => $memo->typeLabel(),
             'status' => ['value' => $memo->status->value, 'label' => $memo->status->label().($memo->openClarification !== null ? " by {$memo->openClarification->asker_label}" : '')],
             'tag' => ['value' => $memo->current_tag->value, 'label' => $memo->current_tag->label()],
             'priority' => ['value' => $memo->priority->value, 'label' => $memo->priority->label()],

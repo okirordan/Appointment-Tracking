@@ -72,13 +72,14 @@ export interface MemoDetail {
     due: string | null;
     closed_at: string | null;
     awaiting: string | null;
-    letterhead: { line_1: string; line_2: string | null; address: string | null };
+    /** Under the ministry's name: its postal address and, on internal memos only, the officer's department. */
+    letterhead: { address: string | null; department: string | null };
     address: {
         to: string[];
         thru: string[];
         cc: string[];
         from: string | null;
-        from_parts: { name: string | null; rank: string | null; office: string | null };
+        from_parts: { name: string | null; role: string | null };
     };
     version: number;
     revision: { version: number; date: string | null } | null;
@@ -96,6 +97,9 @@ export interface MemoDetail {
     route: RouteStop[];
     tracker: MemoTracker;
     endorsements: MemoEndorsementItem[];
+    /** The offices the memo passed through, in order. */
+    flow: string[];
+    submitted: { name: string | null; role: string | null; target: string; when: string | null } | null;
     specimen: Specimen;
     return_targets: { previous: string | null; originator: string } | null;
     /** How a closed memo ended, with the final signed minute. */
@@ -184,8 +188,12 @@ export interface MemoTracker {
 /** One signed, dated minute on the memo. Append-only: never edited after it is written. */
 export interface MemoEndorsementItem {
     id: number;
+    /** A signed minute, one from before minutes were signed, or a Thru officer's comment in the thread. */
+    source: 'minute' | 'history' | 'thread';
     sequence: number;
     title: string;
+    /** The role as shown beside the name: SITO, C/LEIT. */
+    short_title?: string | null;
     name: string;
     role: string;
     action: { value: string; label: string; tone: 'good' | 'bad' | 'warn' | 'neutral'; text: string };
@@ -194,6 +202,8 @@ export interface MemoEndorsementItem {
     when: string | null;
     version: number;
     signature_url: string | null;
+    /** Said in place of a signature. */
+    signature_note: string | null;
 }
 
 export interface MemoDecisionItem {
@@ -219,6 +229,7 @@ export interface DraftData {
     status: string;
     lock_version: number;
     type: string;
+    custom_type: string | null;
     category_id: number | null;
     letterhead_id: number | null;
     template_id: number | null;

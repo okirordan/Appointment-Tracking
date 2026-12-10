@@ -78,7 +78,7 @@ class DecisionController extends Controller
                 'uuid' => $memo->uuid,
                 'reference' => $memo->reference,
                 'subject' => $memo->subject,
-                'type' => $memo->type->label(),
+                'type' => $memo->typeLabel(),
                 'url' => route('ememo.show', $memo),
             ],
             'coverage' => $circulars->coverage($memo),

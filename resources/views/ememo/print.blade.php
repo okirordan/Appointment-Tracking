@@ -19,6 +19,8 @@
         .masthead td { vertical-align: middle; padding: 0; white-space: nowrap; }
         .crest { width: 50px; height: 50px; display: block; }
         .ministry { padding-left: 12px !important; font-size: 15pt; font-weight: bold; text-transform: uppercase; letter-spacing: .04em; }
+        .headlines { margin: 5px 0 0; text-align: center; font-size: 9.5pt; line-height: 1.4; }
+        .headlines .dept { margin-top: 3px; font-size: 10.5pt; font-weight: bold; }
         .headrule { border: 0; border-top: 1px solid #1f1d1a; margin: 10px 0 8px; }
         .mtype { margin: 0 0 14px; text-align: center; font-size: 13pt; font-weight: bold; letter-spacing: .14em; text-decoration: underline; }
         .hdr { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
@@ -27,17 +29,24 @@
         .hdr .from-sig { height: 34px; width: auto; vertical-align: middle; margin: 0 10px; }
         .hdr .from-date { font-size: 9pt; color: #5f5a50; }
         .hdr .subject { font-weight: bold; text-transform: uppercase; text-decoration: underline; }
-        .minutes { margin-top: 22px; page-break-inside: auto; }
-        .minutes h2 { margin: 0 0 2px; font-size: 10.5pt; letter-spacing: .08em; text-transform: uppercase; }
-        .minutes .lead { margin: 0 0 8px; font-size: 8.5pt; color: #5f5a50; }
-        .minute { width: 100%; border-collapse: collapse; margin-bottom: 8px; page-break-inside: avoid; border: 1px solid #b4ad9f; }
-        .minute td { padding: 6px 8px; vertical-align: top; font-size: 10pt; }
+        /* Minutes and comments follow the memo, one numbered step per officer. The area grows with them and runs on to the next page if it must. */
+        .minutes { margin: 20px 0 0; padding: 6px 10px 4px; border: 1px solid #b4ad9f; page-break-inside: auto; }
+        .minutes .flow { margin: 0 0 4px; font-size: 9pt; }
+        .minutes h2 { margin: 0 0 2px; font-size: 8.5pt; letter-spacing: .1em; text-transform: uppercase; color: #5f5a50; }
+        .minute { padding: 5px 0; border-top: 1px solid #d9d3c6; }
+        .minute.first { border-top: 0; }
+        .minute.keep { page-break-inside: avoid; }
+        .minute table { width: 100%; border-collapse: collapse; }
+        .minute td { padding: 0; vertical-align: middle; font-size: 9.5pt; }
+        .minute .step { width: 22px; font-size: 9pt; font-weight: bold; color: #982d2b; vertical-align: top; }
+        .minute .stage { font-size: 8pt; font-weight: bold; text-transform: uppercase; color: #982d2b; }
         .minute .who { font-weight: bold; }
-        .minute .act { font-size: 8.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: .04em; color: #5f5a50; }
-        .minute .text { margin: 3px 0 0; white-space: pre-wrap; }
-        .minute .sign { width: 150px; text-align: right; font-size: 8.5pt; color: #5f5a50; }
-        .minute .sign img { height: 36px; width: auto; max-width: 140px; }
-        .minute .sign .when { margin-top: 2px; white-space: nowrap; }
+        .minute .act { font-size: 8.5pt; color: #5f5a50; }
+        .minute .sig { width: 120px; text-align: center; font-size: 8pt; color: #5f5a50; }
+        .minute .sig img { height: 28px; width: auto; max-width: 110px; }
+        .minute .when { width: 125px; text-align: right; font-size: 8.5pt; color: #5f5a50; white-space: nowrap; }
+        .minute .text { margin: 2px 0 0 22px; font-size: 10pt; white-space: pre-wrap; }
+        .memotop { position: relative; }
         .ref { font-family: 'DejaVu Sans Mono', 'Source Code Pro', monospace; font-size: 10.5pt; }
         .rule { border: 0; border-top: 1.5px solid #1f1d1a; margin: 6px 0 10px; }
         .body p { margin: 0 0 9px; text-align: justify; }
@@ -48,7 +57,7 @@
         .attachments h2 { margin: 0 0 4px; font-size: 10pt; text-transform: uppercase; }
         .attachments ol { margin: 0; padding-left: 18px; }
         .watermark { position: absolute; top: 42%; left: 4%; width: 92%; text-align: center; font-size: 64pt; font-weight: bold; color: rgba(152, 45, 43, .12); transform: rotate(-30deg); letter-spacing: .1em; z-index: 0; }
-        .stamp { position: absolute; top: 120px; right: 26px; border: 3px solid rgba(152, 45, 43, .75); color: rgba(152, 45, 43, .85); padding: 6px 12px; font-weight: bold; text-align: center; transform: rotate(-8deg); font-size: 12pt; }
+        .stamp { position: absolute; top: 4px; right: 10px; border: 3px solid rgba(152, 45, 43, .75); color: rgba(152, 45, 43, .85); padding: 6px 12px; font-weight: bold; text-align: center; transform: rotate(-8deg); font-size: 12pt; }
         .content { position: relative; z-index: 1; }
         .footer { margin-top: 24px; padding-top: 6px; border-top: 1px solid #d9d3c6; font-size: 8pt; color: #5f5a50; }
         @media print {
@@ -70,14 +79,19 @@
 @endunless
 <div class="sheet">
     @if($memo['confidential'])<div class="watermark">CONFIDENTIAL</div>@endif
-    @if($memo['closed_at'])<div class="stamp">CLOSED<br>{{ strtoupper($memo['closed_at']) }}</div>@endif
     <div class="content">
         <table class="masthead" role="presentation"><tr>
             @if($crest)<td><img class="crest" src="{{ $crest }}" alt="Ministry of Education and Sports logo"></td>@endif
             <td class="ministry">Ministry of Education and Sports</td>
         </tr></table>
+        <div class="headlines">
+            @if($memo['letterhead']['address'])<div>{{ $memo['letterhead']['address'] }}</div>@endif
+            @if($memo['letterhead']['department'])<div class="dept">{{ $memo['letterhead']['department'] }}</div>@endif
+        </div>
         <hr class="headrule">
 
+        <div class="memotop">
+        @if($memo['closed_at'])<div class="stamp">CLOSED<br>{{ strtoupper($memo['closed_at']) }}</div>@endif
         <p class="mtype">{{ $memo['type']['heading'] }}</p>
 
         <table class="hdr">
@@ -90,11 +104,11 @@
             @if($memo['revision'])<tr><th scope="row">REVISION:</th><td>Version {{ $memo['revision']['version'] }}, resubmitted {{ $memo['revision']['date'] }}</td></tr>@endif
             <tr><th scope="row">SUBJECT:</th><td class="subject">{{ $memo['subject'] }}</td></tr>
         </table>
+        </div>
         <hr class="rule">
 
         {{-- body_html is sanitised on save by MemoSanitizer (allow-listed formatting tags only). --}}
         <div class="body">{!! $memo['body_html'] !!}</div>
-
 
         @if($memo['attachments'])
             <div class="attachments">
@@ -103,25 +117,31 @@
             </div>
         @endif
 
-        @if($memo['date'])
+        @if($memo['submitted'] || $memo['endorsements'])
             <div class="minutes">
-                <h2>Minutes / Endorsements</h2>
-                <p class="lead">Each officer's minute, signed and dated when they acted, oldest first. Minutes cannot be edited or deleted.</p>
-                @forelse($memo['endorsements'] as $entry)
-                    <table class="minute" role="presentation"><tr>
-                        <td>
-                            <div class="who">{{ $entry['title'] }} – {{ $entry['name'] }}</div>
-                            <div class="act">{{ $entry['action']['text'] }} @if($entry['version'] > 1)· Version {{ $entry['version'] }}@endif</div>
-                            @if($entry['comment'])<p class="text">{{ $entry['comment'] }}</p>@endif
-                        </td>
-                        <td class="sign">
-                            <div>@if($entry['signature_id'] && ($minuteSignatures[$entry['signature_id']] ?? null))<img src="{{ $minuteSignatures[$entry['signature_id']] }}" alt="Signature of {{ $entry['name'] }}">@else<em>No signature on file</em>@endif</div>
-                            <div class="when">{{ $entry['when'] }}</div>
-                        </td>
-                    </tr></table>
-                @empty
-                    <p class="lead">No minutes yet.</p>
-                @endforelse
+                <h2>Minutes and comments</h2>
+                @if($memo['flow'])<p class="flow"><b>Flow:</b> {{ implode(' → ', $memo['flow']) }}</p>@endif
+                @if($memo['submitted'])
+                    <div class="minute first keep">
+                        <table role="presentation"><tr>
+                            <td class="step">1</td>
+                            <td><span class="stage">From</span> <span class="who">{{ $memo['submitted']['name'] }}@if($memo['submitted']['role']) – {{ $memo['submitted']['role'] }}@endif</span><br><span class="act">Submitted to {{ $memo['submitted']['target'] }}</span></td>
+                            <td class="when">{{ $memo['submitted']['when'] }}</td>
+                        </tr></table>
+                    </div>
+                @endif
+                @foreach($memo['endorsements'] as $entry)
+                    {{-- A long minute may run on to the next page; a short one is kept whole. --}}
+                    <div class="minute {{ $loop->first && ! $memo['submitted'] ? 'first' : '' }} {{ mb_strlen((string) $entry['comment']) < 900 ? 'keep' : '' }}">
+                        <table role="presentation"><tr>
+                            <td class="step">{{ $loop->iteration + ($memo['submitted'] ? 1 : 0) }}</td>
+                            <td><span class="stage">{{ $entry['role'] }}</span> <span class="who">{{ $entry['name'] }} – {{ $entry['short_title'] }}</span><br><span class="act">{{ $entry['action']['text'] }}@if($entry['version'] > 1) · Version {{ $entry['version'] }}@endif</span></td>
+                            <td class="sig">@if($entry['signature_id'] && ($minuteSignatures[$entry['signature_id']] ?? null))<img src="{{ $minuteSignatures[$entry['signature_id']] }}" alt="Signature of {{ $entry['name'] }}">@else<em>{{ $entry['signature_note'] ?? 'No signature on file' }}</em>@endif</td>
+                            <td class="when">{{ $entry['when'] }}</td>
+                        </tr></table>
+                        @if($entry['comment'])<div class="text">{{ $entry['comment'] }}</div>@endif
+                    </div>
+                @endforeach
             </div>
         @endif
 

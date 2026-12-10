@@ -70,8 +70,8 @@ class MemoChainTest extends TestCase
         $this->assertSame([$this->label($this->cLeit)], $page['address']['to']);
         $this->assertSame([$this->label($this->sito), $this->label($this->pito), $this->label($this->acIct)], $page['address']['thru']);
         // FROM is the originator, never a Thru officer or the addressee.
-        $this->assertSame(['name' => $this->itoUser->full_name, 'rank' => 'IT Officer', 'office' => $this->leit->name], $page['address']['from_parts']);
-        $this->assertSame("{$this->itoUser->full_name}, IT Officer, {$this->leit->name}", $page['address']['from']);
+        $this->assertSame(['name' => $this->itoUser->full_name, 'role' => 'ITO'], $page['address']['from_parts']);
+        $this->assertSame("{$this->itoUser->full_name} – ITO", $page['address']['from']);
 
         // No approval is waited on: the memo is with SITO first, and only SITO can act.
         $this->assertSame(MemoStatus::AtThru, $memo->status);

@@ -29,11 +29,12 @@ interface Props {
         subject_files: Option<number>[];
     };
     limits: { subject: number; attachment_kb: number; attachment_types: string[] };
-    author: { name: string; position: string | null; office: string | null };
+    author: { name: string; role: string | null };
 }
 
 interface FormState {
     type: string;
+    custom_type: string;
     category_id: number | null;
     letterhead_id: number | null;
     template_id: number | null;
@@ -63,6 +64,7 @@ type Errors = Record<string, string>;
 // Errors shown beside a form field; anything else from a submission is shown in the sign dialog.
 const FORM_FIELDS = [
     'type',
+    'custom_type',
     'category_id',
     'from_position_id',
     'to',
@@ -86,6 +88,7 @@ export default function Compose({ draft, detail, options, limits, author, specim
     const pageErrors = usePage().props.errors as Errors;
     const [form, setForm] = useState<FormState>(() => ({
         type: draft?.type ?? 'internal_memo',
+        custom_type: draft?.custom_type ?? '',
         category_id: draft?.category_id ?? null,
         letterhead_id: draft?.letterhead_id ?? null,
         template_id: draft?.template_id ?? null,
@@ -385,14 +388,36 @@ export default function Compose({ draft, detail, options, limits, author, specim
                                 options={options.types}
                                 error={allErrors.type}
                             />
+                            {form.type === 'custom' && (
+                                <div className="em-field em-span-6">
+                                    <label htmlFor="em-custom-type">
+                                        Your memo type <span className="em-req">*</span>
+                                    </label>
+                                    <input
+                                        id="em-custom-type"
+                                        type="text"
+                                        maxLength={60}
+                                        required
+                                        value={form.custom_type}
+                                        disabled={revising}
+                                        placeholder="e.g. Travel request"
+                                        aria-invalid={allErrors.custom_type ? true : undefined}
+                                        aria-describedby={allErrors.custom_type ? 'em-custom-type-error' : undefined}
+                                        onChange={(event) => set('custom_type', event.target.value)}
+                                    />
+                                    {allErrors.custom_type && (
+                                        <span className="em-error" id="em-custom-type-error">
+                                            {allErrors.custom_type}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                             <div className="em-field em-span-6">
                                 <span className="em-label" id="em-author-label">
                                     From
                                 </span>
                                 <p className="em-static" aria-labelledby="em-author-label" aria-describedby="em-author-hint">
-                                    <strong>{author.name}</strong>
-                                    {author.position && <span> · {author.position}</span>}
-                                    {author.office && <span> · {author.office}</span>}
+                                    <strong>{[author.name, author.role].filter(Boolean).join(' – ')}</strong>
                                 </p>
                                 <span className="em-hint" id="em-author-hint">
                                     {route_

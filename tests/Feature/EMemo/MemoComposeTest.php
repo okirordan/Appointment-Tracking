@@ -39,7 +39,7 @@ class MemoComposeTest extends TestCase
                 ->where('options.from', fn ($from) => collect($from)->pluck('value')->all() === [$this->ito->id])
                 ->where('options.from.0.mine', true)
                 ->where('author.name', $this->itoUser->full_name)
-                ->where('author.position', 'IT Officer')
+                ->where('author.role', 'ITO')
                 ->where('limits.subject', 250));
 
         // Drafting from a senior office is refused.

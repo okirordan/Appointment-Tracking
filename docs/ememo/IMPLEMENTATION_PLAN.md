@@ -664,6 +664,15 @@ The memo now follows the Ministry's real flow, replacing the review-and-sign-by-
 - **The inbox keeps its memos.** A memo that came to an officer's inbox stays there after they read, answer, return or close it, and after the originator receives or resubmits it. Closed memos are in Closed as well. Only a recalled memo leaves. The unread count is unchanged: a memo is new again only to the person it came back to. Memos to endorse stay in To endorse (Thru), as before.
 - **History first.** The panel beside a memo opens on History, followed by Thread and Route.
 
+### 10.10 Memo layout and the position audit (as built)
+
+- **Header.** The crest and the ministry's name are on one line with the postal address beneath, on screen, in print and in the PDF. Internal memos also show the officer's department below the address. No other type does.
+- **Minutes and comments.** They are below the memo body and attachments, on screen, in print and in the PDF. The section opens with the memo's flow (ITO → PITO → C/LEIT) and then has one numbered step per action, oldest first: place on the route (From, Thru 1, To), name and role, what they did and who it went to, comment, signature and date. `MemoMinuteTrail` puts it together from the signed minutes, Thru minutes written before minutes were signed (held only in the history), and comments Thru officers posted to everyone in the thread. Messages to one office stay private and are never printed.
+- **Custom type.** The writer enters their own memo type (`memos.custom_type`, up to 60 characters). It is printed as the heading and shown in lists. Custom memos are routed like internal memos and numbered in their own series (`GEN`).
+- **From line.** Name and short role title only: "Aneru – ITO". `MemoShortTitle` works out officer grades from the post's title, so a wrong short name in the title directory cannot change a grade.
+- **History shows key actions only.** The panel lists creating, submitting, forwarding, returning, minuting, comments, questions, clarifications, decisions, closing, receiving and reopening (`MemoEventType::keyValues`). Opening, editing, printing, downloads, clocks and filing are still recorded in `memo_events`, and printing and downloads in the system audit log, but are not listed.
+- **Position audit.** `php artisan ats:audit-positions` writes a spreadsheet of duplicate, vacant and wrongly linked posts, with a recommended fix for each, to `storage/app/private/reports`. It changes no data. The report names staff, so it is never committed. The To and Thru lists will show each post once, with its officer and department, after the fixes are approved and made.
+
 ## 11. Risks
 
 1. **Reporting lines are empty in the seeded data.** The fallback in section 5.4 makes the Thru suggestion and escalation work, but they are only as good as the unit tree. Records and HRM should set `supervisor_position_id` for senior positions before go-live (readiness item 1).

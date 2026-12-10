@@ -23,6 +23,7 @@ class SaveDraftRequest extends FormRequest
 
         return [
             'type' => ['required', Rule::enum(MemoType::class)],
+            'custom_type' => ['nullable', 'string', 'max:60'],
             'category_id' => ['nullable', 'integer', Rule::exists('memo_categories', 'id')->where('active', true)],
             'letterhead_id' => ['nullable', 'integer', Rule::exists('memo_letterheads', 'id')->where('active', true)],
             'template_id' => ['nullable', 'integer', Rule::exists('memo_templates', 'id')->where('active', true)],
@@ -54,6 +55,7 @@ class SaveDraftRequest extends FormRequest
     {
         return [
             'subject.max' => 'Keep the subject to 250 characters or fewer.',
+            'custom_type.max' => 'Keep the memo type to 60 characters or fewer.',
             '*.exists' => 'One of the chosen offices or options is no longer available.',
         ];
     }
