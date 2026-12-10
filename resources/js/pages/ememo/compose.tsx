@@ -7,10 +7,10 @@ import ThruRows, { thruRow, type ThruRow } from '@/components/ememo/thru-rows';
 import { Save, Send, Trash2, UploadCloud } from '@/components/icons';
 import { useConfirm } from '@/hooks/use-confirm';
 import { csrfHeaders } from '@/lib/csrf';
-import { chainThru, lineToAdd, routeLine, subjectCounter, typeNote } from '@/lib/ememo';
+import { canBeFirst, chainThru, lineToAdd, routeLine, subjectCounter, typeNote } from '@/lib/ememo';
 import { pushToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
-import type { DraftData, MemoDetail, Office, Option, Specimen, ThruStop } from '@/types/ememo';
+import type { DraftData, FirstThru, MemoDetail, Office, Option, Specimen, ThruStop } from '@/types/ememo';
 import { router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 
@@ -105,12 +105,12 @@ export default function Compose({ draft, detail, options, limits, author, specim
         to: draft?.to ?? [],
         cc: draft?.cc ?? [],
     }));
-    // One Thru row by default; each row holds one officer, in the order the memo travels.
+    // One Thru row by default; each row holds one officer.
     const [thruRows, setThruRows] = useState<ThruRow[]>(() =>
         draft?.thru && draft.thru.length > 0 ? draft.thru.map((office) => thruRow(office)) : [thruRow()],
     );
     const manualThru = useMemo(() => thruRows.map((row) => row.office).filter((office): office is Office => office !== null), [thruRows]);
-    const [suggestion, setSuggestion] = useState<{ thru: ThruStop[]; gateway: string | null; due: string | null }>({
+    const [suggestion, setSuggestion] = useState<{ thru: ThruStop[]; first?: FirstThru | null; gateway: string | null; due: string | null }>({
         thru: [],
         gateway: null,
         due: null,
@@ -126,8 +126,10 @@ export default function Compose({ draft, detail, options, limits, author, specim
     savedRef.current = saved;
 
     const allErrors: Errors = { ...pageErrors, ...errors };
-    // The chain is the originator's: the officers they chose, strictly in the order they entered them.
-    const thru = useMemo(() => chainThru(suggestion.thru, manualThru), [suggestion.thru, manualThru]);
+    // The officers the originator chose, in climbing order: their immediate senior first, the highest rank last.
+    const first = suggestion.first ?? null;
+    const thru = useMemo(() => chainThru(suggestion.thru, manualThru, first), [suggestion.thru, manualThru, first]);
+    const seniorMissing = first !== null && thru.some((stop) => !stop.required) && !thru.some((stop) => canBeFirst(stop, first));
     const lineSuggestion = useMemo(() => lineToAdd(suggestion.thru, thru), [suggestion.thru, thru]);
     const route_ = routeLine(thru, form.to);
     // A returned memo is revised before resubmission: its route stays as submitted.
@@ -180,6 +182,19 @@ export default function Compose({ draft, detail, options, limits, author, specim
             .catch(() => undefined);
         return () => controller.abort();
     }, [form.from_position_id, form.to, form.category_id, form.type, form.priority, form.confidential]);
+
+    // Thru 1 starts as the writer's immediate senior, until they change the Thru officers themselves.
+    const ownThru = useRef(draft !== null);
+    const seniorId = first?.office.id ?? null;
+    useEffect(() => {
+        if (ownThru.current) return;
+        setThruRows([thruRow(first?.office ?? null)]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [seniorId]);
+    const changeThru: typeof setThruRows = (next) => {
+        ownThru.current = true;
+        setThruRows(next);
+    };
 
     // Saves run one at a time: an autosave still in flight when the person
     // presses Save or Sign would otherwise race it and fail on the version check.
@@ -341,11 +356,9 @@ export default function Compose({ draft, detail, options, limits, author, specim
 
     // Stops a rule requires are shown in their place and cannot be removed; the rows are the officers chosen.
     const requiredIds = new Set(thru.filter((stop) => stop.required).map((stop) => stop.id));
-    const lockedBefore = thru.filter((stop) => stop.required && stop.source !== 'submission');
-    const lockedAfter = thru.filter((stop) => stop.required && stop.source === 'submission');
     const editableRows = thruRows.filter((row) => row.office === null || !requiredIds.has(row.office.id));
     const addLine = (offices: Office[]) =>
-        setThruRows((current) => [...current.filter((row) => row.office !== null), ...offices.map((office) => thruRow(office))]);
+        changeThru((current) => [...current.filter((row) => row.office !== null), ...offices.map((office) => thruRow(office))]);
 
     const attachments = detail?.attachments ?? [];
 
@@ -354,7 +367,7 @@ export default function Compose({ draft, detail, options, limits, author, specim
             <div className="em-page-head">
                 <div>
                     <h1>{draft ? 'Edit draft' : 'New memo'}</h1>
-                    <p className="em-sub">Address offices by title, not by name.</p>
+                    <p className="em-sub">Find an office by its title. The officer who holds it is shown.</p>
                 </div>
                 <span className="em-pill" role="status" aria-live="polite">
                     {saving ? 'Saving…' : saved?.saved_at ? `Saved ${saved.saved_at}` : 'Not saved yet'}
@@ -459,9 +472,9 @@ export default function Compose({ draft, detail, options, limits, author, specim
                         />
                         <ThruRows
                             rows={editableRows}
-                            onChange={setThruRows}
-                            lockedBefore={lockedBefore}
-                            lockedAfter={lockedAfter}
+                            onChange={changeThru}
+                            locked={thru.filter((stop) => stop.required)}
+                            first={first}
                             disabled={revising}
                             searchUrl={route('ememo.offices.search')}
                             exclude={[
@@ -472,14 +485,18 @@ export default function Compose({ draft, detail, options, limits, author, specim
                             ]}
                             error={allErrors.thru}
                         />
+                        {seniorMissing && !revising && (
+                            <p className="em-note em-note-warn" role="status">
+                                Thru 1 must be your immediate senior, {first.office.officer ?? first.office.label}.{' '}
+                                <button type="button" className="em-link" onClick={() => addLine([first.office])}>
+                                    Add them
+                                </button>
+                            </p>
+                        )}
                         {lineSuggestion.length > 0 && !revising && (
                             <p className="em-hint em-line-add">
                                 Your reporting line: {lineSuggestion.map((stop) => stop.label).join(' → ')}.{' '}
-                                <button
-                                    type="button"
-                                    className="em-link"
-                                    onClick={() => addLine(lineSuggestion.map((stop) => ({ id: stop.id, label: stop.label })))}
-                                >
+                                <button type="button" className="em-link" onClick={() => addLine(lineSuggestion)}>
                                     Add {lineSuggestion.length === 1 ? 'it' : 'them'} to the chain
                                 </button>
                             </p>

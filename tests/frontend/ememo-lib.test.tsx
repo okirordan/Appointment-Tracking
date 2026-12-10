@@ -1,4 +1,4 @@
-import { chainThru, lineToAdd, routeLine, routePreview, subjectCounter, tagTone, typeNote } from '@/lib/ememo';
+import { chainThru, lineToAdd, orderThru, routeLine, routePreview, subjectCounter, tagTone, typeNote } from '@/lib/ememo';
 import type { ThruStop } from '@/types/ememo';
 import { describe, expect, it } from 'vitest';
 
@@ -22,7 +22,7 @@ describe('e-Memo compose helpers', () => {
         expect(typeNote('internal_memo')).toBeNull();
     });
 
-    it('routes strictly through the officers chosen, in the order entered, with the PS last', () => {
+    it('routes only through the officers chosen, with the PS last', () => {
         const chain = chainThru(line, [
             { id: 9, label: 'SITO' },
             { id: 2, label: 'C/LEIT' },
@@ -31,6 +31,21 @@ describe('e-Memo compose helpers', () => {
         expect(chain.map((stop) => stop.label)).toEqual(['SITO', 'C/LEIT', 'PS/ES']);
         expect(chain[0].source).toBe('manual');
         expect(chainThru(line, [{ id: 1, label: 'PS/ES' }]).map((stop) => stop.id)).toEqual([1]);
+    });
+
+    it('climbs by rank from the immediate senior, whatever order the officers were added in', () => {
+        const [sito, pito, other, head] = [
+            { id: 3, level: 50, unit_id: 1 },
+            { id: 4, level: 40, unit_id: 1 },
+            { id: 5, level: 40, unit_id: 2 },
+            { id: 6, level: 20, unit_id: 1 },
+        ];
+        const ids = (stops: { id: number }[]) => stops.map((stop) => stop.id);
+        expect(ids(orderThru([head, pito, sito], null))).toEqual([3, 4, 6]);
+        // The same rank keeps the order chosen, unless one of them is the immediate senior.
+        expect(ids(orderThru([other, pito], null))).toEqual([5, 4]);
+        const first = { office: { id: 4, label: 'PITO' }, level: 40, below: 50, units: [1] };
+        expect(ids(orderThru([other, pito], first))).toEqual([4, 5]);
     });
 
     it('offers the reporting line officers not yet in the chain', () => {

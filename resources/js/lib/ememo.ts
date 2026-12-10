@@ -1,4 +1,4 @@
-import type { Office, TagValue, ThruStop } from '@/types/ememo';
+import type { FirstThru, Office, TagValue, ThruStop } from '@/types/ememo';
 
 /** FR-1.2: a memo subject is at most 250 characters. */
 export const SUBJECT_LIMIT = 250;
@@ -28,18 +28,38 @@ export function typeNote(type: string): string | null {
     }
 }
 
+type Ranked = { id: number; level?: number; unit_id?: number | null; source?: string };
+
+/** Whether this officer may be Thru 1: the writer's immediate senior, or someone of their unit ranked between them. */
+export function canBeFirst(stop: Ranked, first: FirstThru): boolean {
+    const level = stop.level ?? 0;
+    return stop.id === first.office.id || (first.units.includes(stop.unit_id ?? 0) && level >= first.level && level < first.below);
+}
+
 /**
- * The Thru chain exactly as the originator entered it. Offices that must be
- * passed (a submission through the PS, a category rule) are added: rule
- * stops first, then the chosen officers in order, the PS last.
+ * Thru officers in the order the memo climbs: the immediate senior first, then
+ * by rank, the highest last. Officers of the same rank keep the order they were
+ * chosen in, and a submission still ends with PS/ES. The server does the same
+ * when it saves (MemoRoutingService::climbingOrder).
  */
-export function chainThru(suggested: ThruStop[], chosen: Office[]): ThruStop[] {
+export function orderThru<T extends Ranked>(stops: T[], first: FirstThru | null): T[] {
+    const rank = (stop: T) => (stop.source === 'submission' ? -1 : (stop.level ?? 0));
+    const ordered = [...stops].sort((a, b) => rank(b) - rank(a));
+    const senior = first ? ordered.find((stop) => canBeFirst(stop, first)) : undefined;
+    return senior ? [senior, ...ordered.filter((stop) => stop !== senior)] : ordered;
+}
+
+/**
+ * The Thru chain: the officers the originator chose and those a rule adds (a
+ * submission through the PS, a category's offices), in climbing order.
+ */
+export function chainThru(suggested: ThruStop[], chosen: Office[], first: FirstThru | null = null): ThruStop[] {
     const required = suggested.filter((stop) => stop.required);
     const requiredIds = new Set(required.map((stop) => stop.id));
     const picked: ThruStop[] = chosen
         .filter((office) => !requiredIds.has(office.id))
-        .map((office) => ({ id: office.id, label: office.label, required: false, source: 'manual' }));
-    return [...required.filter((stop) => stop.source !== 'submission'), ...picked, ...required.filter((stop) => stop.source === 'submission')];
+        .map(({ id, label, officer, level, unit_id }) => ({ id, label, officer, level, unit_id, required: false, source: 'manual' }));
+    return orderThru([...required, ...picked], first);
 }
 
 /** Officers on the originator's reporting line not yet in the chain: offered as a quick add, never imposed. */

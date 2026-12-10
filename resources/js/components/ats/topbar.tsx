@@ -1,7 +1,7 @@
 import MailModeMenu from '@/components/ats/mail-mode-menu';
 import NotificationBell from '@/components/ats/notification-bell';
 import ThemeSelector from '@/components/ats/theme-selector';
-import { BriefcaseBusiness, Edit3, LockKeyhole, LogOut, Menu, Search, Settings2, ShieldCheck } from '@/components/icons';
+import { BriefcaseBusiness, Edit3, LockKeyhole, LogOut, Mail, Menu, Search, Settings2, ShieldCheck } from '@/components/icons';
 import type { InterfaceKey, SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -234,6 +234,20 @@ export default function Topbar({ onMenuClick, sidebarCollapsed = false }: Topbar
                                         <small>{user.two_factor_enabled ? 'Two-factor authentication is on' : 'Manage account security'}</small>
                                     </span>
                                     {user.two_factor_enabled && <span className="menu-status-chip">On</span>}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="profile-menu-item"
+                                    onClick={() => {
+                                        setUserMenuOpen(false);
+                                        router.get(route('contact-details.show'));
+                                    }}
+                                >
+                                    <Mail aria-hidden="true" />
+                                    <span>
+                                        <strong>Contact details</strong>
+                                        <small>Where your codes are sent</small>
+                                    </span>
                                 </button>
                                 {ememoEnabled && (
                                     <button

@@ -71,6 +71,7 @@ class MemoReportingLineTest extends TestCase
         $leit = $this->unit('LEIT', 'LEIT', $directorate);
         $commissioner = $this->position($leit, 'Commissioner – LEIT', 20, $director);
         $assistant = $this->position($leit, 'Assistant Commissioner – ICT', 30);
+        array_map(fn (Position $post) => $this->holder($post), [$usFa, $director, $commissioner, $assistant]);
 
         $chain = $this->line()->thruChain($assistant, $ps)->map(fn (Position $position) => $position->title)->all();
 
@@ -98,7 +99,35 @@ class MemoReportingLineTest extends TestCase
         $a = $this->position($unit, 'Office A', 30);
         $b = $this->position($unit, 'Office B', 30, $a);
         $a->update(['supervisor_position_id' => $b->id]);
+        $this->holder($a);
+        $this->holder($b);
 
         $this->assertSame(['Office A'], $this->line()->thruChain($b, $top)->pluck('title')->all());
+    }
+
+    public function test_a_memo_climbs_rank_by_rank_even_when_everyone_reports_to_the_head(): void
+    {
+        $leit = $this->unit('LEIT', 'LEIT');
+        $commissioner = $this->position($leit, 'Commissioner – LEIT', 20);
+        $assistant = $this->position($leit, 'Assistant Commissioner – ICT', 30, $commissioner);
+        $pito = $this->position($leit, 'Principal Information Technology Officer', 40, $commissioner);
+        $sito = $this->position($leit, 'Senior IT Officer', 50, $commissioner);
+        $librarian = $this->position($leit, 'Senior Librarian', 50, $commissioner);
+        $ito = $this->position($leit, 'IT Officer – Networks', 60, $commissioner);
+        $driver = $this->position($leit, 'Driver', 80, $commissioner);
+        array_map(fn (Position $post) => $this->holder($post), [$commissioner, $pito, $sito, $librarian, $ito, $driver]);
+
+        $up = fn (Position $post) => $this->line()->immediateSenior($post)?->title;
+        $this->assertSame($sito->title, $up($ito));
+        $this->assertSame($pito->title, $up($sito));
+        $this->assertSame($commissioner->title, $up($pito), 'The vacant Assistant Commissioner is passed over.');
+        $this->assertSame($commissioner->title, $up($librarian), 'An IT officer is not a librarian’s senior.');
+        $this->assertSame($commissioner->title, $up($driver));
+        $this->assertNull($up($commissioner));
+
+        $this->holder($assistant);
+        $this->assertSame($assistant->title, $up($pito));
+        // Escalation still goes to the post they report to.
+        $this->assertSame($commissioner->id, $this->line()->supervisorOf($ito)?->id);
     }
 }

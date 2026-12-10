@@ -2,19 +2,24 @@
 
 namespace App\Services\EMemo\Signing;
 
+use App\Mail\MemoSigningCodeMail;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoSigningCode;
 use App\Models\User;
+use App\Models\UserContact;
 use App\Services\AuditLogger;
+use App\Services\CodeContacts;
 use App\Services\EmailNotificationService;
 use App\Services\EMemo\EMemoSettings;
+use App\Services\SmsGateway;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
- * One-time codes for signing a memo. A code is emailed to the person signing,
- * works once, for that person and that memo, and expires after ten minutes.
+ * One-time codes for signing a memo. A code is emailed or texted to the person
+ * signing, at one of their own contacts (CodeContacts). It works once, for that
+ * person and that memo, and expires after ten minutes.
  * Asking for another cancels the one before.
  *
  * In development the code is also shown on the page (see showsCode()).
@@ -27,6 +32,8 @@ class MemoSigningCodes
 
     public function __construct(
         private EmailNotificationService $email,
+        private SmsGateway $sms,
+        private CodeContacts $contacts,
         private EMemoSettings $settings,
         private AuditLogger $audit,
     ) {}
@@ -48,36 +55,41 @@ class MemoSigningCodes
     /**
      * How this person can confirm a signature, for the sign dialog.
      *
-     * @return array{email: ?string, app: bool, shown: bool, setup_url: string}
+     * @return array{destinations: list<array{id: string, channel: string, label: string}>, app: bool, shown: bool, setup_url: string, contacts_url: string}
      */
     public function options(User $signer): array
     {
-        $email = $this->email->isConfigured() && filled($signer->email) ? $this->mask((string) $signer->email) : null;
-
         return [
-            'email' => $email,
+            // The preferred one first.
+            'destinations' => $this->contacts->destinations($signer)->map(fn (array $to) => ['id' => $to['id'], 'channel' => $to['channel'], 'label' => $to['label']])->all(),
             'app' => $this->settings->bool('ememo.signing.allow_totp') && $signer->hasEnabledTwoFactorAuthentication(),
             'shown' => $this->showsCode(),
             'setup_url' => route('security.show'),
+            'contacts_url' => route('contact-details.show'),
         ];
     }
 
     /**
-     * Make a code and email it.
+     * Make a code and send it to the contact asked for, or the preferred one.
      *
      * @return array{sent_to: ?string, minutes: int, resend_seconds: int, code?: string}
      *
      * @throws ValidationException
      */
-    public function send(User $signer, Memo $memo): array
+    public function send(User $signer, Memo $memo, ?string $contact = null): array
     {
         $shown = $this->showsCode();
-        $sentTo = $this->options($signer)['email'];
-        if ($sentTo === null && ! $shown) {
-            $this->refuse(blank($signer->email)
-                ? 'Your account has no email address. Use your authenticator app, or ask an administrator to add your email.'
+        $places = $this->contacts->destinations($signer);
+        $to = $contact === null ? $places->first() : $places->firstWhere('id', $contact);
+        if ($to === null && $contact !== null) {
+            $this->refuse('That contact cannot receive codes. Choose another.');
+        }
+        if ($to === null && ! $shown) {
+            $this->refuse($this->email->isConfigured()
+                ? 'There is nowhere to send your code. Add an email address under Contact details, or use your authenticator app.'
                 : 'Codes cannot be emailed at the moment. Use your authenticator app, or ask an administrator to set up email.');
         }
+        $sentTo = $to['label'] ?? null;
         $latest = MemoSigningCode::query()->where('user_id', $signer->id)->where('memo_id', $memo->id)->latest('id')->first();
         $wait = $latest === null || $latest->used_at !== null || $shown ? 0 : self::RESEND_SECONDS - (int) $latest->created_at->diffInSeconds(now());
         if ($wait > 0) {
@@ -85,14 +97,14 @@ class MemoSigningCodes
         }
 
         $code = $this->issue($signer, $memo);
-        if ($sentTo !== null && ! $this->email->sendSigningCode($signer, $code, self::MINUTES)) {
+        if ($to !== null && ! $this->deliver($to, $code)) {
             if (! $shown) {
                 MemoSigningCode::query()->where('user_id', $signer->id)->where('memo_id', $memo->id)->delete();
-                $this->refuse('The code could not be emailed. Try again, or use your authenticator app.');
+                $this->refuse('The code could not be sent. Try again, choose another contact, or use your authenticator app.');
             }
             $sentTo = null;
         }
-        $this->audit->log('ememo', 'e-Memo signing code issued', $signer, 'Memo', $memo->id, ['emailed' => $sentTo !== null]);
+        $this->audit->log('ememo', 'e-Memo signing code issued', $signer, 'Memo', $memo->id, ['sent' => $sentTo !== null, 'channel' => $sentTo === null ? null : $to['channel']]);
 
         return [
             'sent_to' => $sentTo,
@@ -130,12 +142,12 @@ class MemoSigningCodes
         return $issued !== null && Hash::check($code, $issued->code_hash) ? $issued : null;
     }
 
-    /** d•••••@education.go.ug: enough to recognise the mailbox. */
-    private function mask(string $email): string
+    /** @param array{channel: string, value: string} $to */
+    private function deliver(array $to, #[\SensitiveParameter] string $code): bool
     {
-        [$name, $domain] = [...explode('@', $email, 2), ''];
-
-        return mb_substr($name, 0, 1).'•••••@'.$domain;
+        return $to['channel'] === UserContact::PHONE
+            ? $this->sms->send($to['value'], CodeContacts::text($code))
+            : $this->email->sendCode($to['value'], new MemoSigningCodeMail($code, self::MINUTES));
     }
 
     private function refuse(string $message): never

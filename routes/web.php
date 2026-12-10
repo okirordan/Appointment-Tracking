@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AnnotationTitleController;
 use App\Http\Controllers\Auth\ActingForController;
 use App\Http\Controllers\Auth\ChangePasswordController;
+use App\Http\Controllers\Auth\ContactDetailsController;
 use App\Http\Controllers\Auth\SecurityController;
 use App\Http\Controllers\Auth\WorkModeController;
 use App\Http\Controllers\DashboardImageController;
@@ -128,6 +129,8 @@ Route::middleware('auth')->group(function () {
         Route::post('memos/{memo}/signing-code', [MemoActionController::class, 'code'])->middleware('throttle:10,1')->name('signing-code');
         Route::get('memos/{memo}', [MemoController::class, 'show'])->name('show');
         Route::get('memos/{memo}/print', [MemoController::class, 'print'])->name('print');
+        // Where the QR code on a printed memo leads.
+        Route::get('memos/{memo}/preview', [MemoController::class, 'preview'])->name('preview');
         Route::get('memos/{memo}/signature', [MemoController::class, 'signature'])->name('signature');
         Route::get('memos/{memo}/endorsements/{endorsement}/signature', [SignatureController::class, 'endorsement'])->name('endorsements.signature');
         Route::get('signature', [SignatureController::class, 'show'])->name('my-signature');
@@ -178,6 +181,15 @@ Route::middleware('auth')->group(function () {
     Route::get('security', SecurityController::class)
         ->middleware('password.confirm')
         ->name('security.show');
+    // Where one-time codes are sent. The password is asked for first: whoever receives the codes can sign.
+    Route::prefix('contact-details')->name('contact-details.')->middleware('password.confirm')->group(function () {
+        Route::get('/', [ContactDetailsController::class, 'show'])->name('show');
+        Route::post('/', [ContactDetailsController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::put('preferred', [ContactDetailsController::class, 'prefer'])->name('prefer');
+        Route::post('{contact}/code', [ContactDetailsController::class, 'code'])->middleware('throttle:10,1')->name('code');
+        Route::post('{contact}/confirm', [ContactDetailsController::class, 'confirm'])->middleware('throttle:10,1')->name('confirm');
+        Route::delete('{contact}', [ContactDetailsController::class, 'destroy'])->name('destroy');
+    });
 
     // Notifications
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');

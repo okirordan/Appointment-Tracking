@@ -27,7 +27,15 @@ function memo(overrides: Record<string, unknown>, can: Record<string, boolean>):
         tag: { value: 'green', label: 'On time' },
         personal: { flagged: false, bring_up: null },
         specimen: { on_file: true, required: true, image_url: '/sig', upload_url: '/up', store_url: '/store', blocked: null },
-        address: { to: ['C/LEIT'], thru: ['SITO', 'PITO'], thru_minutes: [null, null], cc: [], from: 'ITO' },
+        address: {
+            to: ['C/LEIT'],
+            thru: [
+                { label: 'THRU 2:', officer: 'PITO', minute: null },
+                { label: 'THRU 1:', officer: 'SITO', minute: null },
+            ],
+            cc: [],
+            from: 'ITO',
+        },
         letterhead: { address: 'P.O. Box 7063, Kampala', department: null },
         body_html: '<p>Body</p>',
         tracker: { steps: [], holder: null },
@@ -74,14 +82,21 @@ it('shows each Thru officer who acted with their signature and comment beside th
         signature_url: '/sig/3',
         status: 'Signed 9 Dec 2026, 10:05',
     };
-    render(<ShowMemo memo={memo({ address: { to: ['C/LEIT'], thru: ['SITO', 'PITO'], thru_minutes: [minute, null], cc: [], from: 'ITO' } }, {})} />);
+    const thru = [
+        { label: 'THRU 2:', officer: 'B. Officer – PITO', minute: null },
+        { label: 'THRU 1:', officer: 'A. Officer – SITO', minute },
+    ];
+    render(<ShowMemo memo={memo({ address: { to: ['C. Officer – C/LEIT'], thru, cc: ['C/HRM'], from: 'ITO' } }, {})} />);
+    // Upwards: Thru 1 is just above FROM, and the more senior officer above Thru 1.
+    const labels = [...document.querySelectorAll('.em-fields dt')].map((label) => label.textContent);
+    expect(labels.slice(0, 5)).toEqual(['TO:', 'THRU 2:', 'THRU 1:', 'FROM:', 'CC:']);
     const line = screen.getByText('A. Officer – SITO').closest('dd')!;
     expect(line.className).toBe('em-from');
     expect(within(line).getByAltText('Signature of A. Officer').getAttribute('src')).toBe('/sig/3');
     expect(within(line).getByText('Signed 9 Dec 2026, 10:05')).toBeTruthy();
     expect(within(line).getByText('Supported, please approve.')).toBeTruthy();
-    // The next officer has not acted: only the office is named.
-    expect(line.nextElementSibling?.nextElementSibling?.innerHTML).toBe('PITO');
+    // The next officer has not acted: only their name is there.
+    expect(screen.getByText('B. Officer – PITO').closest('dd')!.children).toHaveLength(1);
 });
 
 describe('Clarification on the memo page', () => {

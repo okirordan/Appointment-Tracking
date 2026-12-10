@@ -219,7 +219,13 @@ class MemoDraftService
 
         $from = $memo->originPosition;
         $active = $thru->where('state', '!=', MemoPartyState::Skipped)->pluck('position_id')->all();
-        foreach ($this->routing->required($from, $to, $memo->category, $memo->type) as $id => $source) {
+        $required = $this->routing->required($from, $to, $memo->category, $memo->type);
+        // Thru 1 is the writer's immediate senior. The route of a returned memo is settled, and is not checked again.
+        $first = $memo->status->isPreDispatch() && array_diff($active, array_keys($required)) !== [] ? $this->routing->firstThru($from, $to) : null;
+        if ($first !== null && Position::query()->whereIn('id', $active)->get()->doesntContain(fn (Position $thru) => $this->routing->canBeFirst($thru, $first))) {
+            $errors['thru'] = 'Thru 1 must be your immediate senior, '.$this->offices->officersFor(collect([$first['position']]))[$first['position']->id].'. Add them to the Thru officers.';
+        }
+        foreach ($required as $id => $source) {
             if (! in_array($id, $active, true)) {
                 $errors['thru'] = $source === 'submission'
                     ? 'A submission must go through PS/ES (FR-6.5).'
@@ -377,7 +383,7 @@ class MemoDraftService
         $from ??= $memo->originPosition;
         $exclude = array_filter([$from?->id]);
         $to = array_values(array_diff($to, $exclude));
-        $thru = array_values(array_diff($thru, [...$exclude, ...$to]));
+        $thru = $this->routing->climbingOrder($from, $to, array_values(array_diff($thru, [...$exclude, ...$to])), $memo->type);
         $cc = array_values(array_diff($cc, [...$exclude, ...$to, ...$thru]));
 
         $reasons = [];

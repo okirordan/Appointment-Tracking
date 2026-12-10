@@ -11,7 +11,6 @@ use App\Models\EMemo\MemoHistoryEntry;
 use App\Models\Position;
 use App\Models\User;
 use App\Services\EMemo\EMemoSettings;
-use App\Services\EMemo\MemoOfficeDirectory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
 use Tests\Feature\EMemo\Concerns\UsesEMemoOffices;
@@ -51,11 +50,6 @@ class MemoChainTest extends TestCase
         return $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', MemoPartyState::Current->value)->value('position_id');
     }
 
-    private function label(Position $position): string
-    {
-        return app(MemoOfficeDirectory::class)->label($position);
-    }
-
     /** @return array<string, mixed> */
     private function page(User $user, Memo $memo): array
     {
@@ -67,8 +61,14 @@ class MemoChainTest extends TestCase
         $memo = $this->send([$this->sito, $this->pito, $this->acIct]);
         $page = $this->page($this->itoUser, $memo);
 
-        $this->assertSame([$this->label($this->cLeit)], $page['address']['to']);
-        $this->assertSame([$this->label($this->sito), $this->label($this->pito), $this->label($this->acIct)], $page['address']['thru']);
+        $this->assertCount(1, $page['address']['to']);
+        $this->assertStringStartsWith($this->commissioner->full_name.' – ', $page['address']['to'][0]);
+        // Upwards: the most senior officer is the top line.
+        $this->assertSame([
+            ['THRU 3:', $this->ac->full_name.' – AC/ICT'],
+            ['THRU 2:', $this->pitoUser->full_name.' – PITO'],
+            ['THRU 1:', $this->sitoUser->full_name.' – SITO'],
+        ], array_map(fn (array $line) => [$line['label'], $line['officer']], $page['address']['thru']));
         // FROM is the originator, never a Thru officer or the addressee.
         $this->assertSame(['name' => $this->itoUser->full_name, 'role' => 'ITO'], $page['address']['from_parts']);
         $this->assertSame("{$this->itoUser->full_name} – ITO", $page['address']['from']);

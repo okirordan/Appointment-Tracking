@@ -142,7 +142,7 @@ describe('Compose (simplified form)', () => {
         expect(screen.getAllByRole('button', { name: /^Remove Thru/ })).toHaveLength(3);
     });
 
-    it('removes any one Thru row and reorders the chain with the arrows', () => {
+    it('lists Thru upwards by rank, removes any row, and swaps only officers of the same rank', () => {
         const draft = {
             uuid: 'd2',
             status: 'draft',
@@ -163,9 +163,9 @@ describe('Compose (simplified form)', () => {
             body_html: '<p>x</p>',
             to: [{ id: 1, label: 'C/LEIT' }],
             thru: [
-                { id: 3, label: 'SITO' },
-                { id: 4, label: 'PITO' },
-                { id: 5, label: 'AC/ICT' },
+                { id: 3, label: 'SITO', level: 50 },
+                { id: 4, label: 'PITO', level: 40 },
+                { id: 5, label: 'AC/ICT', level: 30 },
             ],
             cc: [],
             thru_skips: [],
@@ -180,7 +180,29 @@ describe('Compose (simplified form)', () => {
         expect(screen.getByText('Route: you → SITO → AC/ICT → C/LEIT. Each officer in the chain endorses it or returns it to you.')).toBeTruthy();
         expect(screen.queryByText('PITO')).toBeNull();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Move Thru 2 up' }));
-        expect(screen.getByText('Route: you → AC/ICT → SITO → C/LEIT. Each officer in the chain endorses it or returns it to you.')).toBeTruthy();
+        // The most senior officer is at the top; SITO cannot be moved above AC/ICT.
+        const rows = () => [...document.querySelectorAll('.em-thru-row')].map((row) => row.textContent?.replace(/\s+/g, ' ').trim());
+        expect(rows()[0]).toContain('Thru 2');
+        expect(rows()[0]).toContain('AC/ICT');
+        expect(rows()[1]).toContain('SITO');
+        expect(screen.queryByRole('button', { name: /^Move Thru/ })).toBeNull();
+    });
+
+    it('swaps two Thru officers of the same rank', () => {
+        const draft = {
+            ...({ uuid: 'd3', status: 'draft', lock_version: 1, type: 'internal_memo', from_position_id: 6, priority: 'normal' } as object),
+            subject: 'Laptops',
+            body_html: '<p>x</p>',
+            to: [{ id: 1, label: 'C/LEIT' }],
+            thru: [
+                { id: 3, label: 'SITO', level: 50 },
+                { id: 4, label: 'S/Librarian', level: 50 },
+            ],
+            cc: [],
+            thru_skips: [],
+        } as never;
+        render(<Compose {...props} draft={draft} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Move Thru 1 up' }));
+        expect(screen.getByText(/^Route: you → S\/Librarian → SITO → C\/LEIT\./)).toBeTruthy();
     });
 });

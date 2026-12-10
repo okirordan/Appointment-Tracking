@@ -140,8 +140,9 @@ class ComposeController extends Controller
     /** @return array<string, mixed> */
     private function draft(Memo $memo): array
     {
-        $memo->loadMissing('parties');
-        $office = fn (MemoParty $party) => ['id' => $party->position_id, 'label' => $party->label_snapshot];
+        $memo->loadMissing('parties.position');
+        $offices = $this->offices->describe($memo->parties->pluck('position')->filter()->unique('id')->values());
+        $office = fn (MemoParty $party) => [...($offices[$party->position_id] ?? []), 'id' => $party->position_id, 'label' => $party->label_snapshot];
         $ofRole = fn (MemoPartyRole $role) => $memo->parties->where('role', $role)->where('state', '!=', MemoPartyState::Skipped)
             ->sortBy('sequence')->map($office)->values()->all();
 

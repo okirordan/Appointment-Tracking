@@ -49,6 +49,9 @@
     --row-hover: var(--pri50);
     --loader-primary: var(--pri);
     --loader-secondary: var(--sec);
+    /* Comments on a memo, handwritten in blue ballpoint. The print layout uses the same. */
+    --pen: #1d3fa8;
+    --font-pen: 'Kalam', 'Instrument Sans', sans-serif;
 
     /* Aliases used throughout the component layer. Previously undefined, which
        silently dropped every declaration that referenced them. */
@@ -90,6 +93,7 @@
 }
 
 :root[data-theme='dark'] {
+    --pen: #9db8ff;
     --button-primary-fg: #ffffff;
     --button-danger-fg: #0f172a;
     --pri: #ffb4ae;
@@ -125,6 +129,7 @@
 
 @media (prefers-color-scheme: dark) {
     :root[data-theme='system'] {
+        --pen: #9db8ff;
         --button-primary-fg: #ffffff;
         --button-danger-fg: #0f172a;
         --pri: #ffb4ae;
@@ -9434,6 +9439,96 @@ select option {
     }
 }
 
+/* Contact details: where one-time codes are sent */
+.contact-list {
+    display: grid;
+    gap: 10px;
+    margin: 18px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.contact-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    align-items: center;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+}
+
+.contact-row > svg {
+    width: 18px;
+    height: 18px;
+    color: var(--label);
+}
+
+.contact-main {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.contact-main strong {
+    color: var(--title);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+}
+
+.contact-main small,
+.contact-note {
+    color: var(--label);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+}
+
+.contact-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.contact-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--succ) 10%, var(--card));
+    color: var(--succ);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.contact-confirm,
+.contact-wide {
+    grid-column: 2 / -1;
+}
+
+.contact-form {
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+    margin-top: 18px;
+}
+
+.contact-form .field {
+    width: 100%;
+    margin: 0;
+}
+
+@media (max-width: 560px) {
+    .contact-row {
+        grid-template-columns: 20px minmax(0, 1fr);
+    }
+
+    .contact-actions {
+        grid-column: 2;
+        justify-content: flex-start;
+    }
+}
+
 /* Shared loading indicator: a spinner in the app theme colour. */
 .page-loading {
     position: fixed;
@@ -15654,7 +15749,21 @@ body :is(label, small, .field-help, .field-label, .caption, .eyebrow, .stat-labe
 }
 
 /* Figures: KPI counters, task codes, due dates and badges line up in columns. */
-:is(.num, .stat-value, .ref, .metric strong, .due, .nav-badge, .home-action-count, .home-panel-badge, .notification-count, .tbl td.ref, .report-workflow-card dd, .mail-stat strong, .import-stat strong) {
+:is(
+    .num,
+    .stat-value,
+    .ref,
+    .metric strong,
+    .due,
+    .nav-badge,
+    .home-action-count,
+    .home-panel-badge,
+    .notification-count,
+    .tbl td.ref,
+    .report-workflow-card dd,
+    .mail-stat strong,
+    .import-stat strong
+) {
     font-family: var(--font-mono) !important;
     font-variant-numeric: tabular-nums slashed-zero;
     letter-spacing: 0;

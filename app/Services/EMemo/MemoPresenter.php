@@ -51,6 +51,7 @@ class MemoPresenter
         private MemoDispatchService $dispatch,
         private MemoClarificationService $clarifications,
         private MemoMinuteTrail $trail,
+        private MemoOfficeDirectory $offices,
     ) {}
 
     /** The workflow's own words for the audit trail. */
@@ -99,6 +100,7 @@ class MemoPresenter
         $away = $this->clarifications->open($memo);
         $originator = $this->originator($memo);
         $minutes = $this->trail->entries($memo);
+        $officer = $this->officerNames($memo);
 
         return [
             'uuid' => $memo->uuid,
@@ -122,11 +124,9 @@ class MemoPresenter
                 'address' => $memo->letterhead?->address ?? config('ememo.letterhead_address'),
             ],
             'address' => [
-                'to' => $byRole(MemoPartyRole::To)->pluck('label_snapshot')->all(),
-                // In the order the originator chose; only officers the memo passes through.
-                'thru' => $byRole(MemoPartyRole::Thru)->pluck('label_snapshot')->all(),
-                // Beside each of them, once they have acted: name, signature, time and comment.
-                'thru_minutes' => array_map(fn (?array $entry) => $entry === null ? null : $this->thruMinute($memo, $entry), $this->trail->besideThru($memo, $minutes)),
+                // Officers by name and short title: "Moses Atuhereize – PITO".
+                'to' => $byRole(MemoPartyRole::To)->map($officer)->all(),
+                'thru' => $this->thruLines($memo, $byRole(MemoPartyRole::Thru)->map($officer)->all(), $minutes),
                 'cc' => $byRole(MemoPartyRole::Cc)->pluck('label_snapshot')->all(),
                 // Name and short role title only: "Aneru – ITO".
                 'from' => implode(' – ', array_filter([$originator['name'], $originator['role']])) ?: null,
@@ -296,6 +296,37 @@ class MemoPresenter
     }
 
     /**
+     * THRU reads upwards from FROM: Thru 1, who receives the memo first, is the
+     * lowest line and the most senior officer the highest, next to TO. Beside
+     * each one who has acted: signature, time and comment.
+     *
+     * @param  list<string>  $officers  in the order the memo climbs
+     * @param  list<array<string, mixed>>  $minutes
+     * @return list<array{label: string, officer: string, minute: array<string, mixed>|null}> top line first
+     */
+    private function thruLines(Memo $memo, array $officers, array $minutes): array
+    {
+        $beside = $this->trail->besideThru($memo, $minutes);
+
+        return array_reverse(array_map(fn (int $index) => [
+            'label' => count($officers) === 1 ? 'THRU:' : 'THRU '.($index + 1).':',
+            // Whoever acted is named, when it was not the officer it was sent to.
+            'officer' => isset($beside[$index]) && ! str_starts_with($officers[$index], $beside[$index]['name'].' – ') ? $beside[$index]['name'].' – '.($beside[$index]['short_title'] ?? $beside[$index]['title']) : $officers[$index],
+            'minute' => isset($beside[$index]) ? $this->thruMinute($memo, $beside[$index]) : null,
+        ], array_keys($officers)));
+    }
+
+    /** Who a party is: stored when the memo was submitted, and worked out live for a draft. */
+    private function officerNames(Memo $memo): \Closure
+    {
+        $live = $memo->isDispatched() ? [] : $this->offices->officersFor(
+            $memo->parties->whereIn('role', [MemoPartyRole::To, MemoPartyRole::Thru])->pluck('position')->filter()->unique('id')->values()
+        );
+
+        return fn (MemoParty $party): string => $party->officer_snapshot ?? $live[$party->position_id] ?? (string) $party->label_snapshot;
+    }
+
+    /**
      * @param  array<string, mixed>  $entry  from MemoMinuteTrail
      * @return array<string, mixed>
      */
@@ -305,7 +336,6 @@ class MemoPresenter
         $verb = $returned || $entry['signature_id'] === null ? $entry['action']['label'] : 'Signed';
 
         return [
-            'officer' => $entry['name'].' – '.($entry['short_title'] ?? $entry['title']),
             'name' => $entry['name'],
             'comment' => $entry['comment'],
             'signature_id' => $entry['signature_id'],

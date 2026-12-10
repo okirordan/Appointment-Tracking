@@ -40,7 +40,7 @@ class GuardImpersonation
                 $service->close($support, 'Signed out');
                 $request->session()->forget(ImpersonationService::KEY);
             } else {
-                abort_if($request->is('admin', 'admin/*', 'user/*', 'fortify/*', 'confirm-password', 'security', 'password/*', 'reset-password*', 'forgot-password', 'two-factor*', 'work-mode')
+                abort_if($request->is('admin', 'admin/*', 'user/*', 'fortify/*', 'confirm-password', 'security', 'contact-details', 'contact-details/*', 'password/*', 'reset-password*', 'forgot-password', 'two-factor*', 'work-mode')
                     || (! $request->isMethodSafe() && $request->is('notification-settings*')), 403, 'Return to Super Admin before changing account or administration settings.');
                 if ($request->is('ememo', 'ememo/*') && ($response = $this->viewOnlyMemos($request)) !== null) {
                     return $response;

@@ -8,11 +8,27 @@ export interface Office {
     label: string;
     title?: string;
     unit?: string | null;
+    /** Who holds it, briefly: "Moses Atuhereize – PITO". */
+    officer?: string;
+    /** Rank: a lower number is more senior. */
+    level?: number;
+    unit_id?: number | null;
+}
+
+/** Who must be Thru 1 on a memo going up: the writer's immediate senior, or an officer of these units ranked between them. */
+export interface FirstThru {
+    office: Office;
+    level: number;
+    below: number;
+    units: number[];
 }
 
 export interface ThruStop {
     id: number;
     label: string;
+    officer?: string;
+    level?: number;
+    unit_id?: number | null;
     required: boolean;
     source: 'line' | 'category' | 'submission' | 'manual';
 }
@@ -76,9 +92,8 @@ export interface MemoDetail {
     letterhead: { address: string | null; department: string | null };
     address: {
         to: string[];
-        thru: string[];
-        /** Beside each Thru officer, in the same order; null until they act. */
-        thru_minutes: ({ officer: string; name: string; comment: string | null; signature_url: string | null; status: string } | null)[];
+        /** Top line first: the most senior Thru officer, down to Thru 1 just above FROM. */
+        thru: ThruLine[];
         cc: string[];
         from: string | null;
         from_parts: { name: string | null; role: string | null };
@@ -166,6 +181,13 @@ export interface MemoDetail {
     gateway: { unit: string | null; due: string | null; advisers: { office: string; state: string }[] } | null;
     flagged_urgent: boolean;
     close_blockers: string[];
+}
+
+export interface ThruLine {
+    label: string;
+    officer: string;
+    /** Beside the officer once they have acted. */
+    minute: { name: string; comment: string | null; signature_url: string | null; status: string } | null;
 }
 
 export interface MemoOutcome {
@@ -333,15 +355,17 @@ export interface Specimen {
     image_url: string | null;
     upload_url: string;
     store_url: string;
-    /** How the one-time signing code reaches them: their masked email, their app, or (development only) this page. */
+    /** How the one-time signing code reaches them: their masked contacts, their app, or (development only) this page. */
     code?: SigningCodeOptions;
 }
 
 export interface SigningCodeOptions {
-    email: string | null;
+    /** Their own confirmed contacts, masked, the preferred one first. */
+    destinations: { id: string; channel: 'email' | 'phone'; label: string }[];
     app: boolean;
     shown: boolean;
     setup_url: string;
+    contacts_url: string;
 }
 
 /** The server's answer to a request for a signing code. The code itself is included in development only. */

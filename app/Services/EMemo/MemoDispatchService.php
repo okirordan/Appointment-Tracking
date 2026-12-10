@@ -102,6 +102,7 @@ class MemoDispatchService
                 'lock_version' => $memo->lock_version + 1,
             ])->save();
             $memo->forceFill(['search_text' => $this->searchText($memo)])->save();
+            $this->settleRoute($memo);
 
             $this->clocks->complete($memo, [MemoClockKind::Review], outcome: 'signed');
             $signatory = $memo->signatoryPosition;
@@ -132,6 +133,26 @@ class MemoDispatchService
 
             return $memo->refresh();
         });
+    }
+
+    /**
+     * Fixed on submission: the Thru officers in climbing order (a draft may be
+     * older than the rule, or a post may have changed rank since), and on TO
+     * and THRU the officers who hold those offices now, whoever holds them later.
+     */
+    private function settleRoute(Memo $memo): void
+    {
+        $thru = $memo->parties()->where('role', MemoPartyRole::Thru->value)->where('state', '!=', MemoPartyState::Skipped->value)->whereNotNull('position_id')->orderBy('sequence')->get()->keyBy('position_id');
+        $to = $memo->parties()->where('role', MemoPartyRole::To->value)->whereNotNull('position_id')->pluck('position_id')->map(fn ($id) => (int) $id)->all();
+        foreach ($this->routing->climbingOrder($memo->originPosition, $to, $thru->keys()->map(fn ($id) => (int) $id)->all(), $memo->type) as $index => $id) {
+            $thru[$id]->forceFill(['sequence' => $index + 1])->save();
+        }
+
+        $parties = $memo->parties()->whereIn('role', [MemoPartyRole::To->value, MemoPartyRole::Thru->value])->with('position')->get()->whereNotNull('position');
+        $officers = $this->offices->officersFor($parties->pluck('position')->unique('id')->values());
+        foreach ($parties as $party) {
+            $party->forceFill(['officer_snapshot' => mb_substr($officers[$party->position_id], 0, 255)])->save();
+        }
     }
 
     /**

@@ -2,13 +2,13 @@
 
 namespace App\Services;
 
-use App\Mail\MemoSigningCodeMail;
 use App\Mail\SystemNotificationMail;
 use App\Models\Notification;
 use App\Models\NotificationDelivery;
 use App\Models\Setting;
 use App\Models\User;
 use App\Pulse\OutboundDelivery;
+use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -116,19 +116,19 @@ class EmailNotificationService
         }
     }
 
-    /** Sent straight away, not queued: the signer is waiting for it. The code is never logged. */
-    public function sendSigningCode(User $user, #[\SensitiveParameter] string $code, int $minutes): bool
+    /** A one-time code, sent straight away, not queued: the officer is waiting for it. Neither the code nor the address is logged. */
+    public function sendCode(string $address, Mailable $mail): bool
     {
-        if (! $this->isConfigured() || blank($user->email)) {
+        if (! $this->isConfigured() || blank($address)) {
             return false;
         }
         try {
             $this->applyRuntimeConfiguration();
-            OutboundDelivery::measure('smtp', fn () => Mail::to($user->email)->send(new MemoSigningCodeMail($code, $minutes)));
+            OutboundDelivery::measure('smtp', fn () => Mail::to($address)->send($mail));
 
             return true;
         } catch (\Throwable $exception) {
-            Log::error('Memo signing code email failed', ['user_id' => $user->id, 'error' => $exception->getMessage()]);
+            Log::error('One-time code email failed', ['error' => $exception::class]);
 
             return false;
         }

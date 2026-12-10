@@ -33,7 +33,7 @@ class GuardDelegatedRecording
         }
 
         abort_if(
-            $request->is('admin', 'admin/*', 'user/*', 'fortify/*', 'confirm-password', 'security', 'password/*', 'reset-password*', 'forgot-password', 'two-factor*', 'work-mode', 'impersonation/*')
+            $request->is('admin', 'admin/*', 'user/*', 'fortify/*', 'confirm-password', 'security', 'contact-details', 'contact-details/*', 'password/*', 'reset-password*', 'forgot-password', 'two-factor*', 'work-mode', 'impersonation/*')
                 || (! $request->isMethodSafe() && $request->is('notification-settings*', 'mode-preferences*')),
             403,
             'Return to your own account before changing account or administration settings.',

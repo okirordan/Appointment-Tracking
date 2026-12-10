@@ -58,6 +58,10 @@ php artisan up
 
 The scheduler (`php artisan schedule:run` every minute) must be running. It brings changes of position into effect on their date.
 
+One-time codes can be sent by text message through Africa’s Talking. To switch this on, set `AFRICASTALKING_USERNAME` and `AFRICASTALKING_API_KEY` in `.env` (and `AFRICASTALKING_SENDER_ID` if you have one) before `config:cache`. Until then codes go by email, and phone numbers are saved but not used.
+
+The QR code on a printed memo holds the address the memo was printed from, so print from the public ATS address, not from an internal one.
+
 If your hosting uses prebuilt assets, use its normal build pipeline instead of running npm on production. Refresh PHP processes using your hosting procedure if required for OPcache.
 
 ## 3. Verify

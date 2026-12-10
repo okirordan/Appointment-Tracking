@@ -28,7 +28,12 @@
         .hdr td { padding: 3px 0; vertical-align: top; }
         .hdr .from-sig { height: 34px; width: auto; vertical-align: middle; margin: 0 10px; }
         .hdr .from-date { font-size: 9pt; color: #5f5a50; }
-        .hdr .thru-comment { margin: 1px 0 3px; font-size: 10pt; font-style: italic; white-space: pre-wrap; }
+        .hdr .thru-comment { margin: 1px 0 3px; white-space: pre-wrap; }
+        /* Comments are handwritten in blue ballpoint, as on the memo page. The PDF has the font registered (MemoController::print). */
+@unless($pdf)
+        @@font-face { font-family: 'Kalam'; src: url('{{ asset('fonts/Kalam-Regular.ttf') }}') format('truetype'); }
+@endunless
+        .hdr .thru-comment, .minute .text { color: #1d3fa8; font-family: 'Kalam', 'DejaVu Sans', sans-serif; font-size: 11.5pt; line-height: 1.3; }
         .hdr .subject { font-weight: bold; text-transform: uppercase; text-decoration: underline; }
         /* Minutes and comments follow the memo, one numbered step per officer. The area grows with them and runs on to the next page if it must. */
         .minutes { margin: 20px 0 0; padding: 6px 10px 4px; border: 1px solid #b4ad9f; page-break-inside: auto; }
@@ -46,7 +51,7 @@
         .minute .sig { width: 120px; text-align: center; font-size: 8pt; color: #5f5a50; }
         .minute .sig img { height: 28px; width: auto; max-width: 110px; }
         .minute .when { width: 125px; text-align: right; font-size: 8.5pt; color: #5f5a50; white-space: nowrap; }
-        .minute .text { margin: 2px 0 0 22px; font-size: 10pt; white-space: pre-wrap; }
+        .minute .text { margin: 2px 0 0 22px; white-space: pre-wrap; }
         .memotop { position: relative; }
         .ref { font-family: 'DejaVu Sans Mono', 'Source Code Pro', monospace; font-size: 10.5pt; }
         .rule { border: 0; border-top: 1.5px solid #1f1d1a; margin: 6px 0 10px; }
@@ -60,7 +65,25 @@
         .watermark { position: absolute; top: 42%; left: 4%; width: 92%; text-align: center; font-size: 64pt; font-weight: bold; color: rgba(152, 45, 43, .12); transform: rotate(-30deg); letter-spacing: .1em; z-index: 0; }
         .stamp { position: absolute; top: 4px; right: 10px; border: 3px solid rgba(152, 45, 43, .75); color: rgba(152, 45, 43, .85); padding: 6px 12px; font-weight: bold; text-align: center; transform: rotate(-8deg); font-size: 12pt; }
         .content { position: relative; z-index: 1; }
-        .footer { margin-top: 24px; padding-top: 6px; border-top: 1px solid #d9d3c6; font-size: 8pt; color: #5f5a50; }
+        .footer { margin-top: 16px; padding-top: 6px; page-break-inside: avoid; border-top: 1px solid #d9d3c6; font-size: 8pt; color: #5f5a50; }
+        .scan { width: 100%; border-collapse: collapse; }
+        .scan td { padding: 0; vertical-align: middle; line-height: 1.6; }
+        .scan .qr { width: 27mm; }
+        .scan img { display: block; width: 25mm; height: 25mm; }
+        .scan b { color: #1f1d1a; }
+@if($preview)
+        /* Opened from a phone by scanning the printed copy. */
+        @media screen and (max-width: 820px) {
+            .toolbar { flex-wrap: wrap; padding: 10px 14px; }
+            .sheet { width: auto; min-height: 0; margin: 0; padding: 18px 14px; border: 0; }
+            .masthead td { white-space: normal; }
+            .ministry { font-size: 12pt; }
+            .hdr th { width: 82px; }
+            .body { overflow-x: auto; }
+            .minute .sig { width: 90px; }
+            .minute .when { width: 80px; white-space: normal; }
+        }
+@endif
         @media print {
             body { background: #fff; }
             .toolbar { display: none; }
@@ -69,15 +92,21 @@
     </style>
 </head>
 <body>
-@unless($pdf)
+@if($preview)
+    <div class="toolbar">
+        <span>View only · opened from the printed copy</span>
+        <a href="{{ route('ememo.show', $memo['uuid']) }}">Open in e-Memo</a>
+    </div>
+@elseif(! $pdf)
     <div class="toolbar">
         <span>Official memo layout · printing is recorded in the memo history</span>
         <span>
             <a class="secondary" href="{{ route('ememo.print', $memo['uuid']) }}?format=pdf">Download PDF</a>
-            <button type="button" onclick="window.print()">Print</button>
+            <button type="button" id="print">Print</button>
         </span>
     </div>
-@endunless
+    <script nonce="{{ Illuminate\Support\Facades\Vite::cspNonce() }}">document.getElementById('print').addEventListener('click', () => window.print());</script>
+@endif
 <div class="sheet">
     @if($memo['confidential'])<div class="watermark">CONFIDENTIAL</div>@endif
     <div class="content">
@@ -97,9 +126,9 @@
 
         <table class="hdr">
             <tr><th scope="row">TO:</th><td>{{ implode('; ', $memo['address']['to']) ?: '—' }}</td></tr>
-            @foreach($memo['address']['thru'] as $office)<tr><th scope="row">{{ $loop->first ? 'THRU:' : '' }}</th><td>@if($minute = $memo['address']['thru_minutes'][$loop->index] ?? null){{ $minute['officer'] }}@if($minuteSignatures[$minute['signature_id']] ?? null)<img class="from-sig" src="{{ $minuteSignatures[$minute['signature_id']] }}" alt="Signature of {{ $minute['name'] }}">@endif <span class="from-date">{{ $minute['status'] }}</span>@if($minute['comment'])<div class="thru-comment">{{ $minute['comment'] }}</div>@endif @else{{ $office }}@endif</td></tr>@endforeach
-            @if($memo['address']['cc'])<tr><th scope="row">CC:</th><td>{{ implode('; ', $memo['address']['cc']) }}</td></tr>@endif
+            @foreach($memo['address']['thru'] as $line)<tr><th scope="row">{{ $line['label'] }}</th><td>{{ $line['officer'] }}@if($minute = $line['minute'])@if($minuteSignatures[$minute['signature_id']] ?? null)<img class="from-sig" src="{{ $minuteSignatures[$minute['signature_id']] }}" alt="Signature of {{ $minute['name'] }}">@endif <span class="from-date">{{ $minute['status'] }}</span>@if($minute['comment'])<div class="thru-comment">{{ $minute['comment'] }}</div>@endif @endif</td></tr>@endforeach
             <tr><th scope="row">FROM:</th><td>{{ $memo['address']['from'] ?? '—' }}@if($memo['signature'])@if($signature)<img class="from-sig" src="{{ $signature }}" alt="Signature">@endif<span class="from-date">{{ $memo['signature']['mode'] === 'for' ? $memo['signature']['statement'].' · ' : 'Signed ' }}{{ $memo['signature']['signed_at'] }}</span>@else <span class="from-date">(signature and date added on submission)</span>@endif</td></tr>
+            @if($memo['address']['cc'])<tr><th scope="row">CC:</th><td>{{ implode('; ', $memo['address']['cc']) }}</td></tr>@endif
             <tr><th scope="row">DATE:</th><td>{{ $memo['date'] ?? 'Draft – issued on submission' }}</td></tr>
             <tr><th scope="row">REF:</th><td class="ref">{{ $memo['reference'] ?? 'Draft – issued on submission' }}</td></tr>
             @if($memo['revision'])<tr><th scope="row">REVISION:</th><td>Version {{ $memo['revision']['version'] }}, resubmitted {{ $memo['revision']['date'] }}</td></tr>@endif
@@ -146,8 +175,17 @@
             </div>
         @endif
 
+        @php($line = implode(' · ', [$memo['type']['label'], $memo['reference'] ?? 'Draft', $memo['priority']['label'], $memo['action']['label']]))
         <div class="footer">
-            {{ $memo['type']['label'] }} · {{ $memo['reference'] ?? 'Draft' }} · {{ $memo['priority']['label'] }} · {{ $memo['action']['label'] }}
+            @if($qr)
+                {{-- One block, so that the last line never goes to a page of its own. --}}
+                <table class="scan" role="presentation"><tr>
+                    <td class="qr"><img src="{{ $qr }}" alt="QR code that opens this memo in ATS"></td>
+                    <td>{{ $line }}<br><b>Scan to view this memo in ATS.</b><br>You will be asked to sign in. Only officers in this memo’s exchange can open it.</td>
+                </tr></table>
+            @else
+                {{ $line }}
+            @endif
         </div>
     </div>
 </div>

@@ -4,6 +4,15 @@
  * dialogs render outside the .ememo wrapper.
  */
 
+/* Served from public/fonts because the PDF writer reads the same file. */
+@font-face {
+    font-family: 'Kalam';
+    src: url('/fonts/Kalam-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
 .ememo {
     color: var(--body);
 }
@@ -2099,8 +2108,10 @@ button.em-rail-compose {
     margin: 0 0 4px;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-    font-size: var(--text-sm);
-    font-style: italic;
+    color: var(--pen);
+    font-family: var(--font-pen);
+    font-size: 1rem;
+    line-height: 1.4;
 }
 
 .em-headlines {
@@ -2202,6 +2213,10 @@ button.em-rail-compose {
 }
 .em-minute-text {
     margin: 4px 0 0;
+    color: var(--pen);
+    font-family: var(--font-pen);
+    font-size: 1rem;
+    line-height: 1.4;
     white-space: pre-wrap;
 }
 .em-minute-sign {

@@ -28,6 +28,13 @@ return [
         'key' => env('RESEND_KEY'),
     ],
 
+    // Text messages for one-time codes (App\Services\SmsGateway). Off until both username and key are set.
+    'africastalking' => [
+        'username' => env('AFRICASTALKING_USERNAME'),
+        'key' => env('AFRICASTALKING_API_KEY'),
+        'sender_id' => env('AFRICASTALKING_SENDER_ID'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

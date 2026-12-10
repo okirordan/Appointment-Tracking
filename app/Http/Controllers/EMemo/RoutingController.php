@@ -32,7 +32,7 @@ class RoutingController extends Controller
         private EMemoSettings $settings,
     ) {}
 
-    /** Offices are addressed by title or abbreviation, never by a person's name. */
+    /** Offices are found by title or abbreviation, never by a person's name; who holds each one is shown. */
     public function offices(Request $request): JsonResponse
     {
         $this->authorize('create', Memo::class);
@@ -48,11 +48,10 @@ class RoutingController extends Controller
         $positions = Position::query()->with('organizationalUnit')->where('active', true)
             ->where(fn ($query) => $query->where('title', 'like', $like)->orWhere('abbreviation', 'like', $like)->orWhereIn('id', [...$aliased, ...app(PositionDirectory::class)->matching($term)]))
             ->orderBy('hierarchy_level')->orderBy('title')->limit(15)->get();
-        $labels = $this->offices->labelsFor($positions);
+        $offices = $this->offices->describe($positions);
 
         return response()->json(['data' => $positions->map(fn (Position $position) => [
-            'id' => $position->id,
-            'label' => $labels[$position->id],
+            ...$offices[$position->id],
             'title' => $position->title,
             'unit' => $position->organizationalUnit?->name,
         ])->values()]);
@@ -80,7 +79,16 @@ class RoutingController extends Controller
         $priority = MemoPriority::from($data['priority'] ?? MemoPriority::Normal->value);
         $gateway = $this->routing->gatewayFor($to, (bool) ($data['confidential'] ?? false));
 
+        $first = $this->routing->firstThru($from, $to);
+
         return response()->json([
+            // Thru 1: the writer's immediate senior, and what else would do in their place.
+            'first' => $first === null ? null : [
+                'office' => $this->offices->describe(collect([$first['position']]))[$first['position']->id],
+                'level' => $first['level'],
+                'below' => $first['below'],
+                'units' => $first['units'],
+            ],
             'thru' => $this->routing->suggestThru($from, $to, $category, $type),
             'gateway' => $gateway?->gatewayUnit?->name,
             'due' => $this->calendar->addWorkingDays(now(), $this->settings->tatDays($priority))

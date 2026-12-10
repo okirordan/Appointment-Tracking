@@ -122,14 +122,14 @@ class MemoSigningCodeTest extends TestCase
     public function test_someone_who_cannot_be_emailed_is_told_what_to_do(): void
     {
         $this->itoUser->forceFill(['email' => null])->save();
-        $this->ask()->assertJsonValidationErrors(['credential' => 'Your account has no email address.']);
+        $this->ask()->assertJsonValidationErrors(['credential' => 'There is nowhere to send your code. Add an email address under Contact details']);
         $this->itoUser->forceFill(['email' => 'daniel@example.test'])->save();
         Setting::put('email_notifications_enabled', '0');
         $this->ask()->assertJsonValidationErrors(['credential' => 'Codes cannot be emailed at the moment.']);
         $this->assertSame(0, MemoSigningCode::query()->count());
 
         $options = app(MemoSigningCodes::class)->options($this->itoUser->fresh());
-        $this->assertSame([null, false, false], [$options['email'], $options['app'], $options['shown']]);
+        $this->assertSame([[], false, false], [$options['destinations'], $options['app'], $options['shown']]);
     }
 
     public function test_an_authenticator_code_signs_without_any_email(): void

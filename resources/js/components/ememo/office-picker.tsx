@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 interface Props {
     id: string;
     label: ReactNode;
-    offices: { id: number; label: string; locked?: boolean; tone?: 'thru' }[];
+    offices: { id: number; label: string; officer?: string; locked?: boolean; tone?: 'thru' }[];
     onAdd: (office: Office) => void;
     onRemove: (id: number) => void;
     placeholder: string;
@@ -113,7 +113,7 @@ export default function OfficePicker({
                 {offices.map((office, index) => (
                     <span key={office.id} className={cn('em-chip', office.tone === 'thru' && 'em-chip-thru')}>
                         {numbered && <b aria-hidden="true">{index + 1}</b>}
-                        {office.label}
+                        {office.officer ?? office.label}
                         {!office.locked && !disabled && !single && (
                             <button type="button" aria-label={`Remove ${office.label}`} onClick={() => onRemove(office.id)}>
                                 <X aria-hidden="true" />
@@ -159,7 +159,7 @@ export default function OfficePicker({
                                 choose(office);
                             }}
                         >
-                            <strong>{office.label}</strong>
+                            <strong>{office.officer ?? office.label}</strong>
                             {office.title && office.title !== office.label && <span>{office.title}</span>}
                             {office.unit && <small>{office.unit}</small>}
                         </li>

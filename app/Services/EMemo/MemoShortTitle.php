@@ -10,6 +10,12 @@ namespace App\Services\EMemo;
  */
 class MemoShortTitle
 {
+    /** For TO and THRU, where a name comes first: a commissioner without a short name is "C/Basic Education" or "AC/Library Services". */
+    public static function brief(string $title, ?string $label = null): string
+    {
+        return preg_replace(['/^Assistant Commissioner\s+[–—-]\s+/iu', '/^Commissioner\s+[–—-]\s+/iu'], ['AC/', 'C/'], (string) self::for($title, $label));
+    }
+
     public static function for(?string $title, ?string $label = null): ?string
     {
         $title = trim((string) $title);

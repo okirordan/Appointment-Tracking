@@ -21,7 +21,7 @@ class MemoRoutingService
 
     /**
      * @param  list<int>  $toIds
-     * @return list<array{id: int, label: string, required: bool, source: string}>
+     * @return list<array{id: int, label: string, officer: string, level: int, unit_id: ?int, required: bool, source: string}>
      */
     public function suggestThru(?Position $from, array $toIds, ?MemoCategory $category, MemoType $type): array
     {
@@ -45,14 +45,62 @@ class MemoRoutingService
         $stops = array_filter($stops, fn (array $stop) => $stop['position'] !== null);
         // A submission's PS/ES stop is always the last Thru before the Minister.
         uasort($stops, fn (array $a, array $b) => ($a['source'] === 'submission') <=> ($b['source'] === 'submission'));
-        $labels = $this->offices->labelsFor(collect(array_column($stops, 'position')));
+        $offices = $this->offices->describe(collect(array_column($stops, 'position')));
 
         return array_values(array_map(fn (array $stop) => [
-            'id' => $stop['position']->id,
-            'label' => $labels[$stop['position']->id],
+            ...$offices[$stop['position']->id],
             'required' => $stop['required'],
             'source' => $stop['source'],
         ], $stops));
+    }
+
+    /**
+     * Who must be Thru 1 when a memo goes up: the sender's immediate senior, or
+     * another officer of their own unit who stands between them.
+     *
+     * @param  list<int>  $toIds
+     * @return array{position: Position, level: int, below: int, units: list<int>}|null
+     */
+    public function firstThru(?Position $from, array $toIds): ?array
+    {
+        $to = $this->positions($toIds)->sortBy('hierarchy_level')->first();
+        $senior = $from === null || $to === null ? null : $this->line->thruChain($from, $to)->first();
+
+        return $senior === null || in_array($senior->id, $toIds, true) ? null : [
+            'position' => $senior,
+            'level' => (int) $senior->hierarchy_level,
+            'below' => (int) $from->hierarchy_level,
+            'units' => array_values(array_unique(array_filter([$from->organizational_unit_id, $senior->organizational_unit_id]))),
+        ];
+    }
+
+    /** @param array{position: Position, level: int, below: int, units: list<int>} $first */
+    public function canBeFirst(Position $thru, array $first): bool
+    {
+        return $thru->id === $first['position']->id || (in_array($thru->organizational_unit_id, $first['units'], true)
+            && (int) $thru->hierarchy_level >= $first['level'] && (int) $thru->hierarchy_level < $first['below']);
+    }
+
+    /**
+     * Thru officers in the order the memo climbs: the immediate senior first,
+     * then by rank, the highest last. Officers of the same rank keep the order
+     * they were chosen in, and a submission still ends with PS/ES. The compose
+     * page does the same (orderThru in resources/js/lib/ememo.ts).
+     *
+     * @param  list<int>  $thruIds
+     * @param  list<int>  $toIds
+     * @return list<int>
+     */
+    public function climbingOrder(?Position $from, array $toIds, array $thruIds, MemoType $type): array
+    {
+        $posts = $this->positions($thruIds)->keyBy('id');
+        $last = $type === MemoType::Submission ? $this->principalSecretaryPosition()?->id : null;
+        $ordered = collect($thruIds)->sortBy(fn (int $id) => $id === $last ? PHP_INT_MAX : -(int) ($posts->get($id)?->hierarchy_level ?? 0))->values();
+
+        $first = $this->firstThru($from, $toIds);
+        $senior = $first === null ? null : $ordered->first(fn (int $id) => $posts->has($id) && $this->canBeFirst($posts[$id], $first));
+
+        return $senior === null ? $ordered->all() : [$senior, ...$ordered->reject(fn (int $id) => $id === $senior)->values()->all()];
     }
 
     /**

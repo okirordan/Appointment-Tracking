@@ -26,7 +26,7 @@ class MemoActionController extends Controller
         private MemoSigningCodes $codes,
     ) {}
 
-    /** Email the signer a one-time code for this memo, once it is ready to go. */
+    /** Send the signer a one-time code for this memo, once it is ready to go, to the contact they chose. */
     public function code(Request $request, Memo $memo): JsonResponse
     {
         $this->authorize('dispatch', $memo);
@@ -36,7 +36,9 @@ class MemoActionController extends Controller
             $this->drafts->assertComplete($memo);
         }
 
-        return response()->json($this->codes->send($signer, $memo));
+        $to = $request->validate(['to' => ['nullable', 'string', 'max:20']])['to'] ?? null;
+
+        return response()->json($this->codes->send($signer, $memo, $to));
     }
 
     public function dispatch(Request $request, Memo $memo): RedirectResponse

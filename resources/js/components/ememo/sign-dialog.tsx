@@ -26,7 +26,7 @@ interface Props {
     onNotReady?: (errors: Record<string, string>) => boolean;
 }
 
-/** FR-2.2: confirm the signature with a one-time code, emailed or from an authenticator app. */
+/** FR-2.2: confirm the signature with a one-time code, emailed, texted or from an authenticator app. */
 export default function SignDialog({
     office,
     error,
@@ -50,8 +50,10 @@ export default function SignDialog({
     const [wait, setWait] = useState(0);
     const input = useRef<HTMLInputElement>(null);
 
-    const ways = specimen?.code ?? { email: null, app: false, shown: false, setup_url: '' };
-    const canSend = ways.email !== null || ways.shown;
+    const ways = specimen?.code ?? { destinations: [], app: false, shown: false, setup_url: '', contacts_url: '' };
+    const [chosen, setChosen] = useState<string | null>(null);
+    const to = ways.destinations.find((place) => place.id === chosen) ?? ways.destinations[0] ?? null;
+    const canSend = to !== null || ways.shown;
     const noWay = !ways.app && !canSend;
     const blocked = specimen !== undefined && (Boolean(specimen.blocked) || (specimen.required && !specimen.on_file));
     const complete = /^\d{6}$/.test(code);
@@ -62,7 +64,7 @@ export default function SignDialog({
         return () => window.clearTimeout(timer);
     }, [wait]);
 
-    // The authenticator app is set up in another tab: notice it when the officer comes back.
+    // The authenticator app or a contact is set up in another tab: notice it when the officer comes back.
     const reloadKey = reload.join(',');
     useEffect(() => {
         if (!noWay || reloadKey === '') return;
@@ -82,8 +84,14 @@ export default function SignDialog({
             }
             const response = await fetch(route('ememo.signing-code', uuid), {
                 method: 'POST',
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...csrfHeaders() },
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...csrfHeaders(),
+                },
                 credentials: 'same-origin',
+                body: JSON.stringify({ to: to?.id ?? null }),
             });
             const data = await response.json().catch(() => ({}));
             if (response.ok) {
@@ -116,7 +124,8 @@ export default function SignDialog({
         onSign(code);
     };
 
-    const sendLabel = sent ? 'Send a new code' : ways.email ? (ways.app ? 'Email me a code instead' : 'Email me a code') : 'Get a code';
+    const send = to?.channel === 'phone' ? 'Text me a code' : 'Email me a code';
+    const sendLabel = sent ? 'Send a new code' : to ? (ways.app ? `${send} instead` : send) : 'Get a code';
     const codeError = error ?? (touched && !complete ? 'Enter the 6-digit code.' : '');
 
     return (
@@ -164,11 +173,27 @@ export default function SignDialog({
                             <a href={ways.setup_url} target="_blank" rel="noreferrer">
                                 Set up an authenticator app
                             </a>
-                            , or ask an administrator to add your email address. Your memo stays in Drafts.
+                            {' or '}
+                            <a href={ways.contacts_url} target="_blank" rel="noreferrer">
+                                add your contact details
+                            </a>
+                            . Your memo stays in Drafts.
                         </div>
                     )
                 ) : (
                     <div className="em-field">
+                        {ways.destinations.length > 1 && (
+                            <>
+                                <label htmlFor="ememo-code-to">Send the code to</label>
+                                <select id="ememo-code-to" value={to?.id} onChange={(event) => setChosen(event.target.value)}>
+                                    {ways.destinations.map((place) => (
+                                        <option key={place.id} value={place.id}>
+                                            {place.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </>
+                        )}
                         <label htmlFor="ememo-credential">One-time code</label>
                         <div className="em-code-row">
                             <input
@@ -195,10 +220,15 @@ export default function SignDialog({
                                 ? `${sent.sent_to ? `Code sent to ${sent.sent_to}.` : 'Code ready.'} It works once and expires in ${sent.minutes} minutes.`
                                 : ways.app
                                   ? 'Enter the 6-digit code from your authenticator app.'
-                                  : ways.email
-                                    ? `We will email a 6-digit code to ${ways.email}.`
+                                  : to
+                                    ? `We will ${to.channel === 'phone' ? 'text' : 'email'} a 6-digit code to ${to.label}.`
                                     : 'Get a 6-digit code, then enter it here.'}
                         </span>
+                        {ways.contacts_url && (
+                            <a className="em-hint" href={ways.contacts_url} target="_blank" rel="noreferrer">
+                                Change where codes are sent
+                            </a>
+                        )}
                         {sent?.code && (
                             <div className="em-note em-note-warn em-dev-code">
                                 <span>

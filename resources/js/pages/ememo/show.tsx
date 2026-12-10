@@ -28,7 +28,7 @@ import {
     X,
 } from '@/components/icons';
 import { cn } from '@/lib/utils';
-import type { MemoDetail, MemoOutcome, MemoTracker, Office, Option } from '@/types/ememo';
+import type { MemoDetail, MemoOutcome, MemoTracker, Office, Option, ThruLine } from '@/types/ememo';
 import type { RequestPayload } from '@inertiajs/core';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -422,15 +422,9 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                     <dl className="em-fields">
                         <dt>TO:</dt>
                         <dd>{memo.address.to.join('; ') || '—'}</dd>
-                        {memo.address.thru.map((office, index) => (
-                            <ThruRow
-                                key={`thru-${index}`}
-                                label={index === 0 ? 'THRU:' : ''}
-                                office={office}
-                                minute={memo.address.thru_minutes[index]}
-                            />
+                        {memo.address.thru.map((line) => (
+                            <ThruRow key={line.label} line={line} />
                         ))}
-                        {memo.address.cc.length > 0 && <FieldRow label="CC:" value={memo.address.cc.join('; ')} />}
                         <dt>FROM:</dt>
                         <dd className="em-from">
                             <span>{memo.address.from ?? '—'}</span>
@@ -448,6 +442,7 @@ export default function ShowMemo({ memo }: { memo: MemoDetail }) {
                                 <small>Signature and date added on submission</small>
                             )}
                         </dd>
+                        {memo.address.cc.length > 0 && <FieldRow label="CC:" value={memo.address.cc.join('; ')} />}
                         <dt>DATE:</dt>
                         <dd>{memo.date ?? DRAFT_ISSUE}</dd>
                         <dt>REF:</dt>
@@ -1177,18 +1172,16 @@ function FieldRow({ label, value }: { label: string; value: string }) {
     );
 }
 
-/** A Thru officer: their office until they act, then name, signature and comment, set out like FROM. */
-function ThruRow({ label, office, minute }: { label: string; office: string; minute: MemoDetail['address']['thru_minutes'][number] }) {
-    if (!minute) return <FieldRow label={label} value={office} />;
-
+/** A Thru officer, and once they have acted their signature, the time and their comment, set out like FROM. */
+function ThruRow({ line: { label, officer, minute } }: { line: ThruLine }) {
     return (
         <>
             <dt>{label}</dt>
             <dd className="em-from">
-                <span>{minute.officer}</span>
-                {minute.signature_url && <img src={minute.signature_url} alt={`Signature of ${minute.name}`} />}
-                <small>{minute.status}</small>
-                {minute.comment && <p className="em-from-comment">{minute.comment}</p>}
+                <span>{officer}</span>
+                {minute?.signature_url && <img src={minute.signature_url} alt={`Signature of ${minute.name}`} />}
+                {minute && <small>{minute.status}</small>}
+                {minute?.comment && <p className="em-from-comment">{minute.comment}</p>}
             </dd>
         </>
     );

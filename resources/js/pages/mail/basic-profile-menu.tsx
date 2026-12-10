@@ -1,6 +1,6 @@
 import MailModeMenu from '@/components/ats/mail-mode-menu';
 import ThemeSelector from '@/components/ats/theme-selector';
-import { Check, Edit3, KeyRound, LogOut, Settings, ShieldCheck } from '@/components/icons';
+import { Check, Edit3, KeyRound, LogOut, Mail, Settings, ShieldCheck } from '@/components/icons';
 import type { InterfaceKey, SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
@@ -134,6 +134,10 @@ export default function BasicProfileMenu() {
                         <Link href={route('security.show')} onClick={close}>
                             <ShieldCheck aria-hidden="true" />
                             Security &amp; two-factor
+                        </Link>
+                        <Link href={route('contact-details.show')} onClick={close}>
+                            <Mail aria-hidden="true" />
+                            Contact details
                         </Link>
                         {ememoEnabled && (
                             <Link href={route('ememo.my-signature')} onClick={close}>

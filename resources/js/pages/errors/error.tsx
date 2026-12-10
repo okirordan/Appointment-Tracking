@@ -4,6 +4,8 @@ import { Head, router } from '@inertiajs/react';
 
 interface Props {
     status: number;
+    /** Replaces the standard heading for this status. */
+    title?: string | null;
     message?: string | null;
 }
 
@@ -35,11 +37,12 @@ const COPY: Record<number, ErrorCopy> = {
     },
 };
 
-export default function ErrorPage({ status, message }: Props) {
-    const copy = COPY[status] ?? {
+export default function ErrorPage({ status, title, message }: Props) {
+    const standard = COPY[status] ?? {
         title: 'Unexpected error',
         body: 'Something did not work as expected. Please try again.',
     };
+    const copy = title ? { ...standard, title } : standard;
 
     const canRetry = status === 500 || status === 503;
 
