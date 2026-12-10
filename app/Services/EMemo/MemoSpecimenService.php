@@ -27,12 +27,14 @@ class MemoSpecimenService
     }
 
     /**
-     * Stop the action when the officer has no specimen signature and one is required.
+     * Stop the action when the officer has not set their own password, or has
+     * no specimen signature and one is required.
      *
      * @throws ValidationException
      */
     public function require(User $user): ?MemoSignature
     {
+        $this->requireOwnPassword($user, 'signature');
         $signature = $this->active($user);
         if ($signature === null && $this->settings->requireSpecimen()) {
             throw ValidationException::withMessages([
@@ -45,6 +47,7 @@ class MemoSpecimenService
 
     public function store(User $user, UploadedFile $file, ?User $uploadedBy = null): MemoSignature
     {
+        $this->requireOwnPassword($user, 'file');
         $disk = (string) config('ememo.disk');
         $extension = $file->getMimeType() === 'image/png' ? 'png' : 'jpg';
         $path = $file->storeAs('ememo/signatures/'.$user->id, Str::uuid()->toString().'.'.$extension, $disk);
@@ -68,6 +71,22 @@ class MemoSpecimenService
         $this->audit->log('ememo', 'e-Memo specimen signature uploaded', $uploadedBy ?? $user, 'User', $user->id);
 
         return $signature;
+    }
+
+    /**
+     * An account still on its issued password can be opened through Super Admin
+     * "Login As". Nothing may be signed in that officer's name until they have
+     * signed in themselves and set a password only they know.
+     *
+     * @throws ValidationException
+     */
+    private function requireOwnPassword(User $user, string $field): void
+    {
+        if ($user->force_password_change) {
+            throw ValidationException::withMessages([
+                $field => 'Memos cannot be signed from this account yet. The officer must first sign in and set their own password.',
+            ]);
+        }
     }
 
     /**

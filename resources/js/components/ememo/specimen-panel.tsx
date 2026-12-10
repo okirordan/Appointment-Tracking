@@ -40,10 +40,17 @@ export default function SpecimenPanel({
 
     if (specimen.on_file && specimen.image_url) {
         return (
-            <div className="em-sign-preview">
-                <img src={specimen.image_url} alt="Your specimen signature" />
-                <span>{note}</span>
-            </div>
+            <>
+                <div className="em-sign-preview">
+                    <img src={specimen.image_url} alt="Your specimen signature" />
+                    <span>{note}</span>
+                </div>
+                {error && (
+                    <span className="em-error" role="alert">
+                        {error}
+                    </span>
+                )}
+            </>
         );
     }
 

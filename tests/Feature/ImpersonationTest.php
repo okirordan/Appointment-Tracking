@@ -152,12 +152,56 @@ class ImpersonationTest extends TestCase
         $this->assertDatabaseCount('impersonation_sessions', 1);
     }
 
-    public function test_administrator_targets_and_unready_accounts_are_rejected(): void
+    public function test_administrator_inactive_and_locked_targets_are_rejected_with_a_reason(): void
     {
         $admin = $this->admin();
-        foreach ([User::factory()->role(Role::Sysadmin)->create(), User::factory()->create(['force_password_change' => true]), User::factory()->inactive()->create()] as $target) {
+        $blocked = [
+            'Administrator account' => User::factory()->role(Role::Sysadmin)->create(),
+            'Account deactivated' => User::factory()->inactive()->create(),
+            'Account locked' => User::factory()->create(['locked' => true]),
+        ];
+        foreach ($blocked as $target) {
             $this->actingAs($admin)->post(route('admin.users.impersonate', $target))->assertForbidden();
         }
+        $this->assertDatabaseCount('impersonation_sessions', 0);
+
+        $pending = User::factory()->create(['force_password_change' => true]);
+        $rows = collect($this->get(route('admin.users.index'))->assertOk()->viewData('page')['props']['users']['data'])->keyBy('id');
+        foreach ($blocked as $reason => $target) {
+            $this->assertFalse($rows[$target->id]['can_impersonate']);
+            $this->assertSame($reason, $rows[$target->id]['impersonate_blocked']);
+        }
+        $this->assertTrue($rows[$pending->id]['can_impersonate']);
+        $this->assertNull($rows[$pending->id]['impersonate_blocked']);
+        $this->assertNull($rows[$admin->id]['impersonate_blocked']);
+
+        // Ordinary administrators have no Login As, so they are not told why.
+        $ordinary = User::factory()->role(Role::Sysadmin)->create();
+        $rows = collect($this->actingAs($ordinary)->get(route('admin.users.index'))->viewData('page')['props']['users']['data']);
+        $this->assertSame([], $rows->pluck('impersonate_blocked')->filter()->all());
+    }
+
+    public function test_super_admin_can_open_an_account_whose_password_is_still_pending(): void
+    {
+        $admin = $this->admin();
+        $target = User::factory()->role(Role::Secretary)->create(['force_password_change' => true]);
+        $password = $target->password;
+
+        $this->actingAs($admin)->post(route('admin.users.impersonate', $target))->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($target);
+        $response = $this->followingRedirects()->get(route('home'))->assertOk();
+        $this->assertNotSame('auth/change-password', $response->viewData('page')['component']);
+        $this->get(route('password.change'))->assertForbidden();
+        $this->post(route('password.change.store'), [])->assertForbidden();
+
+        $this->post(route('impersonation.stop'))->assertRedirect(route('admin.users.index'));
+        $this->assertAuthenticatedAs($admin);
+
+        // Their own sign-in still has to set a password.
+        $this->assertTrue($target->fresh()->force_password_change);
+        $this->assertSame($password, $target->fresh()->password);
+        $this->flushSession();
+        $this->actingAs($target->fresh())->get(route('home'))->assertRedirect(route('password.change'));
     }
 
     public function test_expired_support_stops_before_the_requested_action_and_records_an_end(): void

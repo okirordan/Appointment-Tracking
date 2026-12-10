@@ -26,6 +26,8 @@ function emitCredentialFrom(page: unknown): void {
 
 interface UserRow {
     can_impersonate?: boolean;
+    /** Why "Login As" is not offered; null when it is, or for anyone but a Super Admin. */
+    impersonate_blocked?: string | null;
     id: number;
     full_name: string;
     title: string | null;
@@ -214,6 +216,9 @@ export default function UsersIndex({ search, status = '', users, roleOptions, or
                                                     >
                                                         {user.active ? 'Deactivate' : 'Activate'}
                                                     </button>
+                                                )}
+                                                {user.impersonate_blocked && (
+                                                    <span className="admin-user-blocked">No Login As: {user.impersonate_blocked.toLowerCase()}</span>
                                                 )}
                                             </div>
                                         </td>

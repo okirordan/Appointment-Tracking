@@ -38,8 +38,14 @@ In User Management, find an eligible user and choose **Login As**. A confirmatio
 explains that the target's permissions and visibility will apply. ATS rotates
 the server session, clears previous work mode and password confirmation, and
 uses the target identity through the existing authentication and policy system.
-No target password is requested or changed. Administrator accounts and accounts
-with incomplete password setup are ineligible.
+No target password is requested or changed. Administrator, deactivated, locked
+and deleted accounts, and accounts whose role is switched off, are ineligible;
+User Management shows Super Admins the reason in place of the button.
+
+Staff who have not yet set their own password are eligible. The forced password
+change is skipped for the support session only, and still applies when they sign
+in themselves. Until then no e-Memo can be signed, endorsed or minuted from the
+account and no specimen signature can be uploaded to it.
 
 Session locking uses the shared database cache store by default, independently
 of the application's read/write cache failover. Redis lock acquisition can fail

@@ -15649,6 +15649,12 @@ textarea[readonly] {
     padding: 6px 12px;
     font-size: var(--text-xs);
 }
+.admin-user-blocked {
+    flex-basis: 100%;
+    text-align: right;
+    color: var(--label);
+    font-size: var(--text-xs);
+}
 .officer-position-heading {
     padding: 10px 12px;
     color: var(--body);

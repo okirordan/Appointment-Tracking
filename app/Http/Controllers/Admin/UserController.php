@@ -69,13 +69,17 @@ class UserController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        $support = app(ImpersonationService::class);
+        $viewerIsSuperAdmin = $request->user()->isSuperAdmin();
+
         return Inertia::render('admin/users/index', [
             'search' => $search,
             'status' => $status,
             'users' => [
                 'data' => collect($users->items())->map(fn (User $user) => [
                     'id' => $user->id,
-                    'can_impersonate' => $request->user()->isSuperAdmin() && app(ImpersonationService::class)->eligible($user),
+                    'can_impersonate' => $viewerIsSuperAdmin && $support->eligible($user),
+                    'impersonate_blocked' => $viewerIsSuperAdmin && ! $request->user()->is($user) ? $support->blockedReason($user) : null,
                     'full_name' => $user->full_name,
                     'title' => $user->title,
                     'username' => $user->username,

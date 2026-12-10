@@ -6,6 +6,7 @@ use App\Enums\EMemo\MemoEndorsementAction;
 use App\Enums\EMemo\MemoPartyRole;
 use App\Enums\EMemo\MemoPartyState;
 use App\Enums\EMemo\MemoStatus;
+use App\Enums\Role;
 use App\Exceptions\ImmutableRecordException;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoEndorsement;
@@ -230,6 +231,25 @@ class MemoMinutesTest extends TestCase
         $draft = $this->draftAs($this->itoUser, $this->ito, [$this->cLeit]);
         $this->signAs($this->itoUser, $draft)->assertSessionHasErrors('signature');
         $this->assertNull($draft->refresh()->reference);
+    }
+
+    public function test_login_as_cannot_sign_for_an_officer_who_has_not_set_their_password(): void
+    {
+        Storage::fake(config('ememo.disk'));
+        $memo = $this->send([$this->sito, $this->pito]);
+        $specimens = MemoSignature::query()->count();
+        $this->sitoUser->forceFill(['force_password_change' => true])->save();
+        $admin = User::factory()->role(Role::Sysadmin)->create();
+        $admin->assignRole('super_admin');
+
+        $this->actingAs($admin)->post(route('admin.users.impersonate', $this->sitoUser))->assertRedirect(route('home'));
+        $this->get(route('ememo.show', $memo))->assertOk();
+        $this->post(route('ememo.actions.endorse', $memo), ['note' => 'Supported.'])->assertSessionHasErrors('signature');
+        $this->post(route('ememo.my-signature.store'), ['file' => UploadedFile::fake()->image('signature.png', 400, 120)])->assertSessionHasErrors('file');
+
+        $this->assertSame(0, $memo->endorsements()->count());
+        $this->assertSame($this->sito->id, $this->current($memo->refresh()));
+        $this->assertSame($specimens, MemoSignature::query()->count());
     }
 
     public function test_an_officer_uploads_their_specimen_once_and_a_replacement_keeps_old_minutes(): void

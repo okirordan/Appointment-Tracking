@@ -120,4 +120,19 @@ describe('SignDialog', () => {
         );
         expect(onSign).not.toHaveBeenCalled();
     });
+
+    it('shows why signing was refused even when a specimen is on file', () => {
+        render(
+            <SignDialog
+                office="IT Officer"
+                specimen={{ ...missing, on_file: true, image_url: '/ememo/signature/image' }}
+                signatureError="The officer must first sign in and set their own password."
+                processing={false}
+                onCancel={() => {}}
+                onSign={() => {}}
+            />,
+        );
+
+        expect(screen.getByRole('alert').textContent).toBe('The officer must first sign in and set their own password.');
+    });
 });

@@ -24,9 +24,26 @@ class ImpersonationService
 
     public function eligible(User $target): bool
     {
-        return $target->mayAuthenticate() && ! $target->force_password_change
-            && $target->role !== Role::Sysadmin
-            && ! $target->roles()->where('name', 'super_admin')->exists() && ! $target->can('admin.access');
+        return $this->blockedReason($target) === null;
+    }
+
+    /**
+     * Why a Super Admin cannot log in as this account, or null when they can.
+     * A pending password change is no obstacle: support access never uses or
+     * changes the password, and the owner still sets it at their own sign-in.
+     */
+    public function blockedReason(User $target): ?string
+    {
+        return match (true) {
+            $target->trashed() => 'Account deleted',
+            $target->role === Role::Sysadmin,
+            $target->roles()->where('name', 'super_admin')->exists(),
+            $target->can('admin.access') => 'Administrator account',
+            ! $target->active => 'Account deactivated',
+            (bool) $target->locked => 'Account locked',
+            ! $target->mayAuthenticate() => 'Role switched off',
+            default => null,
+        };
     }
 
     public function banner(Request $request): ?array
@@ -42,7 +59,7 @@ class ImpersonationService
     {
         $actor = $request->user();
         abort_unless($actor?->isSuperAdmin() && ! $actor->force_password_change && ! $request->session()->has(self::KEY), 403);
-        abort_unless($target->id !== $actor->id && $this->eligible($target), 403, 'Select an active non-administrator whose account setup is complete.');
+        abort_unless($target->id !== $actor->id && $this->eligible($target), 403, 'Select an active account that is not an administrator.');
         $support = ImpersonationSession::create([
             'id' => (string) Str::uuid(), 'actor_user_id' => $actor->id, 'target_user_id' => $target->id,
             'actor_version' => $actor->auth_session_version, 'target_version' => $target->auth_session_version,
