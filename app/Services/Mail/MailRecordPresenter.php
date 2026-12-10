@@ -11,6 +11,7 @@ use App\Models\Task;
 use App\Models\TaskHistory;
 use App\Models\TaskUnassignment;
 use App\Models\User;
+use App\Services\DelegatedRecordingService;
 use App\Services\OrganizationalScopeService;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
@@ -37,9 +38,8 @@ class MailRecordPresenter
         private CrossDepartmentInteractionVisibility $interactionVisibility,
         private MailAccessScope $mailAccess,
         private OrganizationalRoutingLabel $routingLabel,
-        private MailPartyDisplay $partyDisplay,
+        private MailRecordLabels $labels,
         private MailProvenance $provenance,
-        private MinistryShorthand $shorthand,
         private BasicMailDirectory $directory,
     ) {}
 
@@ -102,10 +102,10 @@ class MailRecordPresenter
         $activePrimaryRecipients = $mail->correspondence?->recipients
             ?->where('active', true)
             ->where('recipient_type', 'to')
-            ->map(fn ($recipient) => $this->partyDisplay->recipient($recipient))
+            ->map(fn ($recipient) => $this->labels->get($recipient, 'to'))
             ->unique()
             ->values() ?? collect();
-        $addresseeDisplay = $this->partyDisplay->addressee($mail);
+        $addresseeDisplay = $this->labels->get($mail, 'addressee');
         $provenance = $this->provenance->summary($mail, $viewer ?? auth()->user(), $listAccess);
         $originMail = $this->provenance->origin($mail);
         $latestForward = $provenance['latest_forward'] ?? null;
@@ -114,22 +114,17 @@ class MailRecordPresenter
             'id' => $mail->id,
             'provenance' => $provenance,
             'basic_route_display' => [
-                'original_from' => $originMail->source_type === 'external'
-                    ? $originMail->sender_name
-                    : $this->shorthand->label($this->partyDisplay->sender($originMail)),
-                'original_to' => $originMail->destination_type === 'external'
-                    ? $originMail->recipient_name
-                    : $this->shorthand->label($this->partyDisplay->addressee($originMail)),
-                'forward_from' => $this->shorthand->label($latestForward['from'] ?? null),
-                'forward_to' => collect(($latestForward['to_display'] ?? []) ?: ($latestForward['to'] ?? []))
-                    ->map(fn ($office) => $this->shorthand->label($office))->filter()->values()->all(),
-                'received_by' => $this->shorthand->label($provenance['received_by'] ?? null),
+                'original_from' => $this->labels->get($originMail, 'sender_short'),
+                'original_to' => $this->labels->get($originMail, 'addressee_short'),
+                'forward_from' => $latestForward['from_short'] ?? null,
+                'forward_to' => $latestForward['to_short'] ?? [],
+                'received_by' => $this->labels->get($originMail, 'received_short'),
             ],
             'direction' => $mail->direction,
             'mailbox_direction' => $effectiveDirection,
             'register_number' => $mail->register_number,
             'sender_name' => $mail->sender_name,
-            'sender_display' => $this->partyDisplay->sender($mail),
+            'sender_display' => $this->labels->get($mail, 'sender'),
             'recipient_name' => $mail->recipient_name,
             'addressee_display' => $addresseeDisplay,
             'subject' => $mail->subject,
@@ -276,9 +271,9 @@ class MailRecordPresenter
             'sender_organisation' => $mail->sender_organisation,
             'forward_origin_title' => $mail->annotationTitle === null ? null : [
                 'id' => (int) $mail->annotationTitle->id,
-                'shorthand' => $mail->annotationTitle->shorthand,
-                'full_title' => $mail->annotationTitle->full_title,
-                'label' => "{$mail->annotationTitle->shorthand} — {$mail->annotationTitle->full_title}",
+                'shorthand' => $this->labels->get($mail, 'source_title_short'),
+                'full_title' => $this->labels->get($mail, 'source_title'),
+                'label' => $this->labels->get($mail, 'source_title_short').' — '.$this->labels->get($mail, 'source_title'),
             ],
             'details' => $mail->details,
             'letter_date_label' => $this->date($mail->letter_date),
@@ -307,9 +302,7 @@ class MailRecordPresenter
             'office_name' => $mail->organizationalUnit?->name
                 ?? $mail->department?->name
                 ?? 'Office of the Permanent Secretary',
-            'basic_office_name' => $this->shorthand->unit($mail->organizationalUnit)
-                ?? $this->shorthand->label($mail->department?->name)
-                ?? 'PS/ES',
+            'basic_office_name' => $this->labels->get($mail, 'office_short'),
             'office_supervisor_name' => $mail->officeSupervisor?->full_name,
             'prepared_on_behalf_of' => $mail->preparedOnBehalfOf?->full_name,
             'last_processed_by' => $mail->lastProcessedBy?->full_name,
@@ -351,7 +344,7 @@ class MailRecordPresenter
                 'recorded_by' => $entry->performed_by_name_snapshot,
                 'recorded_by_title' => $entry->performed_by_title_snapshot,
                 // "Recorded by … for …" when a delegate keyed this movement in.
-                'recorded_by_label' => app(\App\Services\DelegatedRecordingService::class)
+                'recorded_by_label' => app(DelegatedRecordingService::class)
                     ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                 'entry_method' => $entry->entry_method,
                 'annotation' => $entry->body,
@@ -487,10 +480,10 @@ class MailRecordPresenter
                 ->map(fn (CorrespondenceUpdate $entry) => [
                     'id' => $entry->id,
                     'text' => $entry->body,
-                    'from_office' => $this->basicCorrespondenceOrigin($entry),
-                    'destination_office' => $this->directory->correspondenceDisplay($entry)
+                    'from_office' => $this->labels->get($entry, 'from'),
+                    'destination_office' => $this->labels->get($entry, 'to')
                         ?? $this->basicForwardDestination($entry),
-                    'recorded_by' => app(\App\Services\DelegatedRecordingService::class)
+                    'recorded_by' => app(DelegatedRecordingService::class)
                         ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                     'logged_date' => $this->date($entry->occurred_at ?? $entry->created_at),
                 ])
@@ -532,27 +525,14 @@ class MailRecordPresenter
             return null;
         }
         if ($forward->recipientAnnotationTitle !== null) {
-            return $forward->recipientAnnotationTitle->shorthand;
+            return $this->labels->get($forward, 'to');
         }
         $names = $forward->recipients
             ->where('recipient_type', 'to')
-            ->map(fn ($recipient) => $this->shorthand->label($recipient->recipient_name_snapshot) ?? $recipient->recipient_name_snapshot)
+            ->map(fn ($recipient) => $this->labels->get($recipient, 'name_short'))
             ->filter()->unique()->implode(', ');
 
         return $names !== '' ? $names : null;
-    }
-
-    private function basicCorrespondenceOrigin(CorrespondenceUpdate $entry): ?string
-    {
-        if ($entry->forward?->originAnnotationTitle !== null) {
-            return $entry->forward->originAnnotationTitle->shorthand;
-        }
-        $office = $entry->forward?->from_office_snapshot
-            ?: ($entry->entry_method === 'task_annotation' ? $entry->source_name_snapshot : null)
-            ?: $entry->performed_by_office_snapshot;
-
-        return $this->shorthand->unit($entry->forward?->fromOrganizationalUnit)
-            ?? $this->shorthand->label($office);
     }
 
     /**
@@ -643,7 +623,7 @@ class MailRecordPresenter
                         'origin_title' => $entry->annotation_origin_snapshot,
                         'recipient_title' => $entry->annotation_recipient_snapshot,
                         'author_name' => $entry->performed_by_name_snapshot,
-                        'recorded_by' => app(\App\Services\DelegatedRecordingService::class)
+                        'recorded_by' => app(DelegatedRecordingService::class)
                             ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                         'author_title' => $entry->performed_by_title_snapshot
                             ?? $entry->performedBy?->officialTitle()
@@ -690,7 +670,7 @@ class MailRecordPresenter
                         ? $this->routingLabel->for($entry->toOrganizationalUnit)
                         : $entry->forward?->recipient_title_snapshot,
                     'author_name' => $entry->performed_by_name_snapshot,
-                    'recorded_by' => app(\App\Services\DelegatedRecordingService::class)
+                    'recorded_by' => app(DelegatedRecordingService::class)
                         ->label($entry->recorded_by_name_snapshot, $entry->performed_by_user_id, $entry->performed_by_name_snapshot),
                     'author_title' => $entry->performed_by_title_snapshot
                         ?? $entry->performedBy?->officialTitle()

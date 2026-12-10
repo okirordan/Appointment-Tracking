@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Mail\MailRecordLabels;
 use App\Services\Mail\OrganizationalRoutingLabel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +20,7 @@ class CorrespondenceRecipient extends Model
     ];
 
     protected $casts = [
-        'due_date' => 'date', 'active' => 'boolean', 'added_at' => 'datetime', 'received_at' => 'datetime', 'removed_at' => 'datetime',
+        'display_labels' => 'array', 'due_date' => 'date', 'active' => 'boolean', 'added_at' => 'datetime', 'received_at' => 'datetime', 'removed_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -30,6 +31,8 @@ class CorrespondenceRecipient extends Model
                 ?? $recipient->user?->officialOfficeName()
                 ?? $recipient->recipient_name_snapshot;
         });
+        static::creating(fn (self $recipient) => app(MailRecordLabels::class)->store($recipient));
+        static::updating(fn (self $recipient) => app(MailRecordLabels::class)->store($recipient));
     }
 
     public function correspondence(): BelongsTo

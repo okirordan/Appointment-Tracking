@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsDelegate;
+use App\Services\Mail\MailRecordLabels;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CorrespondenceUpdate extends Model
 {
-    use \App\Models\Concerns\RecordsDelegate;
+    use RecordsDelegate;
 
     public const UPDATED_AT = null;
 
@@ -26,6 +28,7 @@ class CorrespondenceUpdate extends Model
 
     protected $casts = [
         'recipient_summary' => 'array',
+        'display_labels' => 'array',
         'occurred_at' => 'datetime',
         'recorded_at' => 'datetime',
         'created_at' => 'datetime',
@@ -46,6 +49,8 @@ class CorrespondenceUpdate extends Model
             $update->performed_by_title_snapshot ??= $author?->officialTitle();
             $update->performed_by_office_snapshot ??= $author?->officialOfficeName();
         });
+        static::creating(fn (self $update) => app(MailRecordLabels::class)->store($update));
+        static::updating(fn (self $update) => app(MailRecordLabels::class)->store($update));
     }
 
     public function destinationTitle(): BelongsTo

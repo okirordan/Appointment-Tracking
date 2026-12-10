@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsDelegate;
+use App\Services\Mail\MailRecordLabels;
 use App\Services\Mail\OrganizationalRoutingLabel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CorrespondenceForward extends Model
 {
-    use \App\Models\Concerns\RecordsDelegate;
+    use RecordsDelegate;
 
     protected $fillable = [
         'correspondence_id', 'forwarded_by_user_id', 'on_behalf_of_user_id',
@@ -19,7 +21,7 @@ class CorrespondenceForward extends Model
         'from_office_snapshot', 'forwarded_by_name_snapshot',
     ];
 
-    protected $casts = ['forwarded_at' => 'datetime', 'withdrawn_at' => 'datetime'];
+    protected $casts = ['display_labels' => 'array', 'forwarded_at' => 'datetime', 'withdrawn_at' => 'datetime'];
 
     protected static function booted(): void
     {
@@ -28,6 +30,8 @@ class CorrespondenceForward extends Model
                 ?? $forward->forwardedBy?->officialOfficeName();
             $forward->forwarded_by_name_snapshot ??= $forward->forwardedBy?->full_name;
         });
+        static::creating(fn (self $forward) => app(MailRecordLabels::class)->store($forward));
+        static::updating(fn (self $forward) => app(MailRecordLabels::class)->store($forward));
     }
 
     public function correspondence(): BelongsTo

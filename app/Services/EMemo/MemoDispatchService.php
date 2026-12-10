@@ -330,7 +330,7 @@ class MemoDispatchService
      * FROM on the address block: who wrote the memo (the principal, when a
      * delegate drafted it), their rank and their office, as at submission.
      *
-     * @return array{originator_name: ?string, originator_rank: ?string, originator_office: ?string}
+     * @return array{originator_name: ?string, originator_rank: ?string, originator_abbreviation: ?string, originator_office: ?string}
      */
     private function originator(Memo $memo): array
     {
@@ -340,6 +340,7 @@ class MemoDispatchService
         return [
             'originator_name' => $author?->full_name,
             'originator_rank' => $line['rank'],
+            'originator_abbreviation' => MemoShortTitle::for($line['rank'], $memo->origin_label),
             'originator_office' => $line['office'],
         ];
     }

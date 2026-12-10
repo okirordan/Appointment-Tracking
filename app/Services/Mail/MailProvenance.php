@@ -4,6 +4,7 @@ namespace App\Services\Mail;
 
 use App\Models\MailRecord;
 use App\Models\User;
+use App\Services\DelegatedRecordingService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -13,7 +14,8 @@ class MailProvenance
     public function __construct(
         private CrossDepartmentInteractionVisibility $visibility,
         private MailAccessScope $access,
-        private MailPartyDisplay $partyDisplay,
+        private MailRecordLabels $labels,
+        private MinistryShorthand $shorthand,
     ) {}
 
     public function origin(MailRecord $mail): MailRecord
@@ -99,14 +101,19 @@ class MailProvenance
             'latest_forward' => $latest !== null ? [
                 'from' => $this->from($latest),
                 'to' => $primary->where('correspondence_forward_id', $latest->id)->map(fn ($r) => $this->to($r))->unique()->values()->all(),
-                'to_display' => $primary->where('correspondence_forward_id', $latest->id)->map(fn ($r) => $this->partyDisplay->recipient($r))->unique()->values()->all(),
+                'to_display' => $primary->where('correspondence_forward_id', $latest->id)->map(fn ($r) => $this->labels->get($r, 'to'))->unique()->values()->all(),
+                'from_short' => $this->labels->get($latest, 'from_short'),
+                'to_short' => $primary->where('correspondence_forward_id', $latest->id)->unique(fn ($r) => $this->labels->get($r, 'to'))
+                    ->map(fn ($r) => $this->labels->get($r, 'to_short'))->filter()->values()->all(),
                 'by' => $latest->forwarded_by_name_snapshot ?? $latest->forwardedBy?->full_name ?? 'Officer not recorded',
                 'forwarded_at' => $latest->forwarded_at?->toIso8601String(),
                 'forwarded_at_label' => $latest->forwarded_at?->format('d/m/Y H:i'),
             ] : ($legacy === null ? null : [
-                'from' => $legacy->organizationalUnit?->name ?? $legacy->department?->name ?? $legacy->sender_name,
+                'from' => $legacyFrom = $legacy->organizationalUnit?->name ?? $legacy->department?->name ?? $legacy->sender_name,
                 'to' => $current->values()->all(),
                 'to_display' => $current->values()->all(),
+                'from_short' => $this->shorthand->label($legacyFrom),
+                'to_short' => $current->map(fn ($office) => $this->shorthand->label($office))->filter()->values()->all(),
                 'by' => $legacy->capturedBy?->full_name ?? 'Officer not recorded',
                 'forwarded_at' => $legacy->dispatched_at?->toIso8601String(),
                 'forwarded_at_label' => $legacy->dispatched_at?->format('d/m/Y H:i'),
@@ -290,7 +297,7 @@ class MailProvenance
     /** The muted "Recorded by … for …" line for an action keyed in by a delegate. */
     private function recordedBy(?string $delegateName, ?int $principalId, ?string $principalName): ?string
     {
-        return app(\App\Services\DelegatedRecordingService::class)->label($delegateName, $principalId, $principalName);
+        return app(DelegatedRecordingService::class)->label($delegateName, $principalId, $principalName);
     }
 
     private function event(string $id, string $type, $at, ?string $from, ?string $to, ?string $by, ?string $instructions): array

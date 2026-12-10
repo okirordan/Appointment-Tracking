@@ -23,6 +23,12 @@ class MemoDecision extends Model
         'recorded_at' => 'datetime',
     ];
 
+    /** The office as it was called when the decision was recorded. */
+    protected static function booted(): void
+    {
+        static::creating(fn (self $decision) => $decision->office_snapshot ??= $decision->decidedByPosition?->title);
+    }
+
     public function memo(): BelongsTo
     {
         return $this->belongsTo(Memo::class);

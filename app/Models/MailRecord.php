@@ -6,6 +6,8 @@ use App\Enums\CorrespondenceLifecycleStatus;
 use App\Enums\CorrespondenceStatus;
 use App\Enums\Priority;
 use App\Enums\Role;
+use App\Models\Concerns\RecordsDelegate;
+use App\Services\Mail\MailRecordLabels;
 use Database\Factories\MailRecordFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,7 +20,7 @@ use Illuminate\Support\Carbon;
 class MailRecord extends Model
 {
     /** @use HasFactory<MailRecordFactory> */
-    use HasFactory, SoftDeletes, \App\Models\Concerns\RecordsDelegate;
+    use HasFactory, RecordsDelegate, SoftDeletes;
 
     public const SEARCHABLE_TEXT_COLUMNS = [
         'direction',
@@ -65,6 +67,7 @@ class MailRecord extends Model
         'archived_at' => 'datetime',
         'status' => CorrespondenceStatus::class,
         'priority' => Priority::class,
+        'display_labels' => 'array',
     ];
 
     public function sourceDepartment(): BelongsTo
@@ -112,6 +115,9 @@ class MailRecord extends Model
                 $mail->financial_year = sprintf('%d/%02d', $start, ($start + 1) % 100);
             }
         });
+
+        static::creating(fn (MailRecord $mail) => app(MailRecordLabels::class)->store($mail));
+        static::updating(fn (MailRecord $mail) => app(MailRecordLabels::class)->store($mail));
 
         static::created(function (MailRecord $mail) {
             if ($mail->correspondence_id !== null) {

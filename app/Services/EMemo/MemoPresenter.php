@@ -76,7 +76,7 @@ class MemoPresenter
     private function originator(Memo $memo): array
     {
         if ($memo->originator_name !== null) {
-            return ['name' => $memo->originator_name, 'role' => MemoShortTitle::for($memo->originator_rank, $memo->origin_label)];
+            return ['name' => $memo->originator_name, 'role' => $memo->originator_abbreviation];
         }
         $author = User::withTrashed()->find($memo->authorId());
 
@@ -269,7 +269,7 @@ class MemoPresenter
                 'outcome' => ['value' => $decision->outcome->value, 'label' => $decision->outcome->label()],
                 'note' => $decision->note,
                 'decided_by' => $decision->decided_by_name_snapshot,
-                'office' => $decision->decidedByPosition?->title,
+                'office' => $decision->office_snapshot,
                 'recorded_by' => $decision->decision_for === 'minister' ? $decision->recordedBy?->full_name : null,
                 'when' => $decision->recorded_at?->timezone(config('ememo.timezone'))->format('j M Y, H:i'),
             ])->values()->all(),
@@ -332,7 +332,7 @@ class MemoPresenter
     private function thread(Memo $memo, MemoActor $actor, bool $canPost): array
     {
         $messages = $this->thread->visibleQuery($memo, $actor)
-            ->with(['minute.targets.position', 'minute.targets.user', 'directPosition', 'attachments'])
+            ->with(['minute.targets', 'attachments'])
             ->orderBy('id')->get();
         $correctedBy = $messages->whereNotNull('corrects_message_id')->groupBy('corrects_message_id')->map(fn ($group) => $group->pluck('id')->all());
         $answered = $messages->whereNotNull('answers_message_id')->pluck('answers_message_id')->all();
@@ -353,7 +353,7 @@ class MemoPresenter
                 'acting' => $message->acting_label,
                 'when' => $message->created_at?->timezone($tz)->format('j M Y, H:i'),
                 'body' => $message->body,
-                'direct_to' => $message->audience === 'direct' ? ($message->directPosition?->title ?? 'one office') : null,
+                'direct_to' => $message->audience === 'direct' ? ($message->direct_label_snapshot ?? 'one office') : null,
                 'quoted' => $message->quoted_text,
                 'corrects' => $message->corrects_message_id,
                 'corrected_by' => $correctedBy->get($message->id, []),
@@ -363,7 +363,7 @@ class MemoPresenter
                 'minute' => $message->minute === null ? null : [
                     'action' => MemoAction::tryFrom($message->minute->action_type)?->label() ?? $message->minute->action_type,
                     'due' => $message->minute->due_at?->timezone($tz)->format('j M Y'),
-                    'to' => $message->minute->targets->map(fn ($target) => $target->user?->full_name ?? $target->position?->title)->filter()->values()->all(),
+                    'to' => $message->minute->targets->pluck('label_snapshot')->filter()->values()->all(),
                     'task' => $taskRefs->get($message->minute->id),
                 ],
             ])->values()->all(),

@@ -74,7 +74,8 @@ class BasicMailImprovementsTest extends TestCase
         $destination->update(['shorthand' => 'C/RENAMED']);
         $detail = $this->get(route('mail.show', [$mail, 'mode' => 'basic']))->assertOk()->inertiaProps('selectedMail');
         $this->assertSame('EDTEST', $detail['sender_display']);
-        $this->assertSame('C/RENAMED', $detail['basic_correspondences'][0]['destination_office']);
+        // The letter keeps the abbreviation it was sent with; the new one still finds it.
+        $this->assertSame('C/TEST', $detail['basic_correspondences'][0]['destination_office']);
         foreach (['zebracorrespondence', 'C/RENAMED', 'EDTEST'] as $term) {
             $this->get('/home?mode=basic&type=all&q='.urlencode($term))->assertOk()
                 ->assertInertia(fn ($page) => $page->component('mail/index')->where('results.mails.0.id', $mail->id));

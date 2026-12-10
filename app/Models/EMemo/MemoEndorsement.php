@@ -7,6 +7,7 @@ use App\Enums\EMemo\MemoPartyRole;
 use App\Models\Concerns\AppendOnly;
 use App\Models\Position;
 use App\Models\User;
+use App\Services\EMemo\MemoShortTitle;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -30,6 +31,12 @@ class MemoEndorsement extends Model
         'memo_version' => 'integer',
         'created_at' => 'datetime',
     ];
+
+    /** The short title beside the officer's name, as it was when they signed. */
+    protected static function booted(): void
+    {
+        static::creating(fn (self $minute) => $minute->officer_abbreviation ??= MemoShortTitle::for($minute->officer_title));
+    }
 
     public function memo(): BelongsTo
     {

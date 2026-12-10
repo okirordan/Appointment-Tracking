@@ -12,6 +12,12 @@ class MemoMinuteTarget extends Model
 {
     protected $guarded = ['id'];
 
+    /** Who was minuted, as named at the time. */
+    protected static function booted(): void
+    {
+        static::creating(fn (self $target) => $target->label_snapshot ??= $target->user?->full_name ?? $target->position?->title);
+    }
+
     public function minute(): BelongsTo
     {
         return $this->belongsTo(MemoMinute::class, 'minute_id');
