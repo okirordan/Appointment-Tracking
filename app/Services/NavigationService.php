@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Role;
+use App\Models\EMemo\Memo;
 use App\Models\MailRecord;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -124,6 +125,19 @@ class NavigationService
             ]);
         }
 
+        // e-Memo, only while the module is switched on (MemoPolicy::before
+        // refuses every ability while it is off) and only what the person
+        // may open: the memo desk, Records' registry, reports and settings.
+        if (config('ememo.enabled')) {
+            $memo = Gate::forUser($user);
+            $items = [...$items, ...array_values(array_filter([
+                $memo->allows('viewAny', Memo::class) ? ['key' => 'ememo', 'label' => 'e-Memo', 'icon' => 'file-text', 'route' => 'ememo.dashboard'] : null,
+                $memo->allows('viewRegistry', Memo::class) ? ['key' => 'ememo-registry', 'label' => 'Registry desk', 'icon' => 'archive', 'route' => 'ememo.registry.index'] : null,
+                $memo->allows('viewReports', Memo::class) ? ['key' => 'ememo-reports', 'label' => 'e-Memo reports', 'icon' => 'bar-chart-3', 'route' => 'ememo.reports.index'] : null,
+                $memo->allows('administer', Memo::class) ? ['key' => 'ememo-admin', 'label' => 'e-Memo settings', 'icon' => 'settings', 'route' => 'ememo.admin.index'] : null,
+            ]))];
+        }
+
         // Filed correspondence is a secondary archive destination and should
         // always remain the final navigation item for roles that can access it.
         $filedItem = collect($items)->firstWhere('key', 'filed');
@@ -146,6 +160,10 @@ class NavigationService
                 'mail' => $request->routeIs('mail.*') && ! $request->routeIs('mail.filed.index'),
                 'filed' => $request->routeIs('mail.filed.index'),
                 'dept', 'secretary' => $request->routeIs($item['route'], $item['route'].'.*', 'correspondence.index'),
+                'ememo' => $request->routeIs('ememo.*') && ! $request->routeIs('ememo.registry.*', 'ememo.reports.*', 'ememo.admin.*'),
+                'ememo-registry' => $request->routeIs('ememo.registry.*'),
+                'ememo-reports' => $request->routeIs('ememo.reports.*'),
+                'ememo-admin' => $request->routeIs('ememo.admin.*'),
                 default => $request->routeIs($item['route'], $item['route'].'.*'),
             },
         ], $items);
@@ -155,12 +173,12 @@ class NavigationService
     {
         return match ($key) {
             'users', 'officer' => 'cyan',
-            'roles', 'settings', 'admin' => 'purple',
+            'roles', 'settings', 'admin', 'ememo-admin' => 'purple',
             'organization-structure', 'imports' => 'orange',
             'positions' => 'pink',
             'departments', 'divisions', 'dept', 'secretary', 'performance' => 'green',
             'mail', 'correspondence', 'exec' => 'amber',
-            'audit', 'filed' => 'slate',
+            'audit', 'filed', 'ememo-registry' => 'slate',
             default => 'blue',
         };
     }

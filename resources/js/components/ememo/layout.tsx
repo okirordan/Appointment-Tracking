@@ -1,6 +1,7 @@
 import AppShell from '@/components/ats/app-shell';
 import {
     Archive,
+    BarChart3,
     CalendarDays,
     ChevronRight,
     ClipboardList,
@@ -17,6 +18,7 @@ import {
     Plus,
     RefreshCw,
     Send,
+    Settings,
     ShieldCheck,
     Tags,
     type IconComponent,
@@ -104,6 +106,8 @@ const WORK_ICONS: Record<string, IconComponent> = {
     circulars: Megaphone,
     delegation: RefreshCw,
     signature: Edit3,
+    reports: BarChart3,
+    admin: Settings,
 };
 
 /** The prototype's order for the main folders. */

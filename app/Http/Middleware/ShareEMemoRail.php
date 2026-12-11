@@ -39,9 +39,11 @@ class ShareEMemoRail
                             ['key' => 'registry', 'label' => 'Registry desk', 'url' => route('ememo.registry.index'), 'count' => app(MemoRegistryService::class)->unfiled()->count()],
                             ['key' => 'register', 'label' => 'Memo register', 'url' => route('ememo.registry.register')],
                         ] : []),
+                        ...($user->can('viewReports', Memo::class) ? [['key' => 'reports', 'label' => 'Reports', 'url' => route('ememo.reports.index')]] : []),
                         ['key' => 'circulars', 'label' => 'Circulars', 'url' => route('ememo.circulars.index')],
                         ['key' => 'delegation', 'label' => 'Acting & delegation', 'url' => route('ememo.acting.index')],
                         ['key' => 'signature', 'label' => 'My signature', 'url' => route('ememo.my-signature')],
+                        ...($user->can('administer', Memo::class) ? [['key' => 'admin', 'label' => 'e-Memo settings', 'url' => route('ememo.admin.index')]] : []),
                     ],
                     'acting' => $acting?->position === null ? null : [
                         'office' => app(MemoOfficeDirectory::class)->label($acting->position),

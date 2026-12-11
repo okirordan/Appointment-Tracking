@@ -114,7 +114,8 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
     // Mails and Filed already have their own entries above.
     const nav = props.nav ?? [];
     const work: NavDropdownItem[] = nav
-        .filter((item) => !['search', 'mail', 'filed'].includes(item.key))
+        // e-Memo links live in the eMemo menu.
+        .filter((item) => !['search', 'mail', 'filed'].includes(item.key) && !item.key.startsWith('ememo'))
         .map((item) => ({
             key: item.key,
             label: item.label,
@@ -138,6 +139,16 @@ export default function BasicSiteHeader({ active }: { active?: BasicActivePage }
             href: url(route('ememo.dashboard'), clean),
             current: active === 'ememo-dashboard',
         },
+        // Registry desk, reports and settings appear only while e-Memo is on and the person may open them.
+        ...nav
+            .filter((item) => ['ememo-registry', 'ememo-reports', 'ememo-admin'].includes(item.key))
+            .map((item) => ({
+                key: item.key,
+                label: item.label,
+                icon: <AppIcon name={item.icon} />,
+                href: url(item.href, clean),
+                current: item.active,
+            })),
     ];
 
     return (
