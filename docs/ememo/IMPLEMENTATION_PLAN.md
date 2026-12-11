@@ -687,6 +687,32 @@ Records (`ememo.registry`, the clerk role by default) has four pages under `/eme
 
 To decide with the Ministry: the file plan and retention periods (entered by hand until supplied), the paper series pattern, who approves disposal (any second Records officer today), and how confidential memos are disposed of.
 
+### 10.12 Settings, reports, navigation and demo data, Phase 8 (as built)
+
+- **Settings (E12, FR-12.1–12.4).** Administrators (`ememo.admin`, the sysadmin role by default) open `/ememo/admin`, linked as "e-Memo settings" from the rail, the Full-mode sidebar and the Basic-mode eMemo menu. `MemoPolicy::administer` guards every route. Delegate sessions and Login As are refused. The page follows the prototype's cards:
+    - turnaround rules (per priority, gateway, due-soon threshold, office hours, working days, reminders once overdue, second-level escalation, reopen window, clarification reminders);
+    - public holidays;
+    - offices and gateways, showing whom each office reports to and saying when that line comes from the unit tree;
+    - categories with their extra Thru stops and funds check;
+    - minute phrases;
+    - letterheads, and the named delegates who may apply an officer's signature image;
+    - two further cards: reference patterns and filing (D2, BR-17), and signing, routing and notices (D1);
+    - templates.
+- **How settings are saved.** Each card is saved as a whole: `EMemoSettings::setMany` checks every value before it saves any, so office hours are checked as the new pair. Every change is audited (category `settings`) with before and after values. Categories, phrases, letterheads and templates are retired, never deleted. A holiday entered by mistake can be removed. Template bodies are sanitised like memo bodies. A signature delegate is ended, never deleted.
+- **Reports (§12).** `/ememo/reports` for `ememo.reports` (PS, commissioners, Records, sysadmin), with Excel and PDF export for `ememo.reports.export` (PS, Records, sysadmin).
+    - **The reports.** The 12 reports the prototype lists, plus "Reporting lines": the offices whose supervisor comes from the unit tree (§5.4). The index page shows the prototype's gateway and Thru dwell bars and open red memos by department.
+    - **Filters.** Department, division, unit, office, category, priority and period: a month, this year or all time.
+    - **Scope.** The PS, Records and administrators see the whole Ministry; anyone else sees their own department. A memo is in a department if it starts there or reaches an office there.
+    - **Confidential memos (counts only).** Rows never list a confidential memo; each report says how many it left out. Aggregates (turnaround, dwell, volume) count them. Memo history is shown only for a memo the viewer may see.
+    - **Exports.** Exports are audited (category `ememo`), hold up to 10,000 rows, and write every cell as a string, so nothing runs as a formula. Login As may view reports but never export them.
+- **Navigation.** With the switch on, the Full-mode sidebar adds e-Memo, Registry desk, e-Memo reports and e-Memo settings, each only for those who may open it. In Basic mode the last three join the eMemo menu instead of My Work. With the switch off, none of these appear: `MemoPolicy::before` refuses every ability. The existing Create Memo and Memo Dashboard links keep their Coming soon pages, as the navigation tests expect.
+- **Home dashboard.** Already built to the prototype in the parity work: Overdue, Due soon, On track, Bring-ups today, Needs my action and Waiting on others, plus memo search from the home page.
+- **Demo data.** `php artisan db:seed --class=EMemoDemoSeeder` runs only with `EMEMO_DEMO_SEED=true` and never in production. It is not in `DatabaseSeeder`.
+    - **What it adds.** 2026–27 Uganda public holidays (Eid dates excluded, as they follow the moon), the prototype's phrases and categories, the PS gateway, three letterheads, two retention classes and four `DEMO/…` subject files.
+    - **Sample memos.** It sends three of the prototype's memos through the real draft, sign and dispatch services, but only where the office holder may sign (active, password set, specimen on file when one is required). Email and notifications are faked while it runs. Running it twice adds nothing.
+
+Not built: directorate filters (ATS has no directorate level in its unit tree) and the prototype's "Go-live readiness" and "Feature map" pages, which describe the prototype rather than the system.
+
 ## 11. Risks
 
 1. **Reporting lines are empty in the seeded data.** The fallback in section 5.4 makes the Thru suggestion and escalation work, but they are only as good as the unit tree. Records and HRM should set `supervisor_position_id` for senior positions before go-live (readiness item 1).
