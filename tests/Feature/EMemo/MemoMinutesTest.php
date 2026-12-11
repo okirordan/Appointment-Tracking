@@ -10,12 +10,19 @@ use App\Enums\Role;
 use App\Exceptions\ImmutableRecordException;
 use App\Models\EMemo\Memo;
 use App\Models\EMemo\MemoAttachment;
+use App\Models\EMemo\MemoCategory;
 use App\Models\EMemo\MemoDisposalList;
 use App\Models\EMemo\MemoEndorsement;
+use App\Models\EMemo\MemoGateway;
+use App\Models\EMemo\MemoLetterhead;
+use App\Models\EMemo\MemoMinutePhrase;
 use App\Models\EMemo\MemoSavedFilter;
 use App\Models\EMemo\MemoSignature;
+use App\Models\EMemo\MemoSignatureDelegate;
+use App\Models\EMemo\MemoTemplate;
 use App\Models\Position;
 use App\Models\PrincipalDelegate;
+use App\Models\PublicHoliday;
 use App\Models\RetentionClass;
 use App\Models\SubjectFile;
 use App\Models\User;
@@ -324,7 +331,9 @@ class MemoMinutesTest extends TestCase
         $this->assertGreaterThan(35, $writes->count());
         // Records other than the memo need not exist: the request must be refused before they matter.
         foreach (['appointment' => UserPosition::class, 'delegation' => PrincipalDelegate::class, 'attachment' => MemoAttachment::class, 'filter' => MemoSavedFilter::class,
-            'file' => SubjectFile::class, 'class' => RetentionClass::class, 'list' => MemoDisposalList::class] as $parameter => $model) {
+            'file' => SubjectFile::class, 'class' => RetentionClass::class, 'list' => MemoDisposalList::class, 'holiday' => PublicHoliday::class,
+            'gateway' => MemoGateway::class, 'category' => MemoCategory::class, 'phrase' => MemoMinutePhrase::class, 'letterhead' => MemoLetterhead::class,
+            'template' => MemoTemplate::class, 'delegate' => MemoSignatureDelegate::class] as $parameter => $model) {
             Route::bind($parameter, fn () => new $model);
         }
         foreach ($writes as $route) {

@@ -35,7 +35,8 @@ class RoutingController extends Controller
     /** Offices are found by title or abbreviation, never by a person's name; who holds each one is shown. */
     public function offices(Request $request): JsonResponse
     {
-        $this->authorize('create', Memo::class);
+        // Writers address offices; administrators pick them for gateways and category rules.
+        abort_unless($request->user()->can('create', Memo::class) || $request->user()->can('administer', Memo::class), 403);
         $term = mb_substr(trim((string) $request->query('q', '')), 0, 80);
         if (mb_strlen($term) < 2) {
             return response()->json(['data' => []]);

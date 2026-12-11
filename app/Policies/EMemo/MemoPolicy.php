@@ -32,7 +32,7 @@ use App\Services\ImpersonationService;
 class MemoPolicy
 {
     /** What a Super Admin may still do while logged in as an officer: look. */
-    private const VIEW_ONLY_ABILITIES = ['viewAny', 'view', 'viewHistory', 'viewCoverage', 'print', 'downloadAttachment', 'viewRegistry'];
+    private const VIEW_ONLY_ABILITIES = ['viewAny', 'view', 'viewHistory', 'viewCoverage', 'print', 'downloadAttachment', 'viewRegistry', 'viewReports'];
 
     public function __construct(
         private MemoActorResolver $actors,
@@ -332,6 +332,26 @@ class MemoPolicy
         $actor = $this->actor($user);
 
         return $actor->registry && $actor->canView();
+    }
+
+    /** E12: e-Memo settings. Administrators only, never through a delegate session, never during Login As. */
+    public function administer(User $user): bool
+    {
+        return $this->actor($user)->admin;
+    }
+
+    /** §12: reports within the viewer's scope; confidential memos appear as counts only. */
+    public function viewReports(User $user): bool
+    {
+        $actor = $this->actor($user);
+
+        return ! $actor->isDelegateSession() && $actor->usesEMemo && $user->can('ememo.reports');
+    }
+
+    /** Excel and PDF exports of a report, audited. Refused during Login As. */
+    public function exportReports(User $user): bool
+    {
+        return $this->viewReports($user) && $user->can('ememo.reports.export');
     }
 
     /** E8: scan in paper memos and keep the subject files and retention classes. Refused during Login As. */

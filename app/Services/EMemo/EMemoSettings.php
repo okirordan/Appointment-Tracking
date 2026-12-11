@@ -7,6 +7,7 @@ use App\Enums\EMemo\MemoType;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\AuditLogger;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,6 +18,9 @@ use Illuminate\Validation\ValidationException;
 class EMemoSettings
 {
     public const REFERENCE_TOKENS = ['{OFFICE}', '{YYYY}', '{YY}', '{TYPE}'];
+
+    /** @var array<string, string> Values being saved together, so paired checks (office hours) see the new pair. */
+    private array $pending = [];
 
     public function __construct(private AuditLogger $audit) {}
 
@@ -102,6 +106,55 @@ class EMemoSettings
             'before' => $before,
             'after' => $normalized,
         ]);
+    }
+
+    /**
+     * Validate every value first and save them together: one bad value saves
+     * nothing. Each change is audited on its own. Returns the changed keys.
+     *
+     * @param  array<string, string|int|bool>  $values
+     * @return list<string>
+     */
+    public function setMany(array $values, ?User $actor = null): array
+    {
+        $definitions = $this->definitions();
+        $errors = [];
+        $normalized = [];
+        $this->pending = array_map(fn ($value) => is_bool($value) ? ($value ? '1' : '0') : trim((string) $value), $values);
+        try {
+            foreach ($values as $key => $value) {
+                if (! array_key_exists($key, $definitions)) {
+                    $errors[$key] = ['This setting does not exist.'];
+
+                    continue;
+                }
+                try {
+                    $normalized[$key] = $this->normalize($key, $definitions[$key][0], $value);
+                } catch (ValidationException $exception) {
+                    $errors = [...$errors, ...$exception->errors()];
+                }
+            }
+        } finally {
+            $this->pending = [];
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $changed = [];
+        DB::transaction(function () use ($normalized, $actor, &$changed) {
+            foreach ($normalized as $key => $value) {
+                $before = $this->raw($key);
+                if ($before === $value) {
+                    continue;
+                }
+                Setting::put($key, $value);
+                $this->audit->log('settings', "Changed e-Memo setting {$key}", $actor, 'Setting', null, ['key' => $key, 'before' => $before, 'after' => $value]);
+                $changed[] = $key;
+            }
+        });
+
+        return $changed;
     }
 
     public function tatDays(MemoPriority $priority): int
@@ -264,8 +317,8 @@ class EMemoSettings
         if (! in_array($key, ['ememo.office_hours.start', 'ememo.office_hours.end'], true)) {
             return;
         }
-        $start = $key === 'ememo.office_hours.start' ? $time : $this->raw('ememo.office_hours.start');
-        $end = $key === 'ememo.office_hours.end' ? $time : $this->raw('ememo.office_hours.end');
+        $start = $key === 'ememo.office_hours.start' ? $time : ($this->pending['ememo.office_hours.start'] ?? $this->raw('ememo.office_hours.start'));
+        $end = $key === 'ememo.office_hours.end' ? $time : ($this->pending['ememo.office_hours.end'] ?? $this->raw('ememo.office_hours.end'));
         if ($this->minutes($end) <= $this->minutes($start)) {
             $fail('The office day must end after it starts.');
         }

@@ -28,6 +28,7 @@ use App\Http\Controllers\Dashboards\ExecutiveDashboardController;
 use App\Http\Controllers\Dashboards\OfficerDashboardController;
 use App\Http\Controllers\Dashboards\SecretaryOfficeDashboardController;
 use App\Http\Controllers\EMemo\ActingController;
+use App\Http\Controllers\EMemo\AdminController;
 use App\Http\Controllers\EMemo\AttachmentController as MemoAttachmentController;
 use App\Http\Controllers\EMemo\CircularController;
 use App\Http\Controllers\EMemo\ClarificationController;
@@ -42,6 +43,7 @@ use App\Http\Controllers\EMemo\MemoActionController;
 use App\Http\Controllers\EMemo\MemoController;
 use App\Http\Controllers\EMemo\MemoWorkController;
 use App\Http\Controllers\EMemo\RegistryController;
+use App\Http\Controllers\EMemo\ReportController as EMemoReportController;
 use App\Http\Controllers\EMemo\RoutingController;
 use App\Http\Controllers\EMemo\SignatureController;
 use App\Http\Controllers\EMemo\SubjectFileController;
@@ -183,6 +185,29 @@ Route::middleware('auth')->group(function () {
             Route::post('disposal/{list}/approve', [DisposalController::class, 'approve'])->name('disposal.approve');
             Route::post('disposal/{list}/carry-out', [DisposalController::class, 'carryOut'])->name('disposal.carry-out');
             Route::post('disposal/{list}/cancel', [DisposalController::class, 'cancel'])->name('disposal.cancel');
+        });
+        // §12 reports (MemoPolicy::viewReports, exportReports).
+        Route::get('reports/{report}/export', [EMemoReportController::class, 'export'])->middleware('throttle:10,1')->name('reports.export');
+        Route::get('reports/{report?}', [EMemoReportController::class, 'index'])->name('reports.index');
+        // E12 settings, administrators only (MemoPolicy::administer).
+        Route::prefix('admin')->name('admin.')->group(function () {
+            Route::get('/', [AdminController::class, 'index'])->name('index');
+            Route::put('settings', [AdminController::class, 'updateSettings'])->name('settings.update');
+            Route::post('holidays', [AdminController::class, 'storeHoliday'])->name('holidays.store');
+            Route::put('holidays/{holiday}', [AdminController::class, 'updateHoliday'])->name('holidays.update');
+            Route::delete('holidays/{holiday}', [AdminController::class, 'destroyHoliday'])->name('holidays.destroy');
+            Route::post('gateways', [AdminController::class, 'storeGateway'])->name('gateways.store');
+            Route::put('gateways/{gateway}', [AdminController::class, 'updateGateway'])->name('gateways.update');
+            Route::post('categories', [AdminController::class, 'storeCategory'])->name('categories.store');
+            Route::put('categories/{category}', [AdminController::class, 'updateCategory'])->name('categories.update');
+            Route::post('phrases', [AdminController::class, 'storePhrase'])->name('phrases.store');
+            Route::put('phrases/{phrase}', [AdminController::class, 'updatePhrase'])->name('phrases.update');
+            Route::post('letterheads', [AdminController::class, 'storeLetterhead'])->name('letterheads.store');
+            Route::put('letterheads/{letterhead}', [AdminController::class, 'updateLetterhead'])->name('letterheads.update');
+            Route::post('templates', [AdminController::class, 'storeTemplate'])->name('templates.store');
+            Route::put('templates/{template}', [AdminController::class, 'updateTemplate'])->name('templates.update');
+            Route::post('signature-delegates', [AdminController::class, 'storeSignatureDelegate'])->name('signature-delegates.store');
+            Route::post('signature-delegates/{delegate}/end', [AdminController::class, 'endSignatureDelegate'])->name('signature-delegates.end');
         });
         Route::get('acting', [ActingController::class, 'index'])->name('acting.index');
         Route::post('acting', [ActingController::class, 'store'])->middleware('throttle:20,1')->name('acting.store');
